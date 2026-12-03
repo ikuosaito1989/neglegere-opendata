@@ -10,12 +10,12 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 ## 元データの全件取得
 
-元 CSV の列・行・値は省略しません。全件 JSON は列名、配布時の行順、空文字、先頭のゼロ、有効期間にかかわらずすべてのレコードを維持します。CSV は配布元のファイルをそのまま取得できます。
+元 CSV の列・行・値は省略しません。全件 JSON は列名、配布時の行順、空文字、先頭のゼロ、有効期間にかかわらずすべてのレコードを維持します。原本 CSV は[デジタル庁の公式カタログ](https://dataset.address-br.digital.go.jp/)から取得できます。
 
-| データ | 全件 JSON | 原本 CSV |
-| --- | --- | --- |
-| 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.json) | [CSV](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.csv) |
-| 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) | [CSV](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.csv) |
+| データ | 全件 JSON |
+| --- | --- |
+| 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.json) |
+| 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) |
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 

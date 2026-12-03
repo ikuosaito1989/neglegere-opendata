@@ -39,7 +39,7 @@ async function download(kind: "pref" | "city") {
   return { rows, columns: sourceColumns, csv: entry, url, lastModified: response.headers.get("last-modified") };
 }
 
-async function save(path: string, data: string | Uint8Array) {
+async function save(path: string, data: string) {
   const file = join(out, path);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, data);
@@ -89,15 +89,6 @@ function specPath(summary: string, model: keyof typeof schemas, parameter?: { na
   };
 }
 
-const sourceCsvPath = {
-  get: {
-    summary: "公式 CSV を取得",
-    responses: {
-      "200": { description: "配布元 CSV の原本", content: { "text/csv": { schema: { type: "string", format: "binary" } } } },
-    },
-  },
-};
-
 const datasets = [
   {
     slug: "prefectures",
@@ -106,7 +97,6 @@ const datasets = [
     paths: {
       "/v1/prefectures.json": specPath("都道府県一覧", "Prefecture"),
       "/v1/prefectures/{prefectureCode}.json": specPath("コードに一致する都道府県の行", "Prefecture", { name: "prefectureCode", schema: prefCode }),
-      "/v1/source/prefectures.csv": sourceCsvPath,
     },
   },
   {
@@ -117,7 +107,6 @@ const datasets = [
       "/v1/source/cities.json": specPath("市区町村一覧（全国）", "City"),
       "/v1/prefectures/{prefectureCode}/cities.json": specPath("都道府県別の市区町村一覧", "City", { name: "prefectureCode", schema: prefCode }),
       "/v1/cities/{cityCode}.json": specPath("コードに一致する市区町村の行", "City", { name: "cityCode", schema: cityCode }),
-      "/v1/source/cities.csv": sourceCsvPath,
     },
   },
 ];
@@ -148,8 +137,6 @@ const citiesByCode = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 5)
 await rm(out, { recursive: true, force: true });
 await json("v1/source/prefectures.json", prefSource.rows);
 await json("v1/source/cities.json", citySource.rows);
-await save("v1/source/prefectures.csv", prefSource.csv);
-await save("v1/source/cities.csv", citySource.csv);
 await json("v1/prefectures.json", prefSource.rows);
 for (const [code, rows] of prefecturesByCode) {
   await json("v1/prefectures/" + code + ".json", rows);
@@ -222,7 +209,7 @@ await json("v1/metadata.json", {
   terms,
   license: "PDL 1.0",
   processedBy: "neglegere",
-  processing: "JSON は元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。CSV は原本のまま配信。",
+  processing: "JSON は元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。",
   sources,
   dataHash: createHash("sha256")
     .update(JSON.stringify([prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex"))))
