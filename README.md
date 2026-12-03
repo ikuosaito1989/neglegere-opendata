@@ -7,6 +7,7 @@
 - [市区町村 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/cities/)
 - [町字 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns/)
 - [町字マスター（フルセット） API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns-fullset/)
+- [町字マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns-position/)
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、全国地方公共団体コード（6桁）は元の列名 `lg_code` で返します。
 
@@ -20,10 +21,13 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 | 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) |
 | 町字 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns.json) |
 | 町字マスター（フルセット） | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns-fullset.json) |
+| 町字マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns-position.json) |
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
 町字は、市区町村 API の `lg_code`（6桁）を `/v1/towns/{lgCode}.json` に指定して、その市区町村の取得索引を取得できます。フルセットの市区町村別索引は `/v1/towns-fullset/{lgCode}.json` です。全国・市区町村別どちらも、索引の `parts` の順に各 `path` の JSON を取得し、0始まりの `start` から `count` 件を連結すると、CSV に記載された元の順序になります。
+
+町字マスター位置参照拡張の市区町村別索引は `/v1/towns-position/{lgCode}.json` です。全国の索引は、47都道府県の配布 CSV を都道府県コード順に並べ、ファイル内では元の行順を保持します。町字マスターとは `lg_code` と `machiaza_id` の組で突き合わせられます。データセットの更新時点が異なるため、対応する行が見つからない場合があります。代表点の座標は `rep_lon`・`rep_lat`、座標参照系は `rep_srid` です。
 
 ## デジタル庁のデータ更新日
 
@@ -32,11 +36,12 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 - 市区町村マスター — 2024-03-12
 - 町字マスター — 2026-12-03
 - 町字マスター（フルセット） — 2026-11-27
+- 町字マスター位置参照拡張 — 2025-10-27
 
-<!-- data-sha256: fedbacd90f3dcf009cb669a83ac2aba90d93752e7a35af689395534e2427cd78 -->
+<!-- data-sha256: d55a9d6c509c38ff9b8595620105ef441b88172a250f4d68b35827b73b443c23 -->
 <!-- open-data-updates:end -->
 
-上記の日付は、配布元が返すファイルの最終更新日（UTC）です。
+上記の日付は、配布元が返すファイルの最終更新日（UTC）です。町字マスター位置参照拡張は、47ファイルのうち最新の日付を表示します。
 
 ## ビルドと更新
 
@@ -63,4 +68,4 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ## データの出典と利用条件
 
-デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスターと町字マスター（フルセット）を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
+デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、町字マスター位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。

@@ -10,9 +10,10 @@ const out = "dist";
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 
-async function downloadCsv(kind: "pref" | "city" | "town" | "town_fullset") {
-  const filename = "mt_" + kind + "_all.csv";
-  const url = "https://data.address-br.digital.go.jp/mt_" + kind + "/" + filename + ".zip";
+async function downloadCsv(kind: "pref" | "city" | "town" | "town_fullset" | "town_pos", prefectureCode?: string) {
+  const filename = "mt_" + kind + (prefectureCode ? "_pref" + prefectureCode : "_all") + ".csv";
+  const directory = "mt_" + kind + (prefectureCode ? "/pref/" : "/");
+  const url = "https://data.address-br.digital.go.jp/" + directory + filename + ".zip";
   let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (response.status === 403) {
     // The distribution hostname returns 403 from GitHub-hosted runners.
@@ -60,13 +61,27 @@ function* decodeChunks(bytes: Uint8Array) {
   yield decoder.decode();
 }
 
-async function buildTowns(kind: "town" | "town_fullset", directory: string) {
-  const { csv, filename, url, lastModified } = await downloadCsv(kind);
+type TownDataset = "town" | "town_fullset" | "town_pos";
+
+async function* downloadTownFiles(kind: TownDataset, prefectureCodes: string[]) {
+  if (kind !== "town_pos") {
+    yield { ...await downloadCsv(kind), prefectureCode: undefined };
+    return;
+  }
+  const concurrency = 4;
+  for (let offset = 0; offset < prefectureCodes.length; offset += concurrency) {
+    const batch = await Promise.all(prefectureCodes.slice(offset, offset + concurrency).map(async prefectureCode => ({
+      ...await downloadCsv(kind, prefectureCode),
+      prefectureCode,
+    })));
+    yield* batch;
+  }
+}
+
+async function buildTowns(kind: TownDataset, directory: string, prefectureCodes: string[] = []) {
   let columns: string[] = [];
-  const parser = parseStream(csvOptions(filename, headers => { columns = headers; }));
-  const input = Readable.from(decodeChunks(csv));
-  input.on("error", error => parser.destroy(error));
-  input.pipe(parser);
+  const files: { url: string; lastModified: string | null }[] = [];
+  const hashes: string[] = [];
   await mkdir(join(out, directory), { recursive: true });
   type Part = { path: string; start: number; count: number };
   type CityPages = { rowCount: number; parts: Part[]; page: number; bytes: number };
@@ -113,22 +128,40 @@ async function buildTowns(kind: "town" | "town_fullset", directory: string) {
     batch = [];
   }
 
-  for await (const row of parser as AsyncIterable<Record<string, string>>) {
-    const nextCode = row.lg_code;
-    if (!/^\d{6}$/.test(nextCode)) throw new Error("Invalid lg_code in " + filename);
-    if (code !== nextCode || batch.length === 1000) await saveBatch();
-    code = nextCode;
-    batch.push(JSON.stringify(row));
-    rowCount++;
+  for await (const { csv, filename, url, lastModified, prefectureCode } of downloadTownFiles(kind, prefectureCodes)) {
+    const parser = parseStream(csvOptions(filename, headers => {
+      if (columns.length && (columns.length !== headers.length || columns.some((column, i) => column !== headers[i]))) {
+        throw new Error("Inconsistent columns in " + filename);
+      }
+      columns = headers;
+    }));
+    const input = Readable.from(decodeChunks(csv));
+    input.on("error", error => parser.destroy(error));
+    input.pipe(parser);
+    const previousRowCount = rowCount;
+    for await (const row of parser as AsyncIterable<Record<string, string>>) {
+      const nextCode = row.lg_code;
+      if (!/^\d{6}$/.test(nextCode) || (prefectureCode && !nextCode.startsWith(prefectureCode))) {
+        throw new Error("Invalid lg_code in " + filename);
+      }
+      if (code !== nextCode || batch.length === 1000) await saveBatch();
+      code = nextCode;
+      batch.push(JSON.stringify(row));
+      rowCount++;
+    }
+    if (rowCount === previousRowCount) throw new Error("No rows in " + filename);
+    files.push({ url, lastModified });
+    hashes.push(createHash("sha256").update(csv).digest("hex"));
   }
   await saveBatch();
-  if (!rowCount) throw new Error("No rows in " + filename);
   for (const [lgCode, city] of cities) {
     await appendFile(join(out, directory, lgCode, city.page + ".json"), "\n]\n");
     await json(directory + "/" + lgCode + ".json", { rowCount: city.rowCount, parts: city.parts });
   }
   await json(directory + ".json", { rowCount, parts });
-  return { columns, url, lastModified, rowCount, csvHash: createHash("sha256").update(csv).digest("hex") };
+  const latest = files.reduce<string | null>((current, file) =>
+    file.lastModified && (!current || Date.parse(file.lastModified) > Date.parse(current)) ? file.lastModified : current, null);
+  return { columns, url: files[0].url, lastModified: latest, files, rowCount, hashes };
 }
 
 async function save(path: string, data: string) {
@@ -153,6 +186,9 @@ const [prefSource, citySource, townSource] = await Promise.all([
   buildTowns("town", "v1/towns"),
 ]);
 const townFullsetSource = await buildTowns("town_fullset", "v1/towns-fullset");
+const positionPrefectureCodes = [...new Set(prefSource.rows.map(row => row.lg_code.slice(0, 2)))].sort();
+if (positionPrefectureCodes.length !== 47) throw new Error("Expected 47 prefectures for town positions");
+const townPositionSource = await buildTowns("town_pos", "v1/towns-position", positionPrefectureCodes);
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[]) {
@@ -170,6 +206,7 @@ const schemas = {
   City: sourceSchema(citySource.columns),
   Town: sourceSchema(townSource.columns),
   TownFullset: sourceSchema(townFullsetSource.columns),
+  TownPosition: sourceSchema(townPositionSource.columns),
 };
 
 type PathParameter = { name: string; schema: typeof prefCode };
@@ -227,7 +264,7 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
   };
 }
 
-function townPaths(base: string, model: "Town" | "TownFullset") {
+function townPaths(base: string, model: "Town" | "TownFullset" | "TownPosition") {
   const example = base + "/011011/1.json";
   const municipality = { name: "lgCode", schema: lgCode };
   return {
@@ -269,6 +306,12 @@ const datasets = [
     title: "町字マスター（フルセット） API",
     description: "デジタル庁の町字マスター（フルセット）を取得できます。別名や外字関連の列も含みます。",
     paths: townPaths("/v1/towns-fullset", "TownFullset"),
+  },
+  {
+    slug: "towns-position",
+    title: "町字マスター位置参照拡張 API",
+    description: "デジタル庁の町字の代表点などを取得できます。町字マスターとは lg_code と machiaza_id で結び付けられます。",
+    paths: townPaths("/v1/towns-position", "TownPosition"),
   },
 ];
 
@@ -365,6 +408,7 @@ const sources = [
   { name: "市区町村マスター", url: citySource.url, lastModified: citySource.lastModified },
   { name: "町字マスター", url: townSource.url, lastModified: townSource.lastModified },
   { name: "町字マスター（フルセット）", url: townFullsetSource.url, lastModified: townFullsetSource.lastModified },
+  { name: "町字マスター位置参照拡張", url: catalog, lastModified: townPositionSource.lastModified, files: townPositionSource.files },
 ];
 await json("v1/metadata.json", {
   publisher: "デジタル庁",
@@ -377,8 +421,9 @@ await json("v1/metadata.json", {
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
-      townSource.csvHash,
-      townFullsetSource.csvHash,
+      ...townSource.hashes,
+      ...townFullsetSource.hashes,
+      ...townPositionSource.hashes,
     ]))
     .digest("hex"),
 });
@@ -388,4 +433,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows (" + hash + ")");
