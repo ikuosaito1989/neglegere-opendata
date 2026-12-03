@@ -69,18 +69,42 @@ async function buildTowns() {
   input.pipe(parser);
   const directory = "v1/towns";
   await mkdir(join(out, directory), { recursive: true });
-  const counts = new Map<string, number>();
-  const parts: { path: string; start: number; count: number }[] = [];
+  type Part = { path: string; start: number; count: number };
+  type CityPages = { rowCount: number; parts: Part[]; page: number; bytes: number };
+  const cities = new Map<string, CityPages>();
+  const parts: Part[] = [];
   let code = "";
   let batch: string[] = [];
   let rowCount = 0;
 
   async function saveBatch() {
     if (!batch.length) return;
-    const path = directory + "/" + code + ".json";
-    const start = counts.get(code) ?? 0;
-    await appendFile(join(out, path), (start === 0 ? "[\n" : ",\n") + batch.join(",\n"));
-    counts.set(code, start + batch.length);
+    let city = cities.get(code);
+    if (!city) {
+      city = { rowCount: 0, parts: [], page: 1, bytes: 0 };
+      cities.set(code, city);
+      await mkdir(join(out, directory, code), { recursive: true });
+    }
+    const content = batch.join(",\n");
+    const contentBytes = Buffer.byteLength(content);
+    const maxPageBytes = 6 * 1024 * 1024;
+    if (contentBytes + 5 > maxPageBytes) throw new Error("Town batch exceeds page size");
+    if (city.bytes && city.bytes + contentBytes + 5 > maxPageBytes) {
+      await appendFile(join(out, directory, code, city.page + ".json"), "\n]\n");
+      city.page++;
+      city.bytes = 0;
+    }
+    const path = directory + "/" + code + "/" + city.page + ".json";
+    const cityPart = city.parts.at(-1);
+    const start = cityPart?.path === "/" + path ? cityPart.count : 0;
+    await appendFile(join(out, path), (city.bytes === 0 ? "[\n" : ",\n") + content);
+    city.bytes += contentBytes + 2;
+    city.rowCount += batch.length;
+    if (cityPart?.path === "/" + path) {
+      cityPart.count += batch.length;
+    } else {
+      city.parts.push({ path: "/" + path, start: 0, count: batch.length });
+    }
     const previous = parts.at(-1);
     if (previous?.path === "/" + path) {
       previous.count += batch.length;
@@ -100,8 +124,9 @@ async function buildTowns() {
   }
   await saveBatch();
   if (!rowCount) throw new Error("No rows in " + filename);
-  for (const lgCode of counts.keys()) {
-    await appendFile(join(out, directory, lgCode + ".json"), "\n]\n");
+  for (const [lgCode, city] of cities) {
+    await appendFile(join(out, directory, lgCode, city.page + ".json"), "\n]\n");
+    await json(directory + "/" + lgCode + ".json", { rowCount: city.rowCount, parts: city.parts });
   }
   await json("v1/towns.json", { rowCount, parts });
   return { columns, url, lastModified, rowCount, csvHash: createHash("sha256").update(csv).digest("hex") };
@@ -146,45 +171,49 @@ const schemas = {
   Town: sourceSchema(townSource.columns),
 };
 
-function specPath(summary: string, model: keyof typeof schemas, parameter?: { name: string; schema: typeof prefCode }) {
+type PathParameter = { name: string; schema: typeof prefCode };
+function specPath(summary: string, model: keyof typeof schemas, ...parameters: PathParameter[]) {
   return {
     get: {
       summary,
-      ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
+      ...(parameters.length && { parameters: parameters.map(parameter => ({ ...parameter, in: "path", required: true })) }),
       responses: {
         "200": {
           description: "デジタル庁の CSV から一致する行を、元の順序で返します。",
           content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/" + model } } } },
         },
-        ...(parameter && { "404": { description: "指定されたコードのデータがありません" } }),
+        ...(parameters.length && { "404": { description: "指定されたデータがありません" } }),
       },
     },
   };
 }
 
-const townIndexPath = {
-  get: {
-    summary: "全国の町字マスターを取得するための索引",
-    description: "parts の順に各 path の JSON を取得し、start（0始まり）から count 件を連結すると、元の CSV の全行を元の順序で取得できます。",
-    responses: {
-      "200": {
-        description: "全国の行数と取得順序",
-        content: {
-          "application/json": {
-            schema: {
-              type: "object",
-              required: ["rowCount", "parts"],
-              properties: {
-                rowCount: { type: "integer", description: "元 CSV の総行数（見出しを除く）" },
-                parts: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    required: ["path", "start", "count"],
-                    properties: {
-                      path: { type: "string", example: "/v1/towns/011011.json" },
-                      start: { type: "integer", minimum: 0 },
-                      count: { type: "integer", minimum: 1 },
+function townIndexPath(summary: string, parameter?: PathParameter) {
+  return {
+    get: {
+      summary,
+      ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
+      description: "parts の順に各 path の JSON を取得し、start（0始まり）から count 件を連結すると、対象の行を元 CSV の順序で取得できます。",
+      responses: {
+        "200": {
+          description: "行数と取得順序",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["rowCount", "parts"],
+                properties: {
+                  rowCount: { type: "integer", description: "対象の総行数（見出しを除く）" },
+                  parts: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["path", "start", "count"],
+                      properties: {
+                        path: { type: "string", example: "/v1/towns/011011/1.json" },
+                        start: { type: "integer", minimum: 0 },
+                        count: { type: "integer", minimum: 1 },
+                      },
                     },
                   },
                 },
@@ -194,8 +223,8 @@ const townIndexPath = {
         },
       },
     },
-  },
-};
+  };
+}
 
 const datasets = [
   {
@@ -222,8 +251,11 @@ const datasets = [
     title: "町字 API",
     description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
     paths: {
-      "/v1/towns.json": townIndexPath,
-      "/v1/towns/{lgCode}.json": specPath("市区町村コードに一致する町字の行", "Town", { name: "lgCode", schema: lgCode }),
+      "/v1/towns.json": townIndexPath("全国の町字マスターの取得索引"),
+      "/v1/towns/{lgCode}.json": townIndexPath("市区町村別の町字マスターの取得索引", { name: "lgCode", schema: lgCode }),
+      "/v1/towns/{lgCode}/{page}.json": specPath("町字の行をページ単位で取得", "Town",
+        { name: "lgCode", schema: lgCode },
+        { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
     },
   },
 ];

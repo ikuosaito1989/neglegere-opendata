@@ -21,7 +21,7 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
-町字は、市区町村 API の `lg_code`（6桁）を `/v1/towns/{lgCode}.json` に指定して取得できます。全件を取得する場合は、索引の `parts` の順に各 `path` の JSON を取得し、0始まりの `start` から `count` 件を連結すると、CSV に記載された元の順序になります。
+町字は、市区町村 API の `lg_code`（6桁）を `/v1/towns/{lgCode}.json` に指定して、その市区町村の取得索引を取得できます。全国・市区町村別どちらも、索引の `parts` の順に各 `path` の JSON を取得し、0始まりの `start` から `count` 件を連結すると、CSV に記載された元の順序になります。
 
 ## デジタル庁のデータ更新日
 
