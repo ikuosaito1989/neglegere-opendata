@@ -9,8 +9,10 @@ import { unzipSync } from "fflate";
 const out = "dist";
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
+const postalItemId = "1098a4f61dab4f52997839d04245132a";
+const postalCatalog = catalog + "datasets/" + postalItemId;
 
-async function downloadCsv(kind: "pref" | "pref_pos" | "city" | "town" | "town_fullset" | "town_pos", prefectureCode?: string) {
+async function downloadCsv(kind: "pref" | "pref_pos" | "city" | "city_pos" | "town" | "town_fullset" | "town_pos", prefectureCode?: string) {
   const filename = "mt_" + kind + (prefectureCode ? "_pref" + prefectureCode : "_all") + ".csv";
   const directory = "mt_" + kind + (prefectureCode ? "/pref/" : "/");
   const url = "https://data.address-br.digital.go.jp/" + directory + filename + ".zip";
@@ -29,6 +31,23 @@ async function downloadCsv(kind: "pref" | "pref_pos" | "city" | "town" | "town_f
   return { csv: entry, filename, url, lastModified: response.headers.get("last-modified") };
 }
 
+async function downloadPostalCodes() {
+  const itemUrl = "https://www.arcgis.com/sharing/rest/content/items/" + postalItemId;
+  const url = itemUrl + "/data";
+  const [response, metadata] = await Promise.all([
+    fetch(url, { signal: AbortSignal.timeout(60_000) }),
+    fetch(itemUrl + "?f=json", { signal: AbortSignal.timeout(60_000) }),
+  ]);
+  if (!response.ok) throw new Error(url + " returned " + response.status);
+  if (!metadata.ok) throw new Error(metadata.url + " returned " + metadata.status);
+  const { modified } = await metadata.json() as { modified?: number };
+  if (typeof modified !== "number") throw new Error("Missing modification date for postal code data");
+  const filename = "abr_post_code.csv";
+  const csv = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
+  if (!csv) throw new Error("Missing " + filename);
+  return { csv, filename, url, lastModified: new Date(modified).toISOString() };
+}
+
 function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
   return {
     bom: true,
@@ -44,7 +63,7 @@ function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
   };
 }
 
-async function download(kind: "pref" | "pref_pos" | "city") {
+async function download(kind: "pref" | "pref_pos" | "city" | "city_pos") {
   const source = await downloadCsv(kind);
   let columns: string[] = [];
   const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(source.csv),
@@ -61,9 +80,13 @@ function* decodeChunks(bytes: Uint8Array) {
   yield decoder.decode();
 }
 
-type TownDataset = "town" | "town_fullset" | "town_pos";
+type MunicipalDataset = "town" | "town_fullset" | "town_pos" | "postal";
 
-async function* downloadTownFiles(kind: TownDataset, prefectureCodes: string[]) {
+async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: string[]) {
+  if (kind === "postal") {
+    yield { ...await downloadPostalCodes(), prefectureCode: undefined };
+    return;
+  }
   if (kind !== "town_pos") {
     yield { ...await downloadCsv(kind), prefectureCode: undefined };
     return;
@@ -78,7 +101,7 @@ async function* downloadTownFiles(kind: TownDataset, prefectureCodes: string[]) 
   }
 }
 
-async function buildTowns(kind: TownDataset, directory: string, prefectureCodes: string[] = []) {
+async function buildMunicipalityPages(kind: MunicipalDataset, directory: string, prefectureCodes: string[] = []) {
   let columns: string[] = [];
   const files: { url: string; lastModified: string | null }[] = [];
   const hashes: string[] = [];
@@ -128,7 +151,7 @@ async function buildTowns(kind: TownDataset, directory: string, prefectureCodes:
     batch = [];
   }
 
-  for await (const { csv, filename, url, lastModified, prefectureCode } of downloadTownFiles(kind, prefectureCodes)) {
+  for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes)) {
     const parser = parseStream(csvOptions(filename, headers => {
       if (columns.length && (columns.length !== headers.length || columns.some((column, i) => column !== headers[i]))) {
         throw new Error("Inconsistent columns in " + filename);
@@ -180,16 +203,18 @@ const cityCode = { ...textField("自治体コード（チェックデジット�
 const lgCode = { ...textField("全国地方公共団体コード（6桁）", "011011"), pattern: "^[0-9]{6}$" };
 
 await rm(out, { recursive: true, force: true });
-const [prefSource, prefPositionSource, citySource, townSource] = await Promise.all([
+const [prefSource, prefPositionSource, citySource, cityPositionSource, townSource] = await Promise.all([
   download("pref"),
   download("pref_pos"),
   download("city"),
-  buildTowns("town", "v1/towns"),
+  download("city_pos"),
+  buildMunicipalityPages("town", "v1/towns"),
 ]);
-const townFullsetSource = await buildTowns("town_fullset", "v1/towns-fullset");
+const townFullsetSource = await buildMunicipalityPages("town_fullset", "v1/towns-fullset");
 const positionPrefectureCodes = [...new Set(prefSource.rows.map(row => row.lg_code.slice(0, 2)))].sort();
 if (positionPrefectureCodes.length !== 47) throw new Error("Expected 47 prefectures for town positions");
-const townPositionSource = await buildTowns("town_pos", "v1/towns-position", positionPrefectureCodes);
+const townPositionSource = await buildMunicipalityPages("town_pos", "v1/towns-position", positionPrefectureCodes);
+const postalSource = await buildMunicipalityPages("postal", "v1/town-postal-codes");
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[]) {
@@ -206,9 +231,11 @@ const schemas = {
   Prefecture: sourceSchema(prefSource.columns),
   PrefecturePosition: sourceSchema(prefPositionSource.columns),
   City: sourceSchema(citySource.columns),
+  CityPosition: sourceSchema(cityPositionSource.columns),
   Town: sourceSchema(townSource.columns),
   TownFullset: sourceSchema(townFullsetSource.columns),
   TownPosition: sourceSchema(townPositionSource.columns),
+  TownPostalCode: sourceSchema(postalSource.columns),
 };
 
 type PathParameter = { name: string; schema: typeof prefCode };
@@ -266,13 +293,13 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
   };
 }
 
-function townPaths(base: string, model: "Town" | "TownFullset" | "TownPosition") {
+function townPaths(base: string, model: "Town" | "TownFullset" | "TownPosition" | "TownPostalCode", pageSummary = "町字の行をページ単位で取得") {
   const example = base + "/011011/1.json";
   const municipality = { name: "lgCode", schema: lgCode };
   return {
     [base + ".json"]: townIndexPath("全国の取得索引", example),
     [base + "/{lgCode}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
-    [base + "/{lgCode}/{page}.json"]: specPath("町字の行をページ単位で取得", model, municipality,
+    [base + "/{lgCode}/{page}.json"]: specPath(pageSummary, model, municipality,
       { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
   };
 }
@@ -308,6 +335,16 @@ const datasets = [
     },
   },
   {
+    slug: "cities-position",
+    title: "市区町村マスター位置参照拡張 API",
+    description: "デジタル庁の市区町村・行政区の代表点を取得できます。市区町村マスターとは6桁の lg_code で結び付けられます。",
+    paths: {
+      "/v1/cities-position.json": specPath("全国の市区町村の位置参照データ", "CityPosition"),
+      "/v1/cities-position/{lgCode}.json": specPath("コードに一致する市区町村の位置参照データ", "CityPosition",
+        { name: "lgCode", schema: lgCode }),
+    },
+  },
+  {
     slug: "towns",
     title: "町字 API",
     description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
@@ -325,6 +362,12 @@ const datasets = [
     description: "デジタル庁の町字の代表点などを取得できます。町字マスターとは lg_code と machiaza_id で結び付けられます。",
     paths: townPaths("/v1/towns-position", "TownPosition"),
   },
+  {
+    slug: "town-postal-codes",
+    title: "ABR町字・郵便番号変換表 API",
+    description: "デジタル庁の町字と郵便番号の対応表を取得できます。町字IDのある行は lg_code と machiaza_id で町字マスターと結び付けられます。",
+    paths: townPaths("/v1/town-postal-codes", "TownPostalCode", "郵便番号変換表の行をページ単位で取得"),
+  },
 ];
 
 async function fingerprint(directory: string) {
@@ -341,7 +384,7 @@ async function fingerprint(directory: string) {
   return hash.digest("hex");
 }
 
-for (const source of [prefSource, prefPositionSource, citySource]) {
+for (const source of [prefSource, prefPositionSource, citySource, cityPositionSource]) {
   if (source.rows.length === 0 || source.rows.some(row => !/^\d{6}$/.test(row.lg_code))) {
     throw new Error("Missing rows or invalid official codes in " + source.url);
   }
@@ -365,6 +408,11 @@ for (const [code, rows] of citiesByPrefecture) {
 }
 for (const [code, rows] of citiesByCode) {
   await json("v1/cities/" + code + ".json", rows);
+}
+
+await json("v1/cities-position.json", cityPositionSource.rows);
+for (const [code, rows] of Map.groupBy(cityPositionSource.rows, row => row.lg_code)) {
+  await json("v1/cities-position/" + code + ".json", rows);
 }
 
 function page(title: string, content: string, swagger = false) {
@@ -423,9 +471,11 @@ const sources = [
   { name: "都道府県マスター", url: prefSource.url, lastModified: prefSource.lastModified },
   { name: "都道府県マスター位置参照拡張", url: prefPositionSource.url, lastModified: prefPositionSource.lastModified },
   { name: "市区町村マスター", url: citySource.url, lastModified: citySource.lastModified },
+  { name: "市区町村マスター位置参照拡張", url: cityPositionSource.url, lastModified: cityPositionSource.lastModified },
   { name: "町字マスター", url: townSource.url, lastModified: townSource.lastModified },
   { name: "町字マスター（フルセット）", url: townFullsetSource.url, lastModified: townFullsetSource.lastModified },
   { name: "町字マスター位置参照拡張", url: catalog, lastModified: townPositionSource.lastModified, files: townPositionSource.files },
+  { name: "ABR町字・郵便番号変換表", url: postalCatalog, lastModified: postalSource.lastModified, files: postalSource.files },
 ];
 await json("v1/metadata.json", {
   publisher: "デジタル庁",
@@ -437,10 +487,11 @@ await json("v1/metadata.json", {
   sources,
   dataHash: createHash("sha256")
     .update(JSON.stringify([
-      ...[prefSource, prefPositionSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
+      ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
       ...townSource.hashes,
       ...townFullsetSource.hashes,
       ...townPositionSource.hashes,
+      ...postalSource.hashes,
     ]))
     .digest("hex"),
 });
@@ -450,4 +501,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows, " + cityPositionSource.rows.length + " city positions, " + postalSource.rowCount + " postal rows (" + hash + ")");

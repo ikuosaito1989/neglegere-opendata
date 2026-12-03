@@ -6,9 +6,11 @@
 - [都道府県 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/prefectures/)
 - [都道府県マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/prefectures-position/)
 - [市区町村 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/cities/)
+- [市区町村マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/cities-position/)
 - [町字 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns/)
 - [町字マスター（フルセット） API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns-fullset/)
 - [町字マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns-position/)
+- [ABR町字・郵便番号変換表 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/town-postal-codes/)
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、全国地方公共団体コード（6桁）は元の列名 `lg_code` で返します。
 
@@ -21,9 +23,11 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 | 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.json) |
 | 都道府県マスター位置参照拡張 | [全国の位置参照データ](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/prefectures-position.json) |
 | 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) |
+| 市区町村マスター位置参照拡張 | [全国の位置参照データ](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/cities-position.json) |
 | 町字 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns.json) |
 | 町字マスター（フルセット） | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns-fullset.json) |
 | 町字マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns-position.json) |
+| ABR町字・郵便番号変換表 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/town-postal-codes.json) |
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
@@ -33,20 +37,26 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 町字マスター位置参照拡張の市区町村別索引は `/v1/towns-position/{lgCode}.json` です。全国の索引は、47都道府県の配布 CSV を都道府県コード順に並べ、ファイル内では元の行順を保持します。町字マスターとは `lg_code` と `machiaza_id` の組で突き合わせられます。データセットの更新時点が異なるため、対応する行が見つからない場合があります。代表点の座標は `rep_lon`・`rep_lat`、座標参照系は `rep_srid` です。
 
+市区町村・行政区の代表点は、市区町村 API の `lg_code`（6桁）を `/v1/cities-position/{lgCode}.json` に指定して取得できます。
+
+郵便番号変換表の市区町村別索引は `/v1/town-postal-codes/{lgCode}.json` です。索引の `parts` の順にデータを取得できます。郵便番号は `post_code` に入り、町字IDのある行は `lg_code` と `machiaza_id` で町字マスターと照合できます。元の表には多対多の対応や町字IDが空欄の行もあります。[デジタル庁の配布元](https://dataset.address-br.digital.go.jp/datasets/1098a4f61dab4f52997839d04245132a)を参照してください。
+
 ## デジタル庁のデータ更新日
 
 <!-- open-data-updates:start -->
 - 都道府県マスター — 2024-03-12
 - 都道府県マスター位置参照拡張 — 2024-03-12
 - 市区町村マスター — 2024-03-12
+- 市区町村マスター位置参照拡張 — 2024-03-14
 - 町字マスター — 2026-12-03
 - 町字マスター（フルセット） — 2026-11-27
 - 町字マスター位置参照拡張 — 2025-10-27
+- ABR町字・郵便番号変換表 — 2026-11-16
 
-<!-- data-sha256: 5d45d414f2b8c435d719212c5ef124bc17e078287f9bb44df33257fd2a5c2d66 -->
+<!-- data-sha256: 1ec29b880b5af5ca247e1a8598459c413bdc4ecf4c8d890aa2f6799ec695a0b2 -->
 <!-- open-data-updates:end -->
 
-上記の日付は、配布元が返すファイルの最終更新日（UTC）です。町字マスター位置参照拡張は、47ファイルのうち最新の日付を表示します。
+上記の日付は、配布元が返すファイルの最終更新日（UTC）です。町字マスター位置参照拡張は47ファイルのうち最新の日付、郵便番号変換表は配布カタログの更新日を表示します。
 
 ## ビルドと更新
 
@@ -73,4 +83,4 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ## データの出典と利用条件
 
-デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・町字マスター位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
+デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・市区町村・町字マスター位置参照拡張、ABR町字・郵便番号変換表を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
