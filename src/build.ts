@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { Readable } from "node:stream";
+import { parse as parseStream } from "csv-parse";
 import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 
@@ -8,7 +10,7 @@ const out = "dist";
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 
-async function download(kind: "pref" | "city") {
+async function downloadCsv(kind: "pref" | "city" | "town") {
   const filename = "mt_" + kind + "_all.csv";
   const url = "https://data.address-br.digital.go.jp/mt_" + kind + "/" + filename + ".zip";
   let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
@@ -23,20 +25,86 @@ async function download(kind: "pref" | "city") {
   if (!response.ok) throw new Error(response.url + " returned " + response.status);
   const entry = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
   if (!entry) throw new Error("Missing " + filename);
-  let sourceColumns: string[] = [];
-  const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(entry), {
+  return { csv: entry, filename, url, lastModified: response.headers.get("last-modified") };
+}
+
+function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
+  return {
     bom: true,
     columns(headers: string[]) {
       if (!headers.includes("lg_code")) throw new Error(filename + " is missing lg_code");
       if (new Set(headers).size !== headers.length || headers.some(header => header === "")) {
         throw new Error(filename + " must have unique, nonempty column names");
       }
-      sourceColumns = headers;
+      onColumns(headers);
       return headers;
     },
     skip_empty_lines: true,
-  }) as Record<string, string>[];
-  return { rows, columns: sourceColumns, csv: entry, url, lastModified: response.headers.get("last-modified") };
+  };
+}
+
+async function download(kind: "pref" | "city") {
+  const source = await downloadCsv(kind);
+  let columns: string[] = [];
+  const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(source.csv),
+    csvOptions(source.filename, headers => { columns = headers; })) as Record<string, string>[];
+  return { ...source, rows, columns };
+}
+
+function* decodeChunks(bytes: Uint8Array) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const chunkSize = 64 * 1024;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    yield decoder.decode(bytes.subarray(offset, offset + chunkSize), { stream: true });
+  }
+  yield decoder.decode();
+}
+
+async function buildTowns() {
+  const { csv, filename, url, lastModified } = await downloadCsv("town");
+  let columns: string[] = [];
+  const parser = parseStream(csvOptions(filename, headers => { columns = headers; }));
+  const input = Readable.from(decodeChunks(csv));
+  input.on("error", error => parser.destroy(error));
+  input.pipe(parser);
+  const directory = "v1/towns";
+  await mkdir(join(out, directory), { recursive: true });
+  const counts = new Map<string, number>();
+  const parts: { path: string; start: number; count: number }[] = [];
+  let code = "";
+  let batch: string[] = [];
+  let rowCount = 0;
+
+  async function saveBatch() {
+    if (!batch.length) return;
+    const path = directory + "/" + code + ".json";
+    const start = counts.get(code) ?? 0;
+    await appendFile(join(out, path), (start === 0 ? "[\n" : ",\n") + batch.join(",\n"));
+    counts.set(code, start + batch.length);
+    const previous = parts.at(-1);
+    if (previous?.path === "/" + path) {
+      previous.count += batch.length;
+    } else {
+      parts.push({ path: "/" + path, start, count: batch.length });
+    }
+    batch = [];
+  }
+
+  for await (const row of parser as AsyncIterable<Record<string, string>>) {
+    const nextCode = row.lg_code;
+    if (!/^\d{6}$/.test(nextCode)) throw new Error("Invalid lg_code in " + filename);
+    if (code !== nextCode || batch.length === 1000) await saveBatch();
+    code = nextCode;
+    batch.push(JSON.stringify(row));
+    rowCount++;
+  }
+  await saveBatch();
+  if (!rowCount) throw new Error("No rows in " + filename);
+  for (const lgCode of counts.keys()) {
+    await appendFile(join(out, directory, lgCode + ".json"), "\n]\n");
+  }
+  await json("v1/towns.json", { rowCount, parts });
+  return { columns, url, lastModified, rowCount, csvHash: createHash("sha256").update(csv).digest("hex") };
 }
 
 async function save(path: string, data: string) {
@@ -52,9 +120,13 @@ async function json(path: string, data: unknown) {
 const textField = (description: string, example: string) => ({ type: "string", description, example });
 const prefCode = { ...textField("都道府県コード", "14"), pattern: "^[0-9]{2}$" };
 const cityCode = { ...textField("自治体コード（チェックデジットを除く）", "14100"), pattern: "^[0-9]{5}$" };
-const [prefSource, citySource] = await Promise.all([
+const lgCode = { ...textField("全国地方公共団体コード（6桁）", "011011"), pattern: "^[0-9]{6}$" };
+
+await rm(out, { recursive: true, force: true });
+const [prefSource, citySource, townSource] = await Promise.all([
   download("pref"),
   download("city"),
+  buildTowns(),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -71,6 +143,7 @@ function sourceSchema(columns: string[]) {
 const schemas = {
   Prefecture: sourceSchema(prefSource.columns),
   City: sourceSchema(citySource.columns),
+  Town: sourceSchema(townSource.columns),
 };
 
 function specPath(summary: string, model: keyof typeof schemas, parameter?: { name: string; schema: typeof prefCode }) {
@@ -88,6 +161,41 @@ function specPath(summary: string, model: keyof typeof schemas, parameter?: { na
     },
   };
 }
+
+const townIndexPath = {
+  get: {
+    summary: "全国の町字マスターを取得するための索引",
+    description: "parts の順に各 path の JSON を取得し、start（0始まり）から count 件を連結すると、元の CSV の全行を元の順序で取得できます。",
+    responses: {
+      "200": {
+        description: "全国の行数と取得順序",
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["rowCount", "parts"],
+              properties: {
+                rowCount: { type: "integer", description: "元 CSV の総行数（見出しを除く）" },
+                parts: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    required: ["path", "start", "count"],
+                    properties: {
+                      path: { type: "string", example: "/v1/towns/011011.json" },
+                      start: { type: "integer", minimum: 0 },
+                      count: { type: "integer", minimum: 1 },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
 
 const datasets = [
   {
@@ -107,6 +215,15 @@ const datasets = [
       "/v1/source/cities.json": specPath("市区町村一覧（全国）", "City"),
       "/v1/prefectures/{prefectureCode}/cities.json": specPath("都道府県別の市区町村一覧", "City", { name: "prefectureCode", schema: prefCode }),
       "/v1/cities/{cityCode}.json": specPath("コードに一致する市区町村の行", "City", { name: "cityCode", schema: cityCode }),
+    },
+  },
+  {
+    slug: "towns",
+    title: "町字 API",
+    description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
+    paths: {
+      "/v1/towns.json": townIndexPath,
+      "/v1/towns/{lgCode}.json": specPath("市区町村コードに一致する町字の行", "Town", { name: "lgCode", schema: lgCode }),
     },
   },
 ];
@@ -134,7 +251,6 @@ const prefecturesByCode = Map.groupBy(prefSource.rows, row => row.lg_code.slice(
 const citiesByPrefecture = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 2));
 const citiesByCode = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 5));
 
-await rm(out, { recursive: true, force: true });
 await json("v1/source/prefectures.json", prefSource.rows);
 await json("v1/source/cities.json", citySource.rows);
 await json("v1/prefectures.json", prefSource.rows);
@@ -169,6 +285,7 @@ function page(title: string, content: string, swagger = false) {
 await save("index.html", page("オープンデータ API | neglegere", `
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
+  <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
   <ul class="catalog">
     ${datasets.map(dataset => `<li><a href="/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
   </ul>`));
@@ -202,6 +319,7 @@ for (const file of ["swagger-ui.css", "swagger-ui-bundle.js", "LICENSE", "NOTICE
 const sources = [
   { name: "都道府県マスター", url: prefSource.url, lastModified: prefSource.lastModified },
   { name: "市区町村マスター", url: citySource.url, lastModified: citySource.lastModified },
+  { name: "町字マスター", url: townSource.url, lastModified: townSource.lastModified },
 ];
 await json("v1/metadata.json", {
   publisher: "デジタル庁",
@@ -212,7 +330,10 @@ await json("v1/metadata.json", {
   processing: "JSON はデジタル庁の元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。",
   sources,
   dataHash: createHash("sha256")
-    .update(JSON.stringify([prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex"))))
+    .update(JSON.stringify([
+      ...[prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
+      townSource.csvHash,
+    ]))
     .digest("hex"),
 });
 const hash = await fingerprint(out);
@@ -221,4 +342,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns (" + hash + ")");
