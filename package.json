@@ -5,6 +5,8 @@
   "scripts": {
     "build": "node src/build.ts",
     "check": "tsc --noEmit",
+    "test": "python3 -B -m unittest discover -s tests",
+    "predeploy": "node -e \"if (!require('./dist/v1/metadata.json').buildHash) throw new Error('Run npm run build successfully before deploying')\"",
     "deploy": "wrangler deploy"
   },
   "repository": {

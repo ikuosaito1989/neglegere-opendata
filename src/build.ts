@@ -1,7 +1,10 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
+import { promisify } from "node:util";
 import { parse as parseStream } from "csv-parse";
 import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
@@ -104,7 +107,45 @@ async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: 
   }
 }
 
+const execFileAsync = promisify(execFile);
+
+async function withSourceSnapshots<T>(work: (directory: string) => Promise<T>) {
+  const directory = await mkdtemp(join(tmpdir(), "neglegere-open-data-"));
+  try {
+    return await work(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function verifyData(...args: string[]) {
+  const { stdout } = await execFileAsync("python3", ["src/verify_data.py", out, ...args]);
+  console.log(stdout.trim());
+}
+
+async function verifyFlatData(
+  source: { csv: Uint8Array; filename: string },
+  outputs: { path: string; codeDigits?: number }[],
+) {
+  await withSourceSnapshots(async directory => {
+    const sourcePath = join(directory, source.filename);
+    await writeFile(sourcePath, source.csv);
+    await verifyData("flat", sourcePath, JSON.stringify(outputs));
+  });
+}
+
 async function buildMunicipalityPages(kind: MunicipalDataset, directory: string, prefectureCodes: string[] = []) {
+  return withSourceSnapshots(async snapshotDirectory => {
+    const { snapshots, ...result } = await generateMunicipalityPages(kind, directory, prefectureCodes, snapshotDirectory);
+    await verifyData("paged", directory, ...snapshots);
+    return result;
+  });
+}
+
+async function generateMunicipalityPages(
+  kind: MunicipalDataset, directory: string, prefectureCodes: string[], snapshotDirectory: string,
+) {
+  const snapshots: string[] = [];
   let columns: string[] = [];
   const files: { url: string; lastModified: string | null }[] = [];
   const hashes: string[] = [];
@@ -155,6 +196,9 @@ async function buildMunicipalityPages(kind: MunicipalDataset, directory: string,
   }
 
   for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes)) {
+    const snapshot = join(snapshotDirectory, filename);
+    await writeFile(snapshot, csv, { flag: "wx" });
+    snapshots.push(snapshot);
     const options = csvOptions(filename, headers => {
       if (columns.length && (columns.length !== headers.length || columns.some((column, i) => column !== headers[i]))) {
         throw new Error("Inconsistent columns in " + filename);
@@ -189,7 +233,7 @@ async function buildMunicipalityPages(kind: MunicipalDataset, directory: string,
   await json(directory + ".json", { rowCount, parts });
   const latest = files.reduce<string | null>((current, file) =>
     file.lastModified && (!current || Date.parse(file.lastModified) > Date.parse(current)) ? file.lastModified : current, null);
-  return { columns, url: files[0].url, lastModified: latest, files, rowCount, hashes };
+  return { columns, url: files[0].url, lastModified: latest, files, rowCount, hashes, snapshots };
 }
 
 async function save(path: string, data: string) {
@@ -436,6 +480,27 @@ await json("v1/cities-position.json", cityPositionSource.rows);
 for (const [code, rows] of Map.groupBy(cityPositionSource.rows, row => row.lg_code)) {
   await json("v1/cities-position/" + code + ".json", rows);
 }
+
+await Promise.all([
+  verifyFlatData(prefSource, [
+    { path: "v1/source/prefectures.json" },
+    { path: "v1/prefectures.json" },
+    { path: "v1/prefectures/{code}.json", codeDigits: 2 },
+  ]),
+  verifyFlatData(prefPositionSource, [
+    { path: "v1/prefectures-position.json" },
+    { path: "v1/prefectures-position/{code}.json", codeDigits: 6 },
+  ]),
+  verifyFlatData(citySource, [
+    { path: "v1/source/cities.json" },
+    { path: "v1/prefectures/{code}/cities.json", codeDigits: 2 },
+    { path: "v1/cities/{code}.json", codeDigits: 5 },
+  ]),
+  verifyFlatData(cityPositionSource, [
+    { path: "v1/cities-position.json" },
+    { path: "v1/cities-position/{code}.json", codeDigits: 6 },
+  ]),
+]);
 
 function page(title: string, content: string, swagger = false) {
   return `<!doctype html>

@@ -68,9 +68,9 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 ## ビルドと更新
 
-Node.js 24 で `npm ci`、`npm run check`、`npm run build` を実行します。生成物は `dist/` にまとまります。`npm exec wrangler -- dev` で確認できます。
+Node.js 24 と Python 3.10 以上がある環境で `npm ci`、`npm run check`、`npm test`、`npm run build` を実行します。生成物は `dist/` にまとまります。`npm exec wrangler -- dev` で確認できます。
 
-GitHub Actions では型チェックと静的ファイルの生成を検証します。
+`npm run build` は、同じ実行で取得した CSV と生成 JSON を独立したパーサーで全件照合します。値・列・行順や分割索引に差異があれば失敗し、定期更新のコミットと Cloudflare のデプロイを止めます。`npm test` は、欠落や値の改変を照合処理が検出することを検証します。
 
 ## Cloudflare Workers Builds
 
