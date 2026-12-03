@@ -11,8 +11,16 @@ const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 async function download(kind: "pref" | "city", columns: string[]) {
   const filename = "mt_" + kind + "_all.csv";
   const url = "https://data.address-br.digital.go.jp/mt_" + kind + "/" + filename + ".zip";
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-  if (!response.ok) throw new Error(url + " returned " + response.status);
+  let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  if (response.status === 403) {
+    // The distribution hostname returns 403 from GitHub-hosted runners.
+    await response.body?.cancel();
+    const origin = "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com";
+    response = await fetch(new URL(new URL(url).pathname, origin), {
+      signal: AbortSignal.timeout(60_000),
+    });
+  }
+  if (!response.ok) throw new Error(response.url + " returned " + response.status);
   const entry = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
   if (!entry) throw new Error("Missing " + filename);
   const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(entry), {
