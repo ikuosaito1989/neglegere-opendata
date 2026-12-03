@@ -27,7 +27,9 @@ Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開�
 | デプロイコマンド | `npm run deploy` |
 | ビルド環境変数 | `NODE_VERSION=24` |
 
-`main` への push で Cloudflare が公式データを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。公式データだけが変わった場合の定期再ビルドは、この設定とは別に必要です。
+`main` への push で Cloudflare が公式データを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。GitHub Actions は毎月1日・11日・21日の 20:23 UTC に公式データを取得し、生成結果を公開済みの内容と比較します。差分があるときだけ Cloudflare の Deploy Hook に再ビルドを依頼します。Actions の手動実行でも、`main` を選ぶと同じ確認ができます。
+
+定期更新を有効にするには、リポジトリ接続後に Cloudflare の Settings → Builds → Deploy Hooks で `main` 用のフックを作り、URL を GitHub Actions Secret `CLOUDFLARE_DEPLOY_HOOK_URL` に登録します。
 
 ## データの出典と利用条件
 
