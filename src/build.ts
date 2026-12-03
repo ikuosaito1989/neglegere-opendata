@@ -10,7 +10,7 @@ const out = "dist";
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 
-async function downloadCsv(kind: "pref" | "city" | "town") {
+async function downloadCsv(kind: "pref" | "city" | "town" | "town_fullset") {
   const filename = "mt_" + kind + "_all.csv";
   const url = "https://data.address-br.digital.go.jp/mt_" + kind + "/" + filename + ".zip";
   let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
@@ -60,14 +60,13 @@ function* decodeChunks(bytes: Uint8Array) {
   yield decoder.decode();
 }
 
-async function buildTowns() {
-  const { csv, filename, url, lastModified } = await downloadCsv("town");
+async function buildTowns(kind: "town" | "town_fullset", directory: string) {
+  const { csv, filename, url, lastModified } = await downloadCsv(kind);
   let columns: string[] = [];
   const parser = parseStream(csvOptions(filename, headers => { columns = headers; }));
   const input = Readable.from(decodeChunks(csv));
   input.on("error", error => parser.destroy(error));
   input.pipe(parser);
-  const directory = "v1/towns";
   await mkdir(join(out, directory), { recursive: true });
   type Part = { path: string; start: number; count: number };
   type CityPages = { rowCount: number; parts: Part[]; page: number; bytes: number };
@@ -128,7 +127,7 @@ async function buildTowns() {
     await appendFile(join(out, directory, lgCode, city.page + ".json"), "\n]\n");
     await json(directory + "/" + lgCode + ".json", { rowCount: city.rowCount, parts: city.parts });
   }
-  await json("v1/towns.json", { rowCount, parts });
+  await json(directory + ".json", { rowCount, parts });
   return { columns, url, lastModified, rowCount, csvHash: createHash("sha256").update(csv).digest("hex") };
 }
 
@@ -151,8 +150,9 @@ await rm(out, { recursive: true, force: true });
 const [prefSource, citySource, townSource] = await Promise.all([
   download("pref"),
   download("city"),
-  buildTowns(),
+  buildTowns("town", "v1/towns"),
 ]);
+const townFullsetSource = await buildTowns("town_fullset", "v1/towns-fullset");
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[]) {
@@ -169,6 +169,7 @@ const schemas = {
   Prefecture: sourceSchema(prefSource.columns),
   City: sourceSchema(citySource.columns),
   Town: sourceSchema(townSource.columns),
+  TownFullset: sourceSchema(townFullsetSource.columns),
 };
 
 type PathParameter = { name: string; schema: typeof prefCode };
@@ -188,7 +189,7 @@ function specPath(summary: string, model: keyof typeof schemas, ...parameters: P
   };
 }
 
-function townIndexPath(summary: string, parameter?: PathParameter) {
+function townIndexPath(summary: string, examplePath: string, parameter?: PathParameter) {
   return {
     get: {
       summary,
@@ -210,7 +211,7 @@ function townIndexPath(summary: string, parameter?: PathParameter) {
                       type: "object",
                       required: ["path", "start", "count"],
                       properties: {
-                        path: { type: "string", example: "/v1/towns/011011/1.json" },
+                        path: { type: "string", example: examplePath },
                         start: { type: "integer", minimum: 0 },
                         count: { type: "integer", minimum: 1 },
                       },
@@ -223,6 +224,17 @@ function townIndexPath(summary: string, parameter?: PathParameter) {
         },
       },
     },
+  };
+}
+
+function townPaths(base: string, model: "Town" | "TownFullset") {
+  const example = base + "/011011/1.json";
+  const municipality = { name: "lgCode", schema: lgCode };
+  return {
+    [base + ".json"]: townIndexPath("全国の取得索引", example),
+    [base + "/{lgCode}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
+    [base + "/{lgCode}/{page}.json"]: specPath("町字の行をページ単位で取得", model, municipality,
+      { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
   };
 }
 
@@ -250,13 +262,13 @@ const datasets = [
     slug: "towns",
     title: "町字 API",
     description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
-    paths: {
-      "/v1/towns.json": townIndexPath("全国の町字マスターの取得索引"),
-      "/v1/towns/{lgCode}.json": townIndexPath("市区町村別の町字マスターの取得索引", { name: "lgCode", schema: lgCode }),
-      "/v1/towns/{lgCode}/{page}.json": specPath("町字の行をページ単位で取得", "Town",
-        { name: "lgCode", schema: lgCode },
-        { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
-    },
+    paths: townPaths("/v1/towns", "Town"),
+  },
+  {
+    slug: "towns-fullset",
+    title: "町字マスター（フルセット） API",
+    description: "デジタル庁の町字マスター（フルセット）を取得できます。別名や外字関連の列も含みます。",
+    paths: townPaths("/v1/towns-fullset", "TownFullset"),
   },
 ];
 
@@ -352,6 +364,7 @@ const sources = [
   { name: "都道府県マスター", url: prefSource.url, lastModified: prefSource.lastModified },
   { name: "市区町村マスター", url: citySource.url, lastModified: citySource.lastModified },
   { name: "町字マスター", url: townSource.url, lastModified: townSource.lastModified },
+  { name: "町字マスター（フルセット）", url: townFullsetSource.url, lastModified: townFullsetSource.lastModified },
 ];
 await json("v1/metadata.json", {
   publisher: "デジタル庁",
@@ -365,6 +378,7 @@ await json("v1/metadata.json", {
     .update(JSON.stringify([
       ...[prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
       townSource.csvHash,
+      townFullsetSource.csvHash,
     ]))
     .digest("hex"),
 });
@@ -374,4 +388,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows (" + hash + ")");
