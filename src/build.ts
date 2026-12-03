@@ -61,7 +61,7 @@ const [prefSource, citySource] = await Promise.all([
 function sourceSchema(columns: string[]) {
   return {
     type: "object",
-    description: "公式 CSV の1行。すべての列名と値を保持します。空欄は空文字です。",
+    description: "デジタル庁の CSV の1行。すべての列名と値を保持します。空欄は空文字です。",
     required: columns,
     properties: Object.fromEntries(columns.map(column => [column, { type: "string" }])),
     additionalProperties: false,
@@ -80,7 +80,7 @@ function specPath(summary: string, model: keyof typeof schemas, parameter?: { na
       ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
       responses: {
         "200": {
-          description: "一致する公式 CSV の行を、元の順序で返します。",
+          description: "デジタル庁の CSV から一致する行を、元の順序で返します。",
           content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/" + model } } } },
         },
         ...(parameter && { "404": { description: "指定されたコードのデータがありません" } }),
@@ -93,7 +93,7 @@ const datasets = [
   {
     slug: "prefectures",
     title: "都道府県 API",
-    description: "公式 CSV の都道府県マスターを全件取得したり、コードで調べたりできます。",
+    description: "デジタル庁の都道府県マスターを全件取得したり、コードで調べたりできます。",
     paths: {
       "/v1/prefectures.json": specPath("都道府県一覧", "Prefecture"),
       "/v1/prefectures/{prefectureCode}.json": specPath("コードに一致する都道府県の行", "Prefecture", { name: "prefectureCode", schema: prefCode }),
@@ -102,7 +102,7 @@ const datasets = [
   {
     slug: "cities",
     title: "市区町村 API",
-    description: "公式 CSV の市区町村マスターを全件取得したり、都道府県別やコードで調べたりできます。",
+    description: "デジタル庁の市区町村マスターを全件取得したり、都道府県別やコードで調べたりできます。",
     paths: {
       "/v1/source/cities.json": specPath("市区町村一覧（全国）", "City"),
       "/v1/prefectures/{prefectureCode}/cities.json": specPath("都道府県別の市区町村一覧", "City", { name: "prefectureCode", schema: prefCode }),
@@ -209,7 +209,7 @@ await json("v1/metadata.json", {
   terms,
   license: "PDL 1.0",
   processedBy: "neglegere",
-  processing: "JSON は元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。",
+  processing: "JSON はデジタル庁の元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。",
   sources,
   dataHash: createHash("sha256")
     .update(JSON.stringify([prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex"))))

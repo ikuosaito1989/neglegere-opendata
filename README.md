@@ -6,11 +6,11 @@
 - [都道府県 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/prefectures/)
 - [市区町村 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/cities/)
 
-Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、公式の6桁コードは元の列名 `lg_code` で返します。
+Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、全国地方公共団体コード（6桁）は元の列名 `lg_code` で返します。
 
 ## 元データの全件取得
 
-元 CSV の列・行・値は省略しません。全件 JSON は列名、配布時の行順、空文字、先頭のゼロ、有効期間にかかわらずすべてのレコードを維持します。原本 CSV は[デジタル庁の公式カタログ](https://dataset.address-br.digital.go.jp/)から取得できます。
+元 CSV の列・行・値は省略しません。全件 JSON は列名、配布時の行順、空文字、先頭のゼロ、有効期間にかかわらずすべてのレコードを維持します。原本 CSV は[デジタル庁のデータカタログ](https://dataset.address-br.digital.go.jp/)から取得できます。
 
 | データ | 全件 JSON |
 | --- | --- |
@@ -19,7 +19,7 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
-## 公式データの更新日
+## デジタル庁のデータ更新日
 
 <!-- open-data-updates:start -->
 - 都道府県マスター — 2024-03-12
@@ -49,9 +49,9 @@ Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開�
 | デプロイコマンド | `npm run deploy` |
 | ビルド環境変数 | `NODE_VERSION=24` |
 
-`main` への push で Cloudflare が公式データを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。
+`main` への push で Cloudflare がデジタル庁のデータを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。
 
-GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、公式データの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。`main` を選んで手動実行することもできます。
+GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、デジタル庁のデータの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。`main` を選んで手動実行することもできます。
 
 ## データの出典と利用条件
 
