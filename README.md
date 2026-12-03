@@ -11,6 +11,10 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 ## 公式データの更新日
 
 <!-- open-data-updates:start -->
+- 都道府県マスター — 2024-03-12
+- 市区町村マスター — 2024-03-12
+
+<!-- data-sha256: 5d978895a20c0e83658f5bc14a3866dbdd2b3bc16dac9c52bdf159f90424c3af -->
 <!-- open-data-updates:end -->
 
 上記の日付は、配布元が返すファイルの最終更新日（UTC）です。
