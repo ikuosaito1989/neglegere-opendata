@@ -8,6 +8,13 @@
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、レスポンスには公式の6桁コードも含まれます。
 
+## 公式データの更新日
+
+<!-- open-data-updates:start -->
+<!-- open-data-updates:end -->
+
+上記の日付は、配布元が返すファイルの最終更新日（UTC）です。
+
 ## ビルドと更新
 
 Node.js 24 で `npm ci`、`npm run check`、`npm run build` を実行します。生成物は `dist/` にまとまります。`npm exec wrangler -- dev` で確認できます。
@@ -27,9 +34,9 @@ Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開�
 | デプロイコマンド | `npm run deploy` |
 | ビルド環境変数 | `NODE_VERSION=24` |
 
-`main` への push で Cloudflare が公式データを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。GitHub Actions は毎月1日・11日・21日の 20:23 UTC に公式データを取得し、生成結果を公開済みの内容と比較します。差分があるときだけ Cloudflare の Deploy Hook に再ビルドを依頼します。Actions の手動実行でも、`main` を選ぶと同じ確認ができます。
+`main` への push で Cloudflare が公式データを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。
 
-定期更新を有効にするには、リポジトリ接続後に Cloudflare の Settings → Builds → Deploy Hooks で `main` 用のフックを作り、URL を GitHub Actions Secret `CLOUDFLARE_DEPLOY_HOOK_URL` に登録します。
+GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、公式データの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。`main` を選んで手動実行することもできます。
 
 ## データの出典と利用条件
 

@@ -243,6 +243,7 @@ await json("v1/metadata.json", {
   processedBy: "neglegere",
   processing: "有効期間内のレコードを抽出し、都道府県・自治体コードの文字列を付与して JSON に変換",
   sources,
+  dataHash: createHash("sha256").update(JSON.stringify({ prefectures, cities })).digest("hex"),
 });
 const hash = await fingerprint(out);
 await json("v1/metadata.json", {

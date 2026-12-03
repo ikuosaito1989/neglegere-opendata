@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: '23 20 1,11,21 * *'
   workflow_dispatch:
 
 permissions:
@@ -23,26 +21,3 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - name: Request Cloudflare rebuild if published assets changed
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        env:
-          DEPLOY_HOOK_URL: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
-        shell: bash
-        run: |
-          local_hash=$(jq -er '.buildHash | strings | select(test("^[a-f0-9]{64}$"))' dist/v1/metadata.json)
-          published_hash=$(curl --fail --silent --show-error --retry 2 --max-time 30 \
-            "https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json?check=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            | jq -er '.buildHash | strings | select(test("^[a-f0-9]{64}$"))')
-
-          if [[ "$local_hash" == "$published_hash" ]]; then
-            echo "Published assets are current."
-            exit 0
-          fi
-
-          if [[ -z "$DEPLOY_HOOK_URL" ]]; then
-            echo "::error::Configure the CLOUDFLARE_DEPLOY_HOOK_URL repository secret to request a rebuild."
-            exit 1
-          fi
-
-          curl --fail --silent --show-error --max-time 30 --request POST "$DEPLOY_HOOK_URL" \
-            | jq -e 'select(.success == true) | .result.build_uuid | strings | select(length > 0)'
