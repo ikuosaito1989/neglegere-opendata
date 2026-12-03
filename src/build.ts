@@ -10,7 +10,7 @@ const out = "dist";
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 
-async function downloadCsv(kind: "pref" | "city" | "town" | "town_fullset" | "town_pos", prefectureCode?: string) {
+async function downloadCsv(kind: "pref" | "pref_pos" | "city" | "town" | "town_fullset" | "town_pos", prefectureCode?: string) {
   const filename = "mt_" + kind + (prefectureCode ? "_pref" + prefectureCode : "_all") + ".csv";
   const directory = "mt_" + kind + (prefectureCode ? "/pref/" : "/");
   const url = "https://data.address-br.digital.go.jp/" + directory + filename + ".zip";
@@ -44,7 +44,7 @@ function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
   };
 }
 
-async function download(kind: "pref" | "city") {
+async function download(kind: "pref" | "pref_pos" | "city") {
   const source = await downloadCsv(kind);
   let columns: string[] = [];
   const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(source.csv),
@@ -180,8 +180,9 @@ const cityCode = { ...textField("自治体コード（チェックデジット�
 const lgCode = { ...textField("全国地方公共団体コード（6桁）", "011011"), pattern: "^[0-9]{6}$" };
 
 await rm(out, { recursive: true, force: true });
-const [prefSource, citySource, townSource] = await Promise.all([
+const [prefSource, prefPositionSource, citySource, townSource] = await Promise.all([
   download("pref"),
+  download("pref_pos"),
   download("city"),
   buildTowns("town", "v1/towns"),
 ]);
@@ -203,6 +204,7 @@ function sourceSchema(columns: string[]) {
 
 const schemas = {
   Prefecture: sourceSchema(prefSource.columns),
+  PrefecturePosition: sourceSchema(prefPositionSource.columns),
   City: sourceSchema(citySource.columns),
   Town: sourceSchema(townSource.columns),
   TownFullset: sourceSchema(townFullsetSource.columns),
@@ -286,6 +288,16 @@ const datasets = [
     },
   },
   {
+    slug: "prefectures-position",
+    title: "都道府県マスター位置参照拡張 API",
+    description: "デジタル庁の都道府県の代表点を取得できます。都道府県マスターとは6桁の lg_code で結び付けられます。",
+    paths: {
+      "/v1/prefectures-position.json": specPath("全国の都道府県の位置参照データ", "PrefecturePosition"),
+      "/v1/prefectures-position/{lgCode}.json": specPath("コードに一致する都道府県の位置参照データ", "PrefecturePosition",
+        { name: "lgCode", schema: { ...lgCode, example: "010006" } }),
+    },
+  },
+  {
     slug: "cities",
     title: "市区町村 API",
     description: "デジタル庁の市区町村マスターを全件取得したり、都道府県別やコードで調べたりできます。",
@@ -329,7 +341,7 @@ async function fingerprint(directory: string) {
   return hash.digest("hex");
 }
 
-for (const source of [prefSource, citySource]) {
+for (const source of [prefSource, prefPositionSource, citySource]) {
   if (source.rows.length === 0 || source.rows.some(row => !/^\d{6}$/.test(row.lg_code))) {
     throw new Error("Missing rows or invalid official codes in " + source.url);
   }
@@ -343,6 +355,10 @@ await json("v1/source/cities.json", citySource.rows);
 await json("v1/prefectures.json", prefSource.rows);
 for (const [code, rows] of prefecturesByCode) {
   await json("v1/prefectures/" + code + ".json", rows);
+}
+await json("v1/prefectures-position.json", prefPositionSource.rows);
+for (const [code, rows] of Map.groupBy(prefPositionSource.rows, row => row.lg_code)) {
+  await json("v1/prefectures-position/" + code + ".json", rows);
 }
 for (const [code, rows] of citiesByPrefecture) {
   await json("v1/prefectures/" + code + "/cities.json", rows);
@@ -405,6 +421,7 @@ for (const file of ["swagger-ui.css", "swagger-ui-bundle.js", "LICENSE", "NOTICE
 
 const sources = [
   { name: "都道府県マスター", url: prefSource.url, lastModified: prefSource.lastModified },
+  { name: "都道府県マスター位置参照拡張", url: prefPositionSource.url, lastModified: prefPositionSource.lastModified },
   { name: "市区町村マスター", url: citySource.url, lastModified: citySource.lastModified },
   { name: "町字マスター", url: townSource.url, lastModified: townSource.lastModified },
   { name: "町字マスター（フルセット）", url: townFullsetSource.url, lastModified: townFullsetSource.lastModified },
@@ -420,7 +437,7 @@ await json("v1/metadata.json", {
   sources,
   dataHash: createHash("sha256")
     .update(JSON.stringify([
-      ...[prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
+      ...[prefSource, prefPositionSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
       ...townSource.hashes,
       ...townFullsetSource.hashes,
       ...townPositionSource.hashes,
@@ -433,4 +450,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows (" + hash + ")");
