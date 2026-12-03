@@ -1,0 +1,9 @@
+{
+  "name": "neglegere-opendata-residences",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist-residences",
+    "html_handling": "force-trailing-slash"
+  }
+}
