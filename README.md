@@ -12,7 +12,22 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 Node.js 24 で `npm ci`、`npm run check`、`npm run build` を実行します。生成物は `dist/` にまとまります。`npm exec wrangler -- dev` で確認できます。
 
-GitHub Actions は毎日 05:23 JST を目安に公式データを取得し、公開中の内容と異なる場合にデプロイします。手動実行もできます。取得・生成・検証が失敗した場合は公開済みのデータを維持します。自動更新にはリポジトリの Actions Secret `CLOUDFLARE_API_TOKEN` に Workers デプロイ権限を持つトークンを設定してください。
+GitHub Actions では型チェックと静的ファイルの生成を検証します。
+
+## Cloudflare Workers Builds
+
+Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開き、Settings → Builds → Connect からこの GitHub リポジトリを接続します。
+
+| 項目 | 設定 |
+| --- | --- |
+| リポジトリ | `ikuosaito1989/neglegere-opendata` |
+| 本番ブランチ | `main` |
+| ルートディレクトリ | `/` |
+| ビルドコマンド | `npm run check && npm run build` |
+| デプロイコマンド | `npm run deploy` |
+| ビルド環境変数 | `NODE_VERSION=24` |
+
+`main` への push で Cloudflare が公式データを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。公式データだけが変わった場合の定期再ビルドは、この設定とは別に必要です。
 
 ## データの出典と利用条件
 
