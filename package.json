@@ -1,0 +1,33 @@
+{
+  "name": "neglegere-opendata",
+  "version": "1.0.0",
+  "description": "Japanese public administration data and OpenAPI documentation",
+  "scripts": {
+    "build": "node src/build.ts",
+    "check": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikuosaito1989/neglegere-opendata.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/ikuosaito1989/neglegere-opendata/issues"
+  },
+  "homepage": "https://github.com/ikuosaito1989/neglegere-opendata#readme",
+  "dependencies": {
+    "csv-parse": "7.0.3",
+    "fflate": "0.8.3",
+    "swagger-ui-dist": "5.36.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "wrangler": "4.170.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  }
+}
