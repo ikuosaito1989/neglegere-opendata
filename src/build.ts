@@ -373,7 +373,8 @@ const datasets = [
 async function fingerprint(directory: string) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const paths = files.filter(file => file.isFile()).map(file => join(file.parentPath, file.name)).sort();
-  if (paths.length + 1 > 20_000) throw new Error("Static asset count exceeds 20,000");
+  const assetCount = paths.filter(path => path !== join(directory, "_headers")).length;
+  if (assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
   const hash = createHash("sha256");
   for (const path of paths) {
     const bytes = await readFile(path);

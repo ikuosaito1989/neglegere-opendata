@@ -66,6 +66,8 @@ GitHub Actions では型チェックと静的ファイルの生成を検証し�
 
 ## Cloudflare Workers Builds
 
+静的アセットは Workers Paid の上限（1バージョンあたり10万ファイル、1ファイルあたり25 MiB）で検査します。
+
 Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開き、Settings → Builds → Connect からこの GitHub リポジトリを接続します。
 
 | 項目 | 設定 |
