@@ -8,13 +8,24 @@
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、レスポンスには公式の6桁コードも含まれます。
 
+## 元データの全件取得
+
+元 CSV の列・行・値は省略しません。全件 JSON は列名、配布時の行順、空文字、先頭のゼロ、有効期間にかかわらずすべてのレコードを維持します。CSV は配布元のファイルをそのまま取得できます。
+
+| データ | 全件 JSON | 原本 CSV |
+| --- | --- | --- |
+| 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.json) | [CSV](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.csv) |
+| 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) | [CSV](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.csv) |
+
+既存の一覧・詳細 API は現行データを検索でき、各レスポンスの `source` に該当する元の行が入ります。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
+
 ## 公式データの更新日
 
 <!-- open-data-updates:start -->
 - 都道府県マスター — 2024-03-12
 - 市区町村マスター — 2024-03-12
 
-<!-- data-sha256: 5d978895a20c0e83658f5bc14a3866dbdd2b3bc16dac9c52bdf159f90424c3af -->
+<!-- data-sha256: a3914338a0417b7c50a8dd97e68ad79315ba1e7c1eab072d8c8bc9a676f7c96a -->
 <!-- open-data-updates:end -->
 
 上記の日付は、配布元が返すファイルの最終更新日（UTC）です。
@@ -44,4 +55,4 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ## データの出典と利用条件
 
-デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村マスターを neglegere が加工して作成しています。有効なレコードを抽出し、コードを文字列に統一して JSON 化しています。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
+デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村マスターを neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、一覧・詳細 API には検索用の項目を付けています。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
