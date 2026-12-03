@@ -12,7 +12,10 @@ const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 const postalItemId = "1098a4f61dab4f52997839d04245132a";
 const postalCatalog = catalog + "datasets/" + postalItemId;
 
-async function downloadCsv(kind: "pref" | "pref_pos" | "city" | "city_pos" | "town" | "town_fullset" | "town_pos", prefectureCode?: string) {
+type RegionalDataset = "town_pos" | "rsdtdsp_blk" | "rsdtdsp_blk_pos";
+type RegistryDataset = "pref" | "pref_pos" | "city" | "city_pos" | "town" | "town_fullset" | RegionalDataset;
+
+async function downloadCsv(kind: RegistryDataset, prefectureCode?: string) {
   const filename = "mt_" + kind + (prefectureCode ? "_pref" + prefectureCode : "_all") + ".csv";
   const directory = "mt_" + kind + (prefectureCode ? "/pref/" : "/");
   const url = "https://data.address-br.digital.go.jp/" + directory + filename + ".zip";
@@ -80,14 +83,14 @@ function* decodeChunks(bytes: Uint8Array) {
   yield decoder.decode();
 }
 
-type MunicipalDataset = "town" | "town_fullset" | "town_pos" | "postal";
+type MunicipalDataset = "town" | "town_fullset" | "postal" | RegionalDataset;
 
 async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: string[]) {
   if (kind === "postal") {
     yield { ...await downloadPostalCodes(), prefectureCode: undefined };
     return;
   }
-  if (kind !== "town_pos") {
+  if (kind === "town" || kind === "town_fullset") {
     yield { ...await downloadCsv(kind), prefectureCode: undefined };
     return;
   }
@@ -152,12 +155,14 @@ async function buildMunicipalityPages(kind: MunicipalDataset, directory: string,
   }
 
   for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes)) {
-    const parser = parseStream(csvOptions(filename, headers => {
+    const options = csvOptions(filename, headers => {
       if (columns.length && (columns.length !== headers.length || columns.some((column, i) => column !== headers[i]))) {
         throw new Error("Inconsistent columns in " + filename);
       }
       columns = headers;
-    }));
+    });
+    // The block position CSV contains literal quotes inside unquoted URL fields.
+    const parser = parseStream({ ...options, relax_quotes: kind === "rsdtdsp_blk_pos" });
     const input = Readable.from(decodeChunks(csv));
     input.on("error", error => parser.destroy(error));
     input.pipe(parser);
@@ -211,10 +216,12 @@ const [prefSource, prefPositionSource, citySource, cityPositionSource, townSourc
   buildMunicipalityPages("town", "v1/towns"),
 ]);
 const townFullsetSource = await buildMunicipalityPages("town_fullset", "v1/towns-fullset");
-const positionPrefectureCodes = [...new Set(prefSource.rows.map(row => row.lg_code.slice(0, 2)))].sort();
-if (positionPrefectureCodes.length !== 47) throw new Error("Expected 47 prefectures for town positions");
-const townPositionSource = await buildMunicipalityPages("town_pos", "v1/towns-position", positionPrefectureCodes);
+const prefectureCodes = [...new Set(prefSource.rows.map(row => row.lg_code.slice(0, 2)))].sort();
+if (prefectureCodes.length !== 47) throw new Error("Expected 47 prefectures for prefecture-level sources");
+const townPositionSource = await buildMunicipalityPages("town_pos", "v1/towns-position", prefectureCodes);
 const postalSource = await buildMunicipalityPages("postal", "v1/town-postal-codes");
+const blockSource = await buildMunicipalityPages("rsdtdsp_blk", "v1/address-blocks", prefectureCodes);
+const blockPositionSource = await buildMunicipalityPages("rsdtdsp_blk_pos", "v1/address-blocks-position", prefectureCodes);
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[]) {
@@ -236,6 +243,8 @@ const schemas = {
   TownFullset: sourceSchema(townFullsetSource.columns),
   TownPosition: sourceSchema(townPositionSource.columns),
   TownPostalCode: sourceSchema(postalSource.columns),
+  AddressBlock: sourceSchema(blockSource.columns),
+  AddressBlockPosition: sourceSchema(blockPositionSource.columns),
 };
 
 type PathParameter = { name: string; schema: typeof prefCode };
@@ -293,9 +302,9 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
   };
 }
 
-function townPaths(base: string, model: "Town" | "TownFullset" | "TownPosition" | "TownPostalCode", pageSummary = "町字の行をページ単位で取得") {
-  const example = base + "/011011/1.json";
-  const municipality = { name: "lgCode", schema: lgCode };
+function municipalPaths(base: string, model: keyof typeof schemas, pageSummary = "町字の行をページ単位で取得", codeExample = lgCode.example) {
+  const example = base + "/" + codeExample + "/1.json";
+  const municipality = { name: "lgCode", schema: { ...lgCode, example: codeExample } };
   return {
     [base + ".json"]: townIndexPath("全国の取得索引", example),
     [base + "/{lgCode}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
@@ -348,25 +357,37 @@ const datasets = [
     slug: "towns",
     title: "町字 API",
     description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
-    paths: townPaths("/v1/towns", "Town"),
+    paths: municipalPaths("/v1/towns", "Town"),
   },
   {
     slug: "towns-fullset",
     title: "町字マスター（フルセット） API",
     description: "デジタル庁の町字マスター（フルセット）を取得できます。別名や外字関連の列も含みます。",
-    paths: townPaths("/v1/towns-fullset", "TownFullset"),
+    paths: municipalPaths("/v1/towns-fullset", "TownFullset"),
   },
   {
     slug: "towns-position",
     title: "町字マスター位置参照拡張 API",
     description: "デジタル庁の町字の代表点などを取得できます。町字マスターとは lg_code と machiaza_id で結び付けられます。",
-    paths: townPaths("/v1/towns-position", "TownPosition"),
+    paths: municipalPaths("/v1/towns-position", "TownPosition"),
   },
   {
     slug: "town-postal-codes",
     title: "ABR町字・郵便番号変換表 API",
     description: "デジタル庁の町字と郵便番号の対応表を取得できます。町字IDのある行は lg_code と machiaza_id で町字マスターと結び付けられます。",
-    paths: townPaths("/v1/town-postal-codes", "TownPostalCode", "郵便番号変換表の行をページ単位で取得"),
+    paths: municipalPaths("/v1/town-postal-codes", "TownPostalCode", "郵便番号変換表の行をページ単位で取得"),
+  },
+  {
+    slug: "address-blocks",
+    title: "住居表示-街区マスター API",
+    description: "デジタル庁の住居表示の街区符号を取得できます。町字マスターとは lg_code と machiaza_id で照合できます。",
+    paths: municipalPaths("/v1/address-blocks", "AddressBlock", "街区の行をページ単位で取得", "131016"),
+  },
+  {
+    slug: "address-blocks-position",
+    title: "住居表示-街区マスター位置参照拡張 API",
+    description: "デジタル庁の住居表示の街区の代表点などを取得できます。街区マスターとは lg_code、machiaza_id、blk_id で照合できます。",
+    paths: municipalPaths("/v1/address-blocks-position", "AddressBlockPosition", "街区の位置参照データをページ単位で取得", "131016"),
   },
 ];
 
@@ -477,6 +498,8 @@ const sources = [
   { name: "町字マスター（フルセット）", url: townFullsetSource.url, lastModified: townFullsetSource.lastModified },
   { name: "町字マスター位置参照拡張", url: catalog, lastModified: townPositionSource.lastModified, files: townPositionSource.files },
   { name: "ABR町字・郵便番号変換表", url: postalCatalog, lastModified: postalSource.lastModified, files: postalSource.files },
+  { name: "住居表示-街区マスター", url: catalog, lastModified: blockSource.lastModified, files: blockSource.files },
+  { name: "住居表示-街区マスター位置参照拡張", url: catalog, lastModified: blockPositionSource.lastModified, files: blockPositionSource.files },
 ];
 await json("v1/metadata.json", {
   publisher: "デジタル庁",
@@ -493,6 +516,8 @@ await json("v1/metadata.json", {
       ...townFullsetSource.hashes,
       ...townPositionSource.hashes,
       ...postalSource.hashes,
+      ...blockSource.hashes,
+      ...blockPositionSource.hashes,
     ]))
     .digest("hex"),
 });
@@ -502,4 +527,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows, " + cityPositionSource.rows.length + " city positions, " + postalSource.rowCount + " postal rows (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows, " + cityPositionSource.rows.length + " city positions, " + postalSource.rowCount + " postal rows, " + blockSource.rowCount + " block rows, " + blockPositionSource.rowCount + " block position rows (" + hash + ")");
