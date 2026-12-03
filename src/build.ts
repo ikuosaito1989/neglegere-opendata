@@ -8,7 +8,7 @@ const out = "dist";
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 
-async function download(kind: "pref" | "city", columns: string[]) {
+async function download(kind: "pref" | "city") {
   const filename = "mt_" + kind + "_all.csv";
   const url = "https://data.address-br.digital.go.jp/mt_" + kind + "/" + filename + ".zip";
   let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
@@ -27,9 +27,7 @@ async function download(kind: "pref" | "city", columns: string[]) {
   const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(entry), {
     bom: true,
     columns(headers: string[]) {
-      for (const column of columns) {
-        if (!headers.includes(column)) throw new Error(filename + " is missing " + column);
-      }
+      if (!headers.includes("lg_code")) throw new Error(filename + " is missing lg_code");
       if (new Set(headers).size !== headers.length || headers.some(header => header === "")) {
         throw new Error(filename + " must have unique, nonempty column names");
       }
@@ -39,18 +37,6 @@ async function download(kind: "pref" | "city", columns: string[]) {
     skip_empty_lines: true,
   }) as Record<string, string>[];
   return { rows, columns: sourceColumns, csv: entry, url, lastModified: response.headers.get("last-modified") };
-}
-
-function active(rows: Record<string, string>[]) {
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
-  for (const row of rows) {
-    if (!/^\d{6}$/.test(row.lg_code) || !row.pref ||
-      [row.efct_date, row.ablt_date].some(date => date && !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
-      throw new Error("Invalid record for " + row.lg_code);
-    }
-  }
-  return rows.filter(row => (!row.efct_date || row.efct_date <= today) &&
-    (!row.ablt_date || row.ablt_date > today));
 }
 
 async function save(path: string, data: string | Uint8Array) {
@@ -66,11 +52,9 @@ async function json(path: string, data: unknown) {
 const textField = (description: string, example: string) => ({ type: "string", description, example });
 const prefCode = { ...textField("都道府県コード", "14"), pattern: "^[0-9]{2}$" };
 const cityCode = { ...textField("自治体コード（チェックデジットを除く）", "14100"), pattern: "^[0-9]{5}$" };
-const localGovernmentCode = { ...textField("全国地方公共団体コード（チェックデジット付き）", "140007"), pattern: "^[0-9]{6}$" };
-const commonColumns = ["lg_code", "pref", "efct_date", "ablt_date"];
 const [prefSource, citySource] = await Promise.all([
-  download("pref", [...commonColumns, "pref_kana"]),
-  download("city", [...commonColumns, "city", "county", "ward"]),
+  download("pref"),
+  download("city"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -85,36 +69,20 @@ function sourceSchema(columns: string[]) {
 }
 
 const schemas = {
-  PrefectureSource: sourceSchema(prefSource.columns),
-  CitySource: sourceSchema(citySource.columns),
-  Prefecture: {
-    type: "object",
-    required: ["code", "localGovernmentCode", "name", "kana", "source"],
-    properties: { code: prefCode, localGovernmentCode, name: textField("都道府県名", "神奈川県"), kana: textField("都道府県名のカナ", "カナガワケン"), source: { $ref: "#/components/schemas/PrefectureSource" } },
-  },
-  City: {
-    type: "object",
-    required: ["code", "localGovernmentCode", "prefectureCode", "name", "county", "ward", "source"],
-    properties: {
-      code: cityCode,
-      localGovernmentCode: { ...localGovernmentCode, example: "141003" },
-      prefectureCode: prefCode,
-      name: textField("市区町村名", "横浜市"),
-      county: { ...textField("郡名", "足柄下郡"), nullable: true },
-      ward: { ...textField("政令指定都市の行政区名", "鶴見区"), nullable: true },
-      source: { $ref: "#/components/schemas/CitySource" },
-    },
-  },
+  Prefecture: sourceSchema(prefSource.columns),
+  City: sourceSchema(citySource.columns),
 };
 
-function specPath(summary: string, model: keyof typeof schemas, list: boolean, parameter?: { name: string; schema: typeof prefCode }) {
-  const item = { $ref: "#/components/schemas/" + model };
+function specPath(summary: string, model: keyof typeof schemas, parameter?: { name: string; schema: typeof prefCode }) {
   return {
     get: {
       summary,
       ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
       responses: {
-        "200": { description: "JSON データ", content: { "application/json": { schema: list ? { type: "array", items: item } : item } } },
+        "200": {
+          description: "一致する公式 CSV の行を、元の順序で返します。",
+          content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/" + model } } } },
+        },
         ...(parameter && { "404": { description: "指定されたコードのデータがありません" } }),
       },
     },
@@ -134,23 +102,22 @@ const datasets = [
   {
     slug: "prefectures",
     title: "都道府県 API",
-    description: "現行の都道府県をコードで調べたり、公式マスターの全データを取得したりできます。",
+    description: "公式 CSV の都道府県マスターを全件取得したり、コードで調べたりできます。",
     paths: {
-      "/v1/source/prefectures.json": specPath("公式マスターの全行・全列", "PrefectureSource", true),
+      "/v1/prefectures.json": specPath("都道府県一覧", "Prefecture"),
+      "/v1/prefectures/{prefectureCode}.json": specPath("コードに一致する都道府県の行", "Prefecture", { name: "prefectureCode", schema: prefCode }),
       "/v1/source/prefectures.csv": sourceCsvPath,
-      "/v1/prefectures.json": specPath("現行の都道府県一覧", "Prefecture", true),
-      "/v1/prefectures/{prefectureCode}.json": specPath("都道府県の詳細", "Prefecture", false, { name: "prefectureCode", schema: prefCode }),
     },
   },
   {
     slug: "cities",
     title: "市区町村 API",
-    description: "現行の市区町村を都道府県別やコードで調べたり、公式マスターの全データを取得したりできます。",
+    description: "公式 CSV の市区町村マスターを全件取得したり、都道府県別やコードで調べたりできます。",
     paths: {
-      "/v1/source/cities.json": specPath("公式マスターの全行・全列", "CitySource", true),
+      "/v1/source/cities.json": specPath("市区町村一覧（全国）", "City"),
+      "/v1/prefectures/{prefectureCode}/cities.json": specPath("都道府県別の市区町村一覧", "City", { name: "prefectureCode", schema: prefCode }),
+      "/v1/cities/{cityCode}.json": specPath("コードに一致する市区町村の行", "City", { name: "cityCode", schema: cityCode }),
       "/v1/source/cities.csv": sourceCsvPath,
-      "/v1/prefectures/{prefectureCode}/cities.json": specPath("都道府県別の現行市区町村一覧", "City", true, { name: "prefectureCode", schema: prefCode }),
-      "/v1/cities/{cityCode}.json": specPath("市区町村の詳細", "City", false, { name: "cityCode", schema: cityCode }),
     },
   },
 ];
@@ -169,54 +136,30 @@ async function fingerprint(directory: string) {
   return hash.digest("hex");
 }
 
-const prefectures = active(prefSource.rows).map(row => ({
-  code: row.lg_code.slice(0, 2),
-  localGovernmentCode: row.lg_code,
-  name: row.pref,
-  kana: row.pref_kana,
-  source: row,
-})).sort((a, b) => a.code.localeCompare(b.code));
-
-if (prefectures.length !== 47 ||
-  prefectures.some((pref, i) => pref.code !== String(i + 1).padStart(2, "0") || !pref.kana)) {
-  throw new Error("Invalid prefecture coverage");
-}
-const prefectureNames = new Map(prefectures.map(pref => [pref.code, pref.name]));
-
-const cities = active(citySource.rows).map(row => {
-  const prefectureCode = row.lg_code.slice(0, 2);
-  if (!row.city || prefectureNames.get(prefectureCode) !== row.pref) {
-    throw new Error("Invalid municipality " + row.lg_code);
+for (const source of [prefSource, citySource]) {
+  if (source.rows.length === 0 || source.rows.some(row => !/^\d{6}$/.test(row.lg_code))) {
+    throw new Error("Missing rows or invalid official codes in " + source.url);
   }
-  return {
-    code: row.lg_code.slice(0, 5),
-    localGovernmentCode: row.lg_code,
-    prefectureCode,
-    name: row.city,
-    county: row.county || null,
-    ward: row.ward || null,
-    source: row,
-  };
-}).sort((a, b) => a.code.localeCompare(b.code));
-if (new Set(cities.map(city => city.code)).size !== cities.length) {
-  throw new Error("Duplicate municipality code");
 }
-const citiesByPrefecture = Map.groupBy(cities, city => city.prefectureCode);
-if (citiesByPrefecture.size !== 47 || cities.length < 1700) {
-  throw new Error("Incomplete municipality coverage");
-}
+const prefecturesByCode = Map.groupBy(prefSource.rows, row => row.lg_code.slice(0, 2));
+const citiesByPrefecture = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 2));
+const citiesByCode = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 5));
 
 await rm(out, { recursive: true, force: true });
 await json("v1/source/prefectures.json", prefSource.rows);
 await json("v1/source/cities.json", citySource.rows);
 await save("v1/source/prefectures.csv", prefSource.csv);
 await save("v1/source/cities.csv", citySource.csv);
-await json("v1/prefectures.json", prefectures);
-for (const pref of prefectures) {
-  await json("v1/prefectures/" + pref.code + ".json", pref);
-  await json("v1/prefectures/" + pref.code + "/cities.json", citiesByPrefecture.get(pref.code));
+await json("v1/prefectures.json", prefSource.rows);
+for (const [code, rows] of prefecturesByCode) {
+  await json("v1/prefectures/" + code + ".json", rows);
 }
-for (const city of cities) await json("v1/cities/" + city.code + ".json", city);
+for (const [code, rows] of citiesByPrefecture) {
+  await json("v1/prefectures/" + code + "/cities.json", rows);
+}
+for (const [code, rows] of citiesByCode) {
+  await json("v1/cities/" + code + ".json", rows);
+}
 
 function page(title: string, content: string, swagger = false) {
   return `<!doctype html>
@@ -279,14 +222,10 @@ await json("v1/metadata.json", {
   terms,
   license: "PDL 1.0",
   processedBy: "neglegere",
-  processing: "全件 JSON では元 CSV の全行・全列・全セルを文字列として保持。現行データの検索用 API では、有効期間で絞り込み、検索用の項目に元の行を添付。CSV は原本のまま配信。",
+  processing: "JSON は元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。CSV は原本のまま配信。",
   sources,
   dataHash: createHash("sha256")
-    .update(JSON.stringify({
-      csvHashes: [prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex")),
-      prefectures,
-      cities,
-    }))
+    .update(JSON.stringify([prefSource, citySource].map(source => createHash("sha256").update(source.csv).digest("hex"))))
     .digest("hex"),
 });
 const hash = await fingerprint(out);
@@ -295,4 +234,4 @@ await json("v1/metadata.json", {
   buildHash: hash,
   generatedAt: new Date().toISOString(),
 });
-console.log("Built " + prefectures.length + " prefectures and " + cities.length + " municipalities (" + hash + ")");
+console.log("Built " + prefSource.rows.length + " prefectures and " + citySource.rows.length + " municipalities (" + hash + ")");
