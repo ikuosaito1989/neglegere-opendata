@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [build, 'build:residences', 'build:residences-position']
+        target: [build, 'build:residences', 'build:residences-position', 'build:parcels', 'build:parcels-position']
     env:
       RESIDENCE_BUILD_JOBS: '2'
     steps:

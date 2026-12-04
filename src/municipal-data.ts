@@ -13,6 +13,7 @@ import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 
 export const catalog = "https://dataset.address-br.digital.go.jp/";
+export const pageByteLimit = Number(process.env.BENCHMARK_PAGE_BYTES ?? 1024 * 1024);
 export const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 const postalItemId = "1098a4f61dab4f52997839d04245132a";
 export const postalCatalog = catalog + "datasets/" + postalItemId;
@@ -181,7 +182,7 @@ const lookupMode = {
 export async function buildMunicipalityPages(out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[] = [], parcelSources: ParcelSource[] = []) {
   return withSourceSnapshots(async snapshotDirectory => {
     const { snapshots, ...result } = await generateMunicipalityPages(out, kind, directory, prefectureCodes, snapshotDirectory, parcelSources);
-    await verifyData(out, "paged", directory, lookupMode[kind] ?? "-", ...snapshots);
+    await verifyData(out, "paged", directory, lookupMode[kind] ?? "-", String(pageByteLimit), ...snapshots);
     return result;
   });
 }
@@ -204,7 +205,7 @@ async function generateMunicipalityPages(
   const related = mode && relatedIndexes(directory, mode, (path, data) => save(out, path, data));
   let rowCount = 0;
 
-  const maxPageBytes = Number(process.env.BENCHMARK_PAGE_BYTES ?? 6 * 1024 * 1024);
+  const maxPageBytes = pageByteLimit;
   if (!Number.isSafeInteger(maxPageBytes) || maxPageBytes < 1) throw new Error("Invalid page byte limit");
 
   async function saveBatch() {
@@ -213,9 +214,8 @@ async function generateMunicipalityPages(
     let bytes = 0;
     for (const row of batch) {
       const rowBytes = Buffer.byteLength(JSON.stringify(row));
-      if (rowBytes + 5 > maxPageBytes) throw new Error("Source row exceeds page size");
+      if (rowBytes + 5 > maxPageBytes) throw new Error(`Source row for ${code} exceeds the ${maxPageBytes}-byte JSON page limit`);
       if (chunk.length && bytes + 2 + rowBytes + 5 > maxPageBytes) {
-        if (!process.env.BENCHMARK_SNAPSHOTS) throw new Error("Town batch exceeds page size");
         await saveChunk(chunk);
         chunk = [];
         bytes = 0;

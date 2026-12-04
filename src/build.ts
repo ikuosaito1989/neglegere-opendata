@@ -154,8 +154,8 @@ function municipalPaths(base: string, model: keyof typeof schemas, pageSummary =
       } }, municipality),
     [base + ".json"]: townIndexPath("全国の取得索引", example),
     [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
-    [base + "/{lg_code}/{page}.json"]: specPath(pageSummary, model, municipality,
-      { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
+    [base + "/{lg_code}/{page}.json"]: specPath(pageSummary + "（最大1 MiB）", model, municipality,
+      { name: "page", schema: { ...textField("最新の索引の path に含まれるページ番号。分割の変更により収録範囲が変わる場合があります。", "1"), pattern: "^[1-9][0-9]*$" } }),
   };
 }
 

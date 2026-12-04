@@ -16,6 +16,8 @@ DATASETS = {
               "address-blocks", "address-blocks-position"),
     "build:residences": ("residences",),
     "build:residences-position": ("residences-position",),
+    "build:parcels": ("parcels",),
+    "build:parcels-position": ("parcels-position",),
 }
 
 
@@ -24,7 +26,8 @@ def measure(target):
     with tempfile.TemporaryDirectory(prefix="neglegere-benchmark-") as temporary:
         root = Path(temporary)
         output = root / "assets"
-        for limit in PAGE_LIMITS:
+        limits = [6 * MIB, MIB] if target.startswith("build:parcels") else PAGE_LIMITS
+        for limit in limits:
             subprocess.run(
                 ["npm", "run", target], check=True,
                 env={**os.environ, "BENCHMARK_SNAPSHOTS": str(root / "sources"),
