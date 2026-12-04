@@ -158,7 +158,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ### ページ容量の計測
 
-Cloudflare版とDocker版の `/v1/*.json` は `limit`（1〜500、省略時100）と `offset`（0始まり、省略時0）に対応します。JSON応答は非圧縮で最大1 MiBです。続きがある場合は応答ヘッダー `X-Next-Offset` を次の `offset` に指定します。市区町村索引・全国索引・逆引きでは、配列の要素を文書順に分けて返します。索引の位置が示す行を直接取得する場合は、ページURLの `offset` に索引の `start` を指定します。単一項目が上限に収まらない場合はHTTP 422を返します。
+Cloudflare版とDocker版の `/v1/*.json` は `limit`（1〜500、省略時100）と `offset`（0始まり、省略時0）に対応します。JSON応答は非圧縮で最大1 MiBです。続きがある場合は応答ヘッダー `X-Next-Offset` を次の `offset` に指定します。市区町村索引・全国索引・逆引きでは、配列の要素を文書順に分けて返します。索引の位置が示す行を直接取得する場合は、ページURLの `offset` に索引の `start` を指定します。単一項目が上限に収まらない場合はHTTP 422を返します。 対応クライアントにはCloudflareがgzipまたはBrotli、Docker版のNginxがgzipで配信します。1 MiBの上限は展開後のJSONに適用されます。
 
 GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker の結果が各ジョブの Summary に表示されます。各 Worker は同じ公式CSVを再利用し、生成物を全件照合してから集計します。地番の2 Workerでは6 MiBと1 MiBを比較し、ほかのWorkerでは2 MiB・512 KiB・256 KiBも計測します。ローカルでは `python3 src/benchmark-pages.py build` を実行できます。住居データの計測は引数を `build:residences` または `build:residences-position` に変更します。
 

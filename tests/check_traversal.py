@@ -11,7 +11,7 @@ def request(path):
     url = sys.argv[1].rstrip("/") + path
     with TemporaryFile() as headers:
         response = subprocess.check_output([
-            "curl", "--silent", "--show-error", "--max-time", "30",
+            "curl", "--silent", "--show-error", "--compressed", "--max-time", "30",
             "--dump-header", f"/dev/fd/{headers.fileno()}",
             "--write-out", "\n%{http_code}", url,
         ], pass_fds=(headers.fileno(),))
