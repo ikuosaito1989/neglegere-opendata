@@ -1,17 +1,26 @@
 """Follow original identifiers in the generated API over HTTP."""
 
 import json
+import subprocess
 import sys
 from functools import cache
-from urllib.request import urlopen
-from urllib.error import HTTPError
+
+
+def request(path):
+    url = sys.argv[1].rstrip("/") + path
+    response = subprocess.check_output([
+        "curl", "--silent", "--show-error", "--max-time", "30",
+        "--write-out", "\n%{http_code}", url,
+    ])
+    body, _, status = response.rpartition(b"\n")
+    return int(status), body
 
 
 @cache
 def get(path):
-    with urlopen(sys.argv[1].rstrip("/") + path, timeout=30) as response:
-        return json.load(response)
-
+    status, body = request(path)
+    assert status == 200, (path, status)
+    return json.loads(body)
 
 def read_ranges(parts):
     return [
@@ -57,11 +66,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
-    try:
-        get(old_url)
-    except HTTPError as error:
-        assert error.code == 404, (old_url, error.code)
-    else:
-        raise AssertionError(f"Legacy URL still exists: {old_url}")
+    status, _ = request(old_url)
+    assert status == 404, (old_url, status)
 
 print("Verified original identifiers, related indexes, OpenAPI paths and removed URLs over HTTP.")
