@@ -39,19 +39,28 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
-都道府県の代表点は、都道府県 API の `lg_code`（6桁）を `/v1/prefectures-position/{lgCode}.json` に指定して取得できます。元 CSV の座標は `rep_lon`・`rep_lat`、座標参照系は `rep_srid` です。
+### 一覧から詳細・関連データを取得する
 
-町字は、市区町村 API の `lg_code`（6桁）を `/v1/towns/{lgCode}.json` に指定して、その市区町村の取得索引を取得できます。フルセットの市区町村別索引は `/v1/towns-fullset/{lgCode}.json` です。全国・市区町村別どちらも、索引の `parts` の順に各 `path` の JSON を取得し、0始まりの `start` から `count` 件を連結すると、CSV に記載された元の順序になります。
+1. `/v1/prefectures.json` の神奈川県の行から `lg_code` の `140007` を取得します。`/v1/prefectures/140007.json` で都道府県詳細、`/v1/prefectures/140007/cities.json` で県内の市区町村一覧を取得できます。
+2. 市区町村一覧から横浜市の `lg_code` の `141003` を取得し、そのまま `/v1/cities/141003.json` に渡します。同じ値で `/v1/cities-position/141003.json` や `/v1/towns/141003.json` を取得できます。以前の `/v1/prefectures/14.json`、`/v1/prefectures/14/cities.json`、`/v1/cities/14100.json` も利用できます。
 
-町字マスター位置参照拡張の市区町村別索引は `/v1/towns-position/{lgCode}.json` です。全国の索引は、47都道府県の配布 CSV を都道府県コード順に並べ、ファイル内では元の行順を保持します。町字マスターとは `lg_code` と `machiaza_id` の組で突き合わせられます。データセットの更新時点が異なるため、対応する行が見つからない場合があります。代表点の座標は `rep_lon`・`rep_lat`、座標参照系は `rep_srid` です。
+町字・街区・郵便番号の関連行は `/v1/{データセット}/related/{lg_code}.json` から探せます。対象は `towns`、`towns-fullset`、`towns-position`、`town-postal-codes`、`address-blocks`、`address-blocks-position` です。例えば、千代田区の町字の行に含まれる `lg_code` の `131016` を `/v1/address-blocks/related/131016.json` に渡し、`machiaza_id[元の町字ID]` から対応する街区を取得できます。特定の街区を探す場合は、`blk_id[元の町字ID][元の街区ID]` を参照します。各配列の `path`、`start`、`count` を使って元データの行を取得します。
 
-市区町村・行政区の代表点は、市区町村 API の `lg_code`（6桁）を `/v1/cities-position/{lgCode}.json` に指定して取得できます。
+郵便番号から逆引きする場合は、`/v1/town-postal-codes/related/post-code.json` を取得します。元の `post_code` が文字列順で `first` 以上かつ `last` 以下に入るシャードの `path` を開き、元の `post_code` をキーに行の取得範囲を読み取ります。例えば `1000001` は文字列のまま指定します。空欄は空文字のキーで取得でき、元の行順と多対多の対応を保持します。
 
-郵便番号変換表の市区町村別索引は `/v1/town-postal-codes/{lgCode}.json` です。索引の `parts` の順にデータを取得できます。郵便番号は `post_code` に入り、町字IDのある行は `lg_code` と `machiaza_id` で町字マスターと照合できます。元の表には多対多の対応や町字IDが空欄の行もあります。[デジタル庁の配布元](https://dataset.address-br.digital.go.jp/datasets/1098a4f61dab4f52997839d04245132a)を参照してください。
+都道府県の代表点は、都道府県 API の `lg_code`（6桁）を `/v1/prefectures-position/{lg_code}.json` に指定して取得できます。元 CSV の座標は `rep_lon`・`rep_lat`、座標参照系は `rep_srid` です。
 
-住居表示の街区データは `/v1/address-blocks/{lgCode}.json`、位置参照拡張は `/v1/address-blocks-position/{lgCode}.json` から、市区町村・行政区別の取得索引を取得できます。全国の索引は47都道府県の配布CSVを都道府県コード順に並べ、各CSVの行順を保持します。町字とは `lg_code` と `machiaza_id`、街区と位置参照拡張はそれに `blk_id` を加えた組で照合できます。代表点の経度・緯度と座標参照系は `rep_lon`・`rep_lat`・`rep_srid` です。
+町字は、市区町村 API の `lg_code`（6桁）を `/v1/towns/{lg_code}.json` に指定して、その市区町村の取得索引を取得できます。フルセットの市区町村別索引は `/v1/towns-fullset/{lg_code}.json` です。全国・市区町村別どちらも、索引の `parts` の順に各 `path` の JSON を取得し、0始まりの `start` から `count` 件を連結すると、CSV に記載された元の順序になります。
 
-住居データは、各Workerにある `/v1/residences/{lgCode}.json` と `/v1/residences-position/{lgCode}.json` から市区町村別の取得索引を開けます。街区との共通キーは `lg_code`・`machiaza_id`・`blk_id` です。住居とその位置参照拡張を照合するときは `rsdt_id` と `rsdt2_id` も使用します。
+町字マスター位置参照拡張の市区町村別索引は `/v1/towns-position/{lg_code}.json` です。全国の索引は、47都道府県の配布 CSV を都道府県コード順に並べ、ファイル内では元の行順を保持します。町字マスターとは `lg_code` と `machiaza_id` の組で突き合わせられます。データセットの更新時点が異なるため、対応する行が見つからない場合があります。代表点の座標は `rep_lon`・`rep_lat`、座標参照系は `rep_srid` です。
+
+市区町村・行政区の代表点は、市区町村 API の `lg_code`（6桁）を `/v1/cities-position/{lg_code}.json` に指定して取得できます。
+
+郵便番号変換表の市区町村別索引は `/v1/town-postal-codes/{lg_code}.json` です。索引の `parts` の順にデータを取得できます。郵便番号は `post_code` に入り、町字IDのある行は `lg_code` と `machiaza_id` で町字マスターと照合できます。元の表には多対多の対応や町字IDが空欄の行もあります。[デジタル庁の配布元](https://dataset.address-br.digital.go.jp/datasets/1098a4f61dab4f52997839d04245132a)を参照してください。
+
+住居表示の街区データは `/v1/address-blocks/{lg_code}.json`、位置参照拡張は `/v1/address-blocks-position/{lg_code}.json` から、市区町村・行政区別の取得索引を取得できます。全国の索引は47都道府県の配布CSVを都道府県コード順に並べ、各CSVの行順を保持します。町字とは `lg_code` と `machiaza_id`、街区と位置参照拡張はそれに `blk_id` を加えた組で照合できます。代表点の経度・緯度と座標参照系は `rep_lon`・`rep_lat`・`rep_srid` です。
+
+住居データは、各Workerにある `/v1/residences/{lg_code}.json` と `/v1/residences-position/{lg_code}.json` から市区町村別の取得索引を開けます。街区との共通キーは `lg_code`・`machiaza_id`・`blk_id` です。住居とその位置参照拡張を照合するときは `rsdt_id` と `rsdt2_id` も使用します。
 
 ## デジタル庁のデータ更新日
 
@@ -79,6 +88,39 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 Node.js 24 と Python 3.10 以上がある環境で `npm ci`、`npm run check`、`npm test`、`npm run build` を実行します。生成物は `dist/` にまとまります。`npm exec wrangler -- dev` で確認できます。
 
 `npm run build` は、同じ実行で取得した CSV と生成 JSON を独立したパーサーで全件照合します。値・列・行順や分割索引に差異があれば失敗し、定期更新のコミットと Cloudflare のデプロイを止めます。`npm test` は、欠落や値の改変を照合処理が検出することを検証します。
+
+## セルフホスティング（Docker）
+
+GitHub の Fork ボタンで自分のリポジトリを作成し、Docker Engine と Docker Compose v2 が利用できる環境で実行します。
+
+```bash
+git clone https://github.com/YOUR_USERNAME/neglegere-opendata.git
+cd neglegere-opendata
+docker compose up -d --build
+```
+
+- API 一覧: http://localhost:8080/
+- Swagger UI: http://localhost:8080/apis/prefectures/
+- API: http://localhost:8080/v1/prefectures.json
+- 出典・更新情報: http://localhost:8080/v1/metadata.json
+
+Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功した静的ファイルを単一の Nginx コンテナで配信します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。住居の2データセットだけで生成物は約16 GiBあり、Dockerのビルドレイヤーや作業領域にも追加容量が必要です。配信時には Node.js や Python は不要です。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。
+
+ポートを変更する場合は `PORT=8081 docker compose up -d` を実行します。
+
+### データ更新
+
+```bash
+git pull
+docker compose build --no-cache
+docker compose up -d
+```
+
+定期更新する場合はホストの cron 等から、リポジトリのディレクトリで `docker compose build --no-cache && docker compose up -d` を実行します。ビルドが失敗した場合は既存コンテナを置き換えません。フォーク先の GitHub Actions を利用する場合は Actions を有効にしてください。GitHub 上の更新だけではセルフホスト環境は自動更新されません。
+
+### ビルドプロファイル
+
+通常の `npm run build` は Cloudflare 用のポータルを生成します。Docker ビルドと同じ構成をホストで生成する場合は `sh docker/build-static.sh` を実行します。全12件を `dist/` にまとめ、住居のSwaggerとAPIを同じホストに向けます。原本との全件照合、APIパス、ページ分割仕様は共通です。住居データの出典・更新情報は `/v1/residences/metadata.json` と `/v1/residences-position/metadata.json` にあります。
 
 ## Cloudflare Workers Builds
 

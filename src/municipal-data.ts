@@ -1,3 +1,4 @@
+import { relatedIndexes } from "./related-indexes.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -125,7 +126,7 @@ async function verifyData(out: string, ...args: string[]) {
 export async function verifyFlatData(
   out: string,
   source: { csv: Uint8Array; filename: string },
-  outputs: { path: string; codeDigits?: number }[],
+  outputs: { path: string; codeDigits?: number; codeSource?: string }[],
 ) {
   await withSourceSnapshots(async directory => {
     const sourcePath = join(directory, source.filename);
@@ -134,10 +135,16 @@ export async function verifyFlatData(
   });
 }
 
+const lookupMode = {
+  town: "town", town_fullset: "town", town_pos: "town",
+  postal: "postal", rsdtdsp_blk: "block", rsdtdsp_blk_pos: "block",
+  rsdtdsp_rsdt: undefined, rsdtdsp_rsdt_pos: undefined,
+} as const;
+
 export async function buildMunicipalityPages(out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[] = []) {
   return withSourceSnapshots(async snapshotDirectory => {
     const { snapshots, ...result } = await generateMunicipalityPages(out, kind, directory, prefectureCodes, snapshotDirectory);
-    await verifyData(out, "paged", directory, ...snapshots);
+    await verifyData(out, "paged", directory, lookupMode[kind] ?? "-", ...snapshots);
     return result;
   });
 }
@@ -155,7 +162,9 @@ async function generateMunicipalityPages(
   const cities = new Map<string, CityPages>();
   const parts: Part[] = [];
   let code = "";
-  let batch: string[] = [];
+  let batch: Record<string, string>[] = [];
+  const mode = lookupMode[kind];
+  const related = mode && relatedIndexes(directory, mode, (path, data) => save(out, path, data));
   let rowCount = 0;
 
   async function saveBatch() {
@@ -166,7 +175,7 @@ async function generateMunicipalityPages(
       cities.set(code, city);
       await mkdir(join(out, directory, code), { recursive: true });
     }
-    const content = batch.join(",\n");
+    const content = batch.map(row => JSON.stringify(row)).join(",\n");
     const contentBytes = Buffer.byteLength(content);
     const maxPageBytes = 6 * 1024 * 1024;
     if (contentBytes + 5 > maxPageBytes) throw new Error("Town batch exceeds page size");
@@ -179,6 +188,7 @@ async function generateMunicipalityPages(
     const cityPart = city.parts.at(-1);
     const start = cityPart?.path === "/" + path ? cityPart.count : 0;
     await appendFile(join(out, path), (city.bytes === 0 ? "[\n" : ",\n") + content);
+    if (related) batch.forEach((row, offset) => related.add(row, "/" + path, start + offset));
     city.bytes += contentBytes + 2;
     city.rowCount += batch.length;
     if (cityPart?.path === "/" + path) {
@@ -218,7 +228,7 @@ async function generateMunicipalityPages(
       }
       if (code !== nextCode || batch.length === 1000) await saveBatch();
       code = nextCode;
-      batch.push(JSON.stringify(row));
+      batch.push(row);
       rowCount++;
     }
     if (rowCount === previousRowCount) throw new Error("No rows in " + filename);
@@ -231,6 +241,7 @@ async function generateMunicipalityPages(
     await json(out, directory + "/" + lgCode + ".json", { rowCount: city.rowCount, parts: city.parts });
   }
   await json(out, directory + ".json", { rowCount, parts });
+  await related?.write();
   const latest = files.reduce<string | null>((current, file) =>
     file.lastModified && (!current || Date.parse(file.lastModified) > Date.parse(current)) ? file.lastModified : current, null);
   return { columns, url: files[0].url, lastModified: latest, files, rowCount, hashes, snapshots };

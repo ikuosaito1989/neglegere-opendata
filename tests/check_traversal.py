@@ -1,0 +1,57 @@
+"""Follow original identifiers in the generated API over HTTP."""
+
+import json
+import sys
+from functools import cache
+from urllib.request import urlopen
+
+
+@cache
+def get(path):
+    with urlopen(sys.argv[1].rstrip("/") + path, timeout=30) as response:
+        return json.load(response)
+
+
+def read_ranges(parts):
+    return [
+        row for part in parts
+        for row in get(part["path"])[part["start"]:part["start"] + part["count"]]
+    ]
+
+
+prefecture = next(row for row in get("/v1/prefectures.json") if row["lg_code"] == "140007")
+pref_url = "/v1/prefectures/" + prefecture["lg_code"]
+assert get(pref_url + ".json") == get("/v1/prefectures/14.json")
+cities = get(pref_url + "/cities.json")
+assert cities == get("/v1/prefectures/14/cities.json")
+yokohama = next(row for row in cities if row["lg_code"] == "141003")
+assert yokohama in get("/v1/cities/" + yokohama["lg_code"] + ".json")
+assert get("/v1/cities/" + yokohama["lg_code"] + ".json") == get("/v1/cities/14100.json")
+assert get("/v1/cities-position/" + yokohama["lg_code"] + ".json")
+
+chiyoda = next(row for row in get("/v1/source/cities.json") if row["lg_code"] == "131016")
+code = chiyoda["lg_code"]
+for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
+                "address-blocks", "address-blocks-position"):
+    base = "/v1/" + dataset
+    spec = get("/apis/" + dataset + "/openapi.json")
+    assert spec["paths"][base + "/related/{lg_code}.json"]["get"]["parameters"][0]["name"] == "lg_code"
+    rows = read_ranges(get(base + "/" + code + ".json")["parts"])
+    source_row = next(row for row in rows if row["machiaza_id"].startswith("0"))
+    town_id = source_row["machiaza_id"]
+    related = get(base + "/related/" + source_row["lg_code"] + ".json")
+    matching = [row for row in rows if row["machiaza_id"] == town_id]
+    assert matching == read_ranges(related["machiaza_id"][town_id])
+    if dataset in ("address-blocks", "address-blocks-position"):
+        block_id = source_row["blk_id"]
+        assert [row for row in matching if row["blk_id"] == block_id] == read_ranges(
+            related["blk_id"][town_id][block_id]
+        )
+    if dataset == "town-postal-codes":
+        post_code = source_row["post_code"]
+        shards = get(base + "/related/post-code.json")["shards"]
+        shard = next(part for part in shards if part["first"] <= post_code <= part["last"])
+        matches = read_ranges(get(shard["path"])[post_code])
+        assert source_row in matches and all(row["post_code"] == post_code for row in matches)
+
+print("Verified original identifiers, related indexes, OpenAPI paths and legacy URLs over HTTP.")
