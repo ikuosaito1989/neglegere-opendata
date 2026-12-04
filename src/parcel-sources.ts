@@ -1,7 +1,34 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { catalog } from "./municipal-data.ts";
 
 export type ParcelKind = "parcel" | "parcel_pos";
 export type ParcelSource = { url: string; filename: string; code: string };
+
+type CatalogPage = {
+  numberMatched?: number;
+  features: { id: string; properties: { owner?: string; url?: string } }[];
+  links: { rel: string; href: string }[];
+};
+
+async function readCatalogPage(url: URL): Promise<CatalogPage> {
+  const maxAttempts = 4;
+  for (let attempt = 1; ; attempt++) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+      if (response.ok) return await response.json() as CatalogPage;
+    } catch (error) {
+      if (attempt === maxAttempts) throw new Error(`Could not read catalog page ${url}`, { cause: error });
+    }
+    if (response && !response.ok) {
+      if (attempt === maxAttempts || (response.status !== 429 && response.status < 500)) {
+        throw new Error(`Catalog returned ${response.status} for ${url}`);
+      }
+      await response.body?.cancel();
+    }
+    await delay(1000 * 2 ** (attempt - 1));
+  }
+}
 
 export async function discoverParcels(kind: ParcelKind) {
   const items = new URL("api/search/v1/collections/all/items", catalog);
@@ -14,13 +41,7 @@ export async function discoverParcels(kind: ParcelKind) {
   let url: URL | undefined = items;
   let expected: number | undefined;
   while (url) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-    if (!response.ok) throw new Error(`Catalog returned ${response.status}`);
-    const page = await response.json() as {
-      numberMatched?: number;
-      features: { id: string; properties: { owner?: string; url?: string } }[];
-      links: { rel: string; href: string }[];
-    };
+    const page = await readCatalogPage(url);
     expected ??= page.numberMatched;
     for (const item of page.features) {
       if (seen.has(item.id)) throw new Error(`Duplicate catalog record ${item.id}`);
