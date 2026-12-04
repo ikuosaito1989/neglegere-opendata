@@ -11,7 +11,8 @@ type Index = { rowCount: number; parts: Part[] };
 type Source = { url: string; lastModified: string | null };
 type VerifiedPrefecture = { index: Index; columns: string[]; files: Source[]; hashes: string[] };
 
-const portal = "https://neglegere-opendata.ikuosaito1989.workers.dev/";
+const selfHosted = process.env.BUILD_PROFILE === "self-hosted";
+const portal = selfHosted ? "/" : "https://neglegere-opendata.ikuosaito1989.workers.dev/";
 const execFileAsync = promisify(execFile);
 const [slug, code, stage] = process.argv.slice(2);
 const dataset = residenceDatasets.find(candidate => candidate.slug === slug);
@@ -87,7 +88,7 @@ if (code || stage) {
   const dataHash = createHash("sha256").update(JSON.stringify(all.flatMap(prefecture => prefecture.hashes))).digest("hex");
   await json(out, directory + ".json", { rowCount, parts });
 
-  const codeParam = { name: "lgCode", in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{6}$", example: "131016" } };
+  const codeParam = { description: "市区町村一覧の lg_code（6桁）をそのまま指定します。", name: "lg_code", in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{6}$", example: "131016" } };
   const pageParam = { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1, example: 1 } };
   const indexSchema = {
     type: "object",
@@ -116,8 +117,8 @@ if (code || stage) {
     servers: [{ url: "/" }],
     paths: {
       ["/" + directory + ".json"]: operation("全国の取得索引", indexDescription, indexSchema),
-      ["/" + directory + "/{lgCode}.json"]: operation("市区町村別の取得索引", indexDescription, indexSchema, [codeParam]),
-      ["/" + directory + "/{lgCode}/{page}.json"]: operation("住居データをページ単位で取得", "元CSVの列と値を保持した行の配列を返します。", { type: "array", items: { $ref: "#/components/schemas/Residence" } }, [codeParam, pageParam]),
+      ["/" + directory + "/{lg_code}.json"]: operation("市区町村別の取得索引", indexDescription, indexSchema, [codeParam]),
+      ["/" + directory + "/{lg_code}/{page}.json"]: operation("住居データをページ単位で取得", "元CSVの列と値を保持した行の配列を返します。", { type: "array", items: { $ref: "#/components/schemas/Residence" } }, [codeParam, pageParam]),
     },
     components: { schemas: { Residence: {
       type: "object", required: columns, additionalProperties: false,
@@ -133,7 +134,7 @@ if (code || stage) {
 <p><a href="/${directory}.json">全国の取得索引</a> · <a href="openapi.json">OpenAPI JSON</a></p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
-<a href="${terms}">利用規約</a> · <a href="/v1/metadata.json">データの出典と更新情報</a></footer></body></html>`);
+<a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata.json">データの出典と更新情報</a></footer></body></html>`);
   for (const file of ["styles.css", "swagger-init.js", "_headers"]) {
     await copyFile(join("site", file), join(out, file));
   }
@@ -142,7 +143,7 @@ if (code || stage) {
   }
   const entries = await readdir(out, { recursive: true, withFileTypes: true });
   const assetCount = entries.filter(entry => !entry.isDirectory() && entry.name !== "_headers").length;
-  if (assetCount + 1 > 100_000) throw new Error("Static asset count exceeds 100,000");
+  if (!selfHosted && assetCount + 1 > 100_000) throw new Error("Static asset count exceeds 100,000");
   await json(out, "v1/metadata.json", {
     publisher: "デジタル庁", catalog, terms, license: "PDL 1.0", processedBy: "neglegere",
     processing: "CSVの列名と値を保持し、市区町村別にJSONへ分割。全国索引では都道府県コード順、各CSV内では元の行順を保持します。",

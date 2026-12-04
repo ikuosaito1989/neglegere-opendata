@@ -4,3 +4,5 @@ dist
 .env
 .env.*
 __pycache__
+dist-residences*
+.residence-build

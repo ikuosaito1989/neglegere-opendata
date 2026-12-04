@@ -9,8 +9,10 @@ const json = (path: string, data: unknown) => writeJson(out, path, data);
 const save = (path: string, data: string) => writeAsset(out, path, data);
 
 const textField = (description: string, example: string) => ({ type: "string", description, example });
-const prefCode = { ...textField("都道府県コード", "14"), pattern: "^[0-9]{2}$" };
-const cityCode = { ...textField("自治体コード（チェックデジットを除く）", "14100"), pattern: "^[0-9]{5}$" };
+const selfHosted = process.env.BUILD_PROFILE === "self-hosted";
+if (process.env.BUILD_PROFILE && !["cloudflare", "self-hosted"].includes(process.env.BUILD_PROFILE)) {
+  throw new Error("Unknown BUILD_PROFILE: " + process.env.BUILD_PROFILE);
+}
 const lgCode = { ...textField("全国地方公共団体コード（6桁）", "011011"), pattern: "^[0-9]{6}$" };
 
 await rm(out, { recursive: true, force: true });
@@ -53,7 +55,7 @@ const schemas = {
   AddressBlockPosition: sourceSchema(blockPositionSource.columns),
 };
 
-type PathParameter = { name: string; schema: typeof prefCode };
+type PathParameter = { name: string; schema: typeof lgCode };
 function specPath(summary: string, model: keyof typeof schemas, ...parameters: PathParameter[]) {
   return {
     get: {
@@ -108,16 +110,63 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
   };
 }
 
+const traversalExample = "都道府県一覧 /v1/prefectures.json の lg_code 140007 → /v1/prefectures/140007.json と /v1/prefectures/140007/cities.json → 市区町村一覧の lg_code 141003 → /v1/cities/141003.json。";
+
+const ranges = { type: "array", items: {
+  type: "object", required: ["path", "start", "count"],
+  properties: { path: { type: "string" }, start: { type: "integer", minimum: 0 }, count: { type: "integer", minimum: 1 } },
+} };
+const rangesByIdentifier = { type: "object", additionalProperties: ranges };
+const lookupInstructions = "各配列の順に path の JSON を取得し、0始まりの start から count 件を読み取ります。キーがなければ該当行はありません。";
+function lookupPath(summary: string, description: string, schema: object, parameter?: PathParameter) {
+  return { get: { summary, description,
+    ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
+    responses: {
+      "200": { description: "原本の行を指す取得索引", content: { "application/json": { schema } } },
+      ...(parameter && { "404": { description: "指定された索引がありません" } }),
+    },
+  } };
+}
+
 function municipalPaths(base: string, model: keyof typeof schemas, pageSummary = "町字の行をページ単位で取得", codeExample = lgCode.example) {
   const example = base + "/" + codeExample + "/1.json";
-  const municipality = { name: "lgCode", schema: { ...lgCode, example: codeExample } };
+  const municipality = { name: "lg_code", schema: { ...lgCode, example: codeExample } };
+  const block = model === "AddressBlock" || model === "AddressBlockPosition";
+  const related = base + "/related";
+  const postalPaths = model === "TownPostalCode" ? {
+    [related + "/post-code.json"]: lookupPath("郵便番号の逆引き索引",
+      "元データの post_code を文字列のまま、first と last の範囲に含む shard の path を開きます。空文字もそのまま指定できます。",
+      { type: "object", properties: { shards: { type: "array", items: {
+        type: "object", properties: { first: { type: "string" }, last: { type: "string" }, path: { type: "string" } },
+      } } } }),
+    [related + "/post-code/{shard}.json"]: lookupPath("郵便番号に対応する取得範囲",
+      "逆引き索引の path を開き、元の post_code（例 1000001）に対応する配列を参照します。" + lookupInstructions,
+      rangesByIdentifier, { name: "shard", schema: { ...textField("逆引き索引の path に含まれる番号", "1"), pattern: "^[1-9][0-9]*$" } }),
+  } : {};
   return {
+    ...postalPaths,
+    [related + "/{lg_code}.json"]: lookupPath("原本の識別子で関連行を探す",
+      "市区町村一覧または元の行から取得した lg_code を指定し、machiaza_id オブジェクトのキーに元の machiaza_id を使います。"
+      + (block ? '街区を絞る場合は blk_id[machiaza_id][blk_id] を参照します。' : "")
+      + lookupInstructions,
+      { type: "object", properties: {
+        machiaza_id: rangesByIdentifier, ...(block && { blk_id: { type: "object", additionalProperties: rangesByIdentifier } }),
+      } }, municipality),
     [base + ".json"]: townIndexPath("全国の取得索引", example),
-    [base + "/{lgCode}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
-    [base + "/{lgCode}/{page}.json"]: specPath(pageSummary, model, municipality,
+    [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
+    [base + "/{lg_code}/{page}.json"]: specPath(pageSummary, model, municipality,
       { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
   };
 }
+
+const prefectureParameter = { name: "lg_code", schema: {
+  ...lgCode, example: "140007", pattern: "^(?:[0-9]{6}|[0-9]{2})$",
+  description: "都道府県一覧の lg_code（6桁）。旧URLの2桁コードにも対応します。",
+} };
+const cityParameter = { name: "lg_code", schema: {
+  ...lgCode, example: "141003", pattern: "^(?:[0-9]{6}|[0-9]{5})$",
+  description: "市区町村一覧の lg_code（6桁）。旧URLの5桁コードにも対応します。",
+} };
 
 const datasets = [
   {
@@ -125,8 +174,9 @@ const datasets = [
     title: "都道府県 API",
     description: "デジタル庁の都道府県マスターを全件取得したり、コードで調べたりできます。",
     paths: {
+      "/v1/source/prefectures.json": specPath("都道府県一覧（既存URL）", "Prefecture"),
       "/v1/prefectures.json": specPath("都道府県一覧", "Prefecture"),
-      "/v1/prefectures/{prefectureCode}.json": specPath("コードに一致する都道府県の行", "Prefecture", { name: "prefectureCode", schema: prefCode }),
+      "/v1/prefectures/{lg_code}.json": specPath("コードに一致する都道府県の行", "Prefecture", prefectureParameter),
     },
   },
   {
@@ -135,8 +185,8 @@ const datasets = [
     description: "デジタル庁の都道府県の代表点を取得できます。都道府県マスターとは6桁の lg_code で結び付けられます。",
     paths: {
       "/v1/prefectures-position.json": specPath("全国の都道府県の位置参照データ", "PrefecturePosition"),
-      "/v1/prefectures-position/{lgCode}.json": specPath("コードに一致する都道府県の位置参照データ", "PrefecturePosition",
-        { name: "lgCode", schema: { ...lgCode, example: "010006" } }),
+      "/v1/prefectures-position/{lg_code}.json": specPath("コードに一致する都道府県の位置参照データ", "PrefecturePosition",
+        { name: "lg_code", schema: { ...lgCode, example: "010006" } }),
     },
   },
   {
@@ -145,8 +195,8 @@ const datasets = [
     description: "デジタル庁の市区町村マスターを全件取得したり、都道府県別やコードで調べたりできます。",
     paths: {
       "/v1/source/cities.json": specPath("市区町村一覧（全国）", "City"),
-      "/v1/prefectures/{prefectureCode}/cities.json": specPath("都道府県別の市区町村一覧", "City", { name: "prefectureCode", schema: prefCode }),
-      "/v1/cities/{cityCode}.json": specPath("コードに一致する市区町村の行", "City", { name: "cityCode", schema: cityCode }),
+      "/v1/prefectures/{lg_code}/cities.json": specPath("都道府県別の市区町村一覧", "City", prefectureParameter),
+      "/v1/cities/{lg_code}.json": specPath("コードに一致する市区町村の行", "City", cityParameter),
     },
   },
   {
@@ -155,8 +205,8 @@ const datasets = [
     description: "デジタル庁の市区町村・行政区の代表点を取得できます。市区町村マスターとは6桁の lg_code で結び付けられます。",
     paths: {
       "/v1/cities-position.json": specPath("全国の市区町村の位置参照データ", "CityPosition"),
-      "/v1/cities-position/{lgCode}.json": specPath("コードに一致する市区町村の位置参照データ", "CityPosition",
-        { name: "lgCode", schema: lgCode }),
+      "/v1/cities-position/{lg_code}.json": specPath("コードに一致する市区町村の位置参照データ", "CityPosition",
+        { name: "lg_code", schema: lgCode }),
     },
   },
   {
@@ -201,14 +251,15 @@ async function fingerprint(directory: string) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const paths = files.filter(file => file.isFile()).map(file => join(file.parentPath, file.name)).sort();
   const assetCount = paths.filter(path => path !== join(directory, "_headers")).length;
-  if (assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
+  if (!selfHosted && assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
   const hash = createHash("sha256");
   for (const path of paths) {
     const bytes = await readFile(path);
-    if (bytes.length > 25 * 1024 * 1024) throw new Error(path + " exceeds 25 MiB");
+    if (!selfHosted && bytes.length > 25 * 1024 * 1024) throw new Error(path + " exceeds 25 MiB");
     hash.update(JSON.stringify([relative(directory, path), bytes.length]));
     hash.update(bytes);
   }
+  console.log(`Validated ${assetCount.toLocaleString()} static assets.`);
   return hash.digest("hex");
 }
 
@@ -238,6 +289,14 @@ for (const [code, rows] of citiesByCode) {
   await json("v1/cities/" + code + ".json", rows);
 }
 
+for (const [code, rows] of Map.groupBy(prefSource.rows, row => row.lg_code)) {
+  await json("v1/prefectures/" + code + ".json", rows);
+  await json("v1/prefectures/" + code + "/cities.json", citiesByPrefecture.get(code.slice(0, 2)) ?? []);
+}
+for (const [code, rows] of Map.groupBy(citySource.rows, row => row.lg_code)) {
+  await json("v1/cities/" + code + ".json", rows);
+}
+
 await json("v1/cities-position.json", cityPositionSource.rows);
 for (const [code, rows] of Map.groupBy(cityPositionSource.rows, row => row.lg_code)) {
   await json("v1/cities-position/" + code + ".json", rows);
@@ -248,6 +307,7 @@ await Promise.all([
     { path: "v1/source/prefectures.json" },
     { path: "v1/prefectures.json" },
     { path: "v1/prefectures/{code}.json", codeDigits: 2 },
+    { path: "v1/prefectures/{code}.json", codeDigits: 6 },
   ]),
   verifyFlatData(out, prefPositionSource, [
     { path: "v1/prefectures-position.json" },
@@ -257,6 +317,8 @@ await Promise.all([
     { path: "v1/source/cities.json" },
     { path: "v1/prefectures/{code}/cities.json", codeDigits: 2 },
     { path: "v1/cities/{code}.json", codeDigits: 5 },
+    { path: "v1/cities/{code}.json", codeDigits: 6 },
+    { path: "v1/prefectures/{code}/cities.json", codeDigits: 2, codeSource: "prefectures.json" },
   ]),
   verifyFlatData(out, cityPositionSource, [
     { path: "v1/cities-position.json" },
@@ -287,7 +349,7 @@ await save("index.html", page("オープンデータ API | neglegere", `
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
   <ul class="catalog">
-    ${[...datasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
+    ${[...datasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset && !selfHosted ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
   </ul>`));
 
 for (const dataset of datasets) {
@@ -296,13 +358,14 @@ for (const dataset of datasets) {
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
+    <p>${traversalExample}</p>
     <p><a href="openapi.json">OpenAPI JSON</a></p>
     <div id="swagger-ui"></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   await json(base + "/openapi.json", {
     openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと、このプレビューの API にリクエストできます。" },
+    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + traversalExample },
     servers: [{ url: "/" }],
     paths: dataset.paths,
     components: { schemas },

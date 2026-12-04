@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-cert
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run check && npm test && BUILD_PROFILE=self-hosted npm run build
+RUN npm run check && npm test && sh docker/build-static.sh
 
 FROM nginx:stable-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf

@@ -65,6 +65,35 @@ class DataVerificationTests(unittest.TestCase):
         self.save_paged()
         self.assertEqual(verify_paged(self.root, "v1/example", [self.source]), 4)
 
+    def test_related_indexes_preserve_empty_postal_codes_and_duplicate_matches(self):
+        self.source.write_text(
+            "lg_code,machiaza_id,post_code\n011011,0001,0050001\n"
+            "020001,0002,0050001\n011011,0001,0050001\n011011,,\n",
+            encoding="utf-8",
+        )
+        self.rows = [
+            {"lg_code": "011011", "machiaza_id": "0001", "post_code": "0050001"},
+            {"lg_code": "020001", "machiaza_id": "0002", "post_code": "0050001"},
+            {"lg_code": "011011", "machiaza_id": "0001", "post_code": "0050001"},
+            {"lg_code": "011011", "machiaza_id": "", "post_code": ""},
+        ]
+        first, second, tail = self.save_paged()
+        duplicate = dict(tail, count=1)
+        empty = dict(tail, start=2, count=1)
+        self.save("v1/example/related/011011.json", {
+            "machiaza_id": {"0001": [dict(first, count=2)], "": [empty]}
+        })
+        self.save("v1/example/related/020001.json", {"machiaza_id": {"0002": [second]}})
+        shard = "v1/example/related/post-code/1.json"
+        self.save("v1/example/related/post-code.json", {
+            "shards": [{"first": "", "last": "0050001", "path": "/" + shard}]
+        })
+        self.save(shard, {"": [empty], "0050001": [first, second, duplicate]})
+        self.assertEqual(verify_paged(self.root, "v1/example", [self.source], "postal"), 4)
+        self.save(shard, {"": [empty], "0050001": [first, second]})
+        with self.assertRaisesRegex(ValueError, "postal index differs"):
+            verify_paged(self.root, "v1/example", [self.source], "postal")
+
     def test_paged_rejects_skipped_offsets(self):
         parts = self.save_paged()
         parts[2]["start"] = 2

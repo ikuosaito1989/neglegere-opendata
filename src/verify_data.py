@@ -57,6 +57,11 @@ def verify_flat(root, source, outputs):
         by_code = defaultdict(list)
         for row in rows:
             by_code[row["lg_code"][:digits]].append(row)
+        code_source = output.get("codeSource")
+        if code_source:
+            by_code = {row["lg_code"]: by_code[row["lg_code"][:digits]]
+                       for row in read_json(root / "v1" / code_source)}
+            digits = 6
         expected = {root / template.format(code=code) for code in by_code}
         # This directory can contain operations from other datasets. Match the code length.
         pattern = template.replace("{code}", "[0-9]" * digits)
@@ -67,7 +72,7 @@ def verify_flat(root, source, outputs):
     return len(rows)
 
 
-def verify_paged(root, directory, sources):
+def verify_paged(root, directory, sources, related_mode="-"):
     index_path = root / f"{directory}.json"
     index = read_json(index_path)
     source = iter(read_source(sources))
@@ -77,6 +82,16 @@ def verify_paged(root, directory, sources):
     page_lengths = {}
     city_pages = defaultdict(list)
     row_count = 0
+    towns = defaultdict(lambda: defaultdict(list))
+    blocks = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    postal = defaultdict(list)
+
+    def add(parts, path, offset):
+        if parts and parts[-1]["path"] == path and parts[-1]["start"] + parts[-1]["count"] == offset:
+            parts[-1]["count"] += 1
+        else:
+            parts.append({"path": path, "start": offset, "count": 1})
+
 
     for part in parts:
         path, start, count = part["path"], part["start"], part["count"]
@@ -99,6 +114,13 @@ def verify_paged(root, directory, sources):
             if reference["lg_code"] != code:
                 raise ValueError(f"{path}: row {i + 1} belongs to a different code")
             verify_row(rows[i], reference, path, i + 1)
+            if related_mode != "-":
+                town_id = reference["machiaza_id"]
+                add(towns[code][town_id], path, i)
+                if related_mode == "block":
+                    add(blocks[code][town_id][reference["blk_id"]], path, i)
+                if related_mode == "postal":
+                    add(postal[reference["post_code"]], path, i)
         covered[path] += count
         row_count += count
 
@@ -106,7 +128,7 @@ def verify_paged(root, directory, sources):
         raise ValueError(f"{index_path}: row count differs from CSV")
     if covered != page_lengths:
         raise ValueError(f"{index_path}: some JSON page rows are absent from the index")
-    page_files = {"/" + path.relative_to(root).as_posix() for path in (root / directory).glob("*/*.json")}
+    page_files = {"/" + path.relative_to(root).as_posix() for path in (root / directory).glob("*/*.json") if path.parent.name != "related"}
     if page_files != page_lengths.keys():
         raise ValueError(f"{index_path}: index and generated page files differ")
     city_indexes = {path.stem for path in (root / directory).glob("*.json")}
@@ -118,6 +140,35 @@ def verify_paged(root, directory, sources):
         actual = read_json(path)
         if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
             raise ValueError(f"{path}: municipality index differs from the verified national index")
+    if related_mode != "-":
+        related = root / directory / "related"
+        expected_paths = set()
+        for code, town_ids in towns.items():
+            path = related / f"{code}.json"
+            expected_paths.add(path)
+            expected = {"machiaza_id": town_ids}
+            if related_mode == "block":
+                expected["blk_id"] = blocks[code]
+            if read_json(path) != expected:
+                raise ValueError(f"{path}: related index differs from CSV")
+        if related_mode == "postal":
+            manifest = related / "post-code.json"
+            expected_paths.add(manifest)
+            keys = sorted(postal)
+            shards = read_json(manifest)["shards"]
+            if len(shards) != (len(keys) + 4999) // 5000:
+                raise ValueError(f"{manifest}: incorrect shard count")
+            for number, shard in enumerate(shards, start=1):
+                bucket = keys[(number - 1) * 5000:number * 5000]
+                url = f"/{directory}/related/post-code/{number}.json"
+                path = root / url[1:]
+                expected_paths.add(path)
+                if shard != {"first": bucket[0], "last": bucket[-1], "path": url}:
+                    raise ValueError(f"{manifest}: incorrect postal shard range")
+                if read_json(path) != {key: postal[key] for key in bucket}:
+                    raise ValueError(f"{path}: postal index differs from CSV")
+        if set(related.rglob("*.json")) != expected_paths:
+            raise ValueError(f"{related}: unexpected related index files")
     return row_count
 
 
@@ -125,7 +176,7 @@ def main(root, mode, target, *args):
     if mode == "flat":
         rows = verify_flat(Path(root), Path(target), json.loads(args[0]))
     elif mode == "paged":
-        rows = verify_paged(Path(root), target, [Path(arg) for arg in args])
+        rows = verify_paged(Path(root), target, [Path(arg) for arg in args[1:]], args[0])
     else:
         raise ValueError(f"Unknown verification mode: {mode}")
     print(f"Verified {rows:,} CSV rows against {Path(target).name} JSON outputs.")

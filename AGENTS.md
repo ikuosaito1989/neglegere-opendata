@@ -36,7 +36,7 @@
 
 ## 持続可能な運用
 
-- Cloudflare Workers Static Assets を優先し、データ取得・変換・分割・検証・更新・デプロイを可能な限り GitHub Actions で自動化する。
+- Cloudflare Workers Static Assets を優先し、データ取得・変換・分割・検証・更新コミットを GitHub Actions で自動化し、デプロイは Cloudflare Workers Builds で実施する。
 - 不必要なデータベースや有料インフラへの依存を避ける。
 
 ## 網羅性

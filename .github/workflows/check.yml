@@ -28,3 +28,11 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run ${{ matrix.build }}
+      - name: Check API traversal
+        if: matrix.build == 'build'
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory dist &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/v1/prefectures.json -o /dev/null
+          python3 tests/check_traversal.py http://127.0.0.1:8080
