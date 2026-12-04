@@ -1,3 +1,4 @@
+import { discoverParcels, type ParcelSource } from "./parcel-sources.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir, rename, rm, symlink } from "node:fs/promises";
@@ -14,16 +15,22 @@ type VerifiedPrefecture = { index: Index; columns: string[]; files: Source[]; ha
 const selfHosted = process.env.BUILD_PROFILE === "self-hosted";
 const portal = selfHosted ? "/" : "https://neglegere-opendata.ikuosaito1989.workers.dev/";
 const execFileAsync = promisify(execFile);
-const [slug, code, stage] = process.argv.slice(2);
+const [slug, code, stage, manifest] = process.argv.slice(2);
 const dataset = residenceDatasets.find(candidate => candidate.slug === slug);
-if (!dataset) throw new Error("Expected residences or residences-position");
+if (!dataset) throw new Error("Expected a supported dataset slug");
 const directory = "v1/" + dataset.slug;
+const parcelKind = dataset.kind === "parcel" || dataset.kind === "parcel_pos" ? dataset.kind : undefined;
 
 if (code || stage) {
   if (!code || !/^(0[1-9]|[1-3][0-9]|4[0-7])$/.test(code) || !stage) {
     throw new Error("Expected a prefecture code and staging directory");
   }
-  const { columns, files, hashes } = await buildMunicipalityPages(stage, dataset.kind, directory, [code]);
+  const sources: ParcelSource[] = parcelKind
+    ? (manifest ? JSON.parse(await readFile(manifest, "utf8")) as ParcelSource[] : await discoverParcels(parcelKind))
+      .filter(source => source.code.startsWith(code))
+    : [];
+  if (parcelKind && sources.length === 0) throw new Error("No parcel sources for " + code);
+  const { columns, files, hashes } = await buildMunicipalityPages(stage, dataset.kind, directory, [code], sources);
   const index = JSON.parse(await readFile(join(stage, directory + ".json"), "utf8")) as Index;
   await json(stage, "verified.json", { index, columns, files, hashes } satisfies VerifiedPrefecture);
 } else {
@@ -37,6 +44,14 @@ if (code || stage) {
   await mkdir(join(out, directory), { recursive: true });
 
   const prefectures = Array.from({ length: 47 }, (_, i) => String(i + 1).padStart(2, "0"));
+  const sourcesPath = join(stagingRoot, "sources.json");
+  const sources = parcelKind ? await discoverParcels(parcelKind) : [];
+  if (parcelKind) {
+    if (prefectures.some(prefecture => !sources.some(source => source.code.startsWith(prefecture)))) {
+      throw new Error("Parcel catalog is missing a prefecture");
+    }
+    await json(stagingRoot, "sources.json", sources);
+  }
   const all: VerifiedPrefecture[] = [];
   const concurrency = Number(process.env.RESIDENCE_BUILD_JOBS ?? 2);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) {
@@ -47,7 +62,7 @@ if (code || stage) {
       const external = spillRoot !== null && Number(prefecture) <= 14;
       const stageDir = join(external ? spillRoot : stagingRoot, prefecture);
       await mkdir(stageDir, { recursive: true });
-      const { stdout } = await execFileAsync(process.execPath, ["src/build-residences.ts", slug, prefecture, stageDir]);
+      const { stdout } = await execFileAsync(process.execPath, ["src/build-residences.ts", slug, prefecture, stageDir, ...(parcelKind ? [sourcesPath] : [])]);
       console.log(stdout.trim());
       const verified = JSON.parse(await readFile(join(stageDir, "verified.json"), "utf8")) as VerifiedPrefecture;
 
@@ -145,10 +160,10 @@ if (code || stage) {
   const assetCount = entries.filter(entry => !entry.isDirectory() && entry.name !== "_headers").length;
   if (!selfHosted && !process.env.BENCHMARK_OUTPUT && assetCount + 1 > 100_000) throw new Error("Static asset count exceeds 100,000");
   await json(out, "v1/metadata.json", {
-    publisher: "デジタル庁", catalog, terms, license: "PDL 1.0", processedBy: "neglegere",
+    publisher: "デジタル庁", catalog, terms, license: parcelKind ? "CC BY 4.0" : "PDL 1.0", processedBy: "neglegere",
     processing: "CSVの列名と値を保持し、市区町村別にJSONへ分割。全国索引では都道府県コード順、各CSV内では元の行順を保持します。",
     sources: [{ name: dataset.sourceName, url: catalog, lastModified, files }],
-    rowCount, dataHash, generatedAt: new Date().toISOString(),
+    rowCount, dataHash, prefectureCount: all.length, generatedAt: new Date().toISOString(),
   });
-  console.log(`Verified ${rowCount.toLocaleString()} rows from ${files.length} prefectures, ${assetCount + 1} static assets.`);
+  console.log(`Verified ${rowCount.toLocaleString()} rows from ${all.length} prefectures (${files.length} CSV files), ${assetCount + 1} static assets.`);
 }

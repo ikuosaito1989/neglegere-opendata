@@ -6,3 +6,6 @@ dist
 __pycache__
 dist-residences*
 .residence-build
+
+dist-parcels/
+dist-parcels-position/

@@ -1,3 +1,4 @@
+import type { ParcelKind, ParcelSource } from "./parcel-sources.ts";
 import { relatedIndexes } from "./related-indexes.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -23,6 +24,10 @@ async function downloadCsv(kind: RegistryDataset, prefectureCode?: string) {
   const filename = "mt_" + kind + (prefectureCode ? "_pref" + prefectureCode : "_all") + ".csv";
   const directory = "mt_" + kind + (prefectureCode ? "/pref/" : "/");
   const url = "https://data.address-br.digital.go.jp/" + directory + filename + ".zip";
+  return downloadArchive(url, filename);
+}
+
+async function downloadArchive(url: string, filename: string) {
   let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (response.status === 403) {
     // The distribution hostname returns 403 from GitHub-hosted runners.
@@ -108,9 +113,18 @@ function* decodeChunks(bytes: Uint8Array) {
   yield decoder.decode();
 }
 
-type MunicipalDataset = "town" | "town_fullset" | "postal" | RegionalDataset;
+type MunicipalDataset = ParcelKind | "town" | "town_fullset" | "postal" | RegionalDataset;
 
-async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: string[]) {
+async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: string[], parcelSources: ParcelSource[]) {
+  if (kind === "parcel" || kind === "parcel_pos") {
+    for (let offset = 0; offset < parcelSources.length; offset += 4) {
+      yield* await Promise.all(parcelSources.slice(offset, offset + 4).map(async source => ({
+        ...await snapshot(source.filename, () => downloadArchive(source.url, source.filename)),
+        prefectureCode: source.code,
+      })));
+    }
+    return;
+  }
   if (kind === "postal") {
     yield { ...await snapshot(kind, downloadPostalCodes), prefectureCode: undefined };
     return;
@@ -158,21 +172,22 @@ export async function verifyFlatData(
 }
 
 const lookupMode = {
+  parcel: undefined, parcel_pos: undefined,
   town: "town", town_fullset: "town", town_pos: "town",
   postal: "postal", rsdtdsp_blk: "block", rsdtdsp_blk_pos: "block",
   rsdtdsp_rsdt: undefined, rsdtdsp_rsdt_pos: undefined,
 } as const;
 
-export async function buildMunicipalityPages(out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[] = []) {
+export async function buildMunicipalityPages(out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[] = [], parcelSources: ParcelSource[] = []) {
   return withSourceSnapshots(async snapshotDirectory => {
-    const { snapshots, ...result } = await generateMunicipalityPages(out, kind, directory, prefectureCodes, snapshotDirectory);
+    const { snapshots, ...result } = await generateMunicipalityPages(out, kind, directory, prefectureCodes, snapshotDirectory, parcelSources);
     await verifyData(out, "paged", directory, lookupMode[kind] ?? "-", ...snapshots);
     return result;
   });
 }
 
 async function generateMunicipalityPages(
-  out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[], snapshotDirectory: string,
+  out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[], snapshotDirectory: string, parcelSources: ParcelSource[],
 ) {
   const snapshots: string[] = [];
   let columns: string[] = [];
@@ -247,7 +262,7 @@ async function generateMunicipalityPages(
     }
   }
 
-  for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes)) {
+  for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes, parcelSources)) {
     const snapshot = join(snapshotDirectory, filename);
     await writeFile(snapshot, csv, { flag: "wx" });
     snapshots.push(snapshot);
@@ -273,7 +288,7 @@ async function generateMunicipalityPages(
       batch.push(row);
       rowCount++;
     }
-    if (rowCount === previousRowCount) throw new Error("No rows in " + filename);
+    if (rowCount === previousRowCount && kind !== "parcel" && kind !== "parcel_pos") throw new Error("No rows in " + filename);
     files.push({ url, lastModified });
     hashes.push(createHash("sha256").update(csv).digest("hex"));
   }

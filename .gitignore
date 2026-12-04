@@ -4,3 +4,6 @@ dist/
 dist-residences/
 dist-residences-position/
 .residence-build/
+
+dist-parcels/
+dist-parcels-position/

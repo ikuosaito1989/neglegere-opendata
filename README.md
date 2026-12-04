@@ -159,3 +159,11 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 ### ページ容量の計測
 
 GitHub Actions の **Benchmark JSON pages** を手動実行すると、3 Worker の結果が各ジョブの Summary に表示されます。各 Worker は同じ公式CSVを再利用し、6 MiB・2 MiB・1 MiB・512 KiB・256 KiBの生成物を全件照合してから集計します。ローカルでは `python3 src/benchmark-pages.py build` を実行できます。住居データの計測は引数を `build:residences` または `build:residences-position` に変更します。
+
+
+地番マスターと地番マスター位置参照拡張は、公式カタログの市区町村別CSVを使用します。全国索引は市区町村コード順です。市区町村索引には原本の `lg_code` を指定し、`lg_code`・`machiaza_id`・`prc_id` で両データを突き合わせられます。配布元は市区町村によって異なるため、提供状況は各データのメタデータで確認できます。
+
+| Worker | ビルド | デプロイ |
+| --- | --- | --- |
+| `neglegere-opendata-parcels` | `npm run build:parcels` | `npm run deploy:parcels` |
+| `neglegere-opendata-parcels-position` | `npm run build:parcels-position` | `npm run deploy:parcels-position` |

@@ -29,6 +29,12 @@ jobs:
           - target: residences-position
             build: 'build:residences-position'
             directory: dist-residences-position
+          - target: parcels
+            build: 'build:parcels'
+            directory: dist-parcels
+          - target: parcels-position
+            build: 'build:parcels-position'
+            directory: dist-parcels-position
     env:
       RESIDENCE_BUILD_JOBS: '4'
     steps:
@@ -59,7 +65,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: updates
-      - run: node src/update-readme.ts updates/portal/metadata.json updates/residences/metadata.json updates/residences-position/metadata.json
+      - run: node src/update-readme.ts updates/portal/metadata.json updates/residences/metadata.json updates/residences-position/metadata.json updates/parcels/metadata.json updates/parcels-position/metadata.json
       - name: Commit updated data information
         shell: bash
         run: |
