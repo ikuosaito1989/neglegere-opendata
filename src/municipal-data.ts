@@ -295,10 +295,16 @@ async function generateMunicipalityPages(
   await saveBatch();
   for (const [lgCode, city] of cities) {
     await appendFile(join(out, directory, lgCode, city.page + ".json"), "\n]\n");
-    await json(out, directory + "/" + lgCode + ".json", { rowCount: city.rowCount, parts: city.parts });
+    const index = { rowCount: city.rowCount, parts: city.parts };
+    const cityIndexPath = directory + "/" + lgCode + ".json";
+    if (related) {
+      await save(out, cityIndexPath, JSON.stringify({ ...index, ...related.forCity(lgCode) }) + "\n");
+    } else {
+      await json(out, cityIndexPath, index);
+    }
   }
   await json(out, directory + ".json", { rowCount, parts });
-  await related?.write();
+  await related?.writePostalIndex();
   const latest = files.reduce<string | null>((current, file) =>
     file.lastModified && (!current || Date.parse(file.lastModified) > Date.parse(current)) ? file.lastModified : current, null);
   return { columns, url: files[0].url, lastModified: latest, files, rowCount, hashes, snapshots };

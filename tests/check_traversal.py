@@ -32,21 +32,23 @@ assert get("/v1/cities-position/" + yokohama["lg_code"] + ".json")
 
 chiyoda = next(row for row in get("/v1/source/cities.json") if row["lg_code"] == "131016")
 code = chiyoda["lg_code"]
-for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
-                "address-blocks", "address-blocks-position"):
+datasets = ("towns", "towns-fullset", "towns-position", "town-postal-codes",
+            "address-blocks", "address-blocks-position")
+for dataset in datasets:
     base = "/v1/" + dataset
     spec = get("/apis/" + dataset + "/openapi.json")
-    assert spec["paths"][base + "/related/{lg_code}.json"]["get"]["parameters"][0]["name"] == "lg_code"
-    rows = read_ranges(get(base + "/" + code + ".json")["parts"])
+    assert spec["paths"][base + "/{lg_code}.json"]["get"]["parameters"][0]["name"] == "lg_code"
+    index = get(base + "/" + code + ".json")
+    assert base + "/related/{lg_code}.json" not in spec["paths"]
+    rows = read_ranges(index["parts"])
     source_row = next(row for row in rows if row["machiaza_id"].startswith("0"))
     town_id = source_row["machiaza_id"]
-    related = get(base + "/related/" + source_row["lg_code"] + ".json")
     matching = [row for row in rows if row["machiaza_id"] == town_id]
-    assert matching == read_ranges(related["machiaza_id"][town_id])
+    assert matching == read_ranges(index["machiaza_id"][town_id])
     if dataset in ("address-blocks", "address-blocks-position"):
         block_id = source_row["blk_id"]
         assert [row for row in matching if row["blk_id"] == block_id] == read_ranges(
-            related["blk_id"][town_id][block_id]
+            index["blk_id"][town_id][block_id]
         )
     if dataset == "town-postal-codes":
         post_code = source_row["post_code"]
@@ -56,7 +58,12 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
 
-for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
+old_urls = (
+    "/v1/source/prefectures.json", "/v1/prefectures/14.json",
+    "/v1/prefectures/14/cities.json", "/v1/cities/14100.json",
+    *(f"/v1/{dataset}/related/{code}.json" for dataset in datasets),
+)
+for old_url in old_urls:
     try:
         get(old_url)
     except HTTPError as error:

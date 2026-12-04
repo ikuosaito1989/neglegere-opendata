@@ -80,10 +80,13 @@ class DataVerificationTests(unittest.TestCase):
         first, second, tail = self.save_paged()
         duplicate = dict(tail, count=1)
         empty = dict(tail, start=2, count=1)
-        self.save("v1/example/related/011011.json", {
+        self.save("v1/example/011011.json", {
+            "rowCount": 3, "parts": [dict(first, count=3)],
             "machiaza_id": {"0001": [dict(first, count=2)], "": [empty]}
         })
-        self.save("v1/example/related/020001.json", {"machiaza_id": {"0002": [second]}})
+        self.save("v1/example/020001.json", {
+            "rowCount": 1, "parts": [second], "machiaza_id": {"0002": [second]},
+        })
         shard = "v1/example/related/post-code/1.json"
         self.save("v1/example/related/post-code.json", {
             "shards": [{"first": "", "last": "0050001", "path": "/" + shard}]
