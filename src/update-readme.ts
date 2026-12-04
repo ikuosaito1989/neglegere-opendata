@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
 const readmePath = "README.md";
@@ -11,10 +12,16 @@ if (start === -1 || end < start || readme.lastIndexOf(startMarker) !== start ||
   throw new Error("Expected exactly one README update section");
 }
 
-const { sources, dataHash } = JSON.parse(await readFile("dist/v1/metadata.json", "utf8")) as {
+const paths = process.argv.slice(2);
+if (!paths.length) {
+  paths.push("dist/v1/metadata.json", "dist-residences/v1/metadata.json", "dist-residences-position/v1/metadata.json");
+}
+const metadata = await Promise.all(paths.map(async path => JSON.parse(await readFile(path, "utf8")) as {
   sources: { name: string; lastModified: string | null }[];
   dataHash: string;
-};
+}));
+const sources = metadata.flatMap(dataset => dataset.sources);
+const dataHash = createHash("sha256").update(JSON.stringify(metadata.map(dataset => dataset.dataHash))).digest("hex");
 const lines = sources.map(({ name, lastModified }) => {
   const date = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : "配布元に記載なし";
   return "- " + name + " — " + date;

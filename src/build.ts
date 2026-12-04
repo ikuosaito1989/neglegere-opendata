@@ -1,252 +1,12 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { Readable } from "node:stream";
-import { promisify } from "node:util";
-import { parse as parseStream } from "csv-parse";
-import { parse } from "csv-parse/sync";
-import { unzipSync } from "fflate";
+import { copyFile, readFile, readdir, rm } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { buildMunicipalityPages, catalog, download, json as writeJson, postalCatalog, save as writeAsset, terms, verifyFlatData } from "./municipal-data.ts";
+import { residenceDatasets } from "./residence-datasets.ts";
 
 const out = "dist";
-const profile = process.env.BUILD_PROFILE ?? "cloudflare";
-if (profile !== "cloudflare" && profile !== "self-hosted") throw new Error("Unknown BUILD_PROFILE: " + profile);
-const catalog = "https://dataset.address-br.digital.go.jp/";
-const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
-const postalItemId = "1098a4f61dab4f52997839d04245132a";
-const postalCatalog = catalog + "datasets/" + postalItemId;
-
-type RegionalDataset = "town_pos" | "rsdtdsp_blk" | "rsdtdsp_blk_pos";
-type RegistryDataset = "pref" | "pref_pos" | "city" | "city_pos" | "town" | "town_fullset" | RegionalDataset;
-
-async function downloadCsv(kind: RegistryDataset, prefectureCode?: string) {
-  const filename = "mt_" + kind + (prefectureCode ? "_pref" + prefectureCode : "_all") + ".csv";
-  const directory = "mt_" + kind + (prefectureCode ? "/pref/" : "/");
-  const url = "https://data.address-br.digital.go.jp/" + directory + filename + ".zip";
-  let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-  if (response.status === 403) {
-    // The distribution hostname returns 403 from GitHub-hosted runners.
-    await response.body?.cancel();
-    const origin = "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com";
-    response = await fetch(new URL(new URL(url).pathname, origin), {
-      signal: AbortSignal.timeout(60_000),
-    });
-  }
-  if (!response.ok) throw new Error(response.url + " returned " + response.status);
-  const entry = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
-  if (!entry) throw new Error("Missing " + filename);
-  return { csv: entry, filename, url, lastModified: response.headers.get("last-modified") };
-}
-
-async function downloadPostalCodes() {
-  const itemUrl = "https://www.arcgis.com/sharing/rest/content/items/" + postalItemId;
-  const url = itemUrl + "/data";
-  const [response, metadata] = await Promise.all([
-    fetch(url, { signal: AbortSignal.timeout(60_000) }),
-    fetch(itemUrl + "?f=json", { signal: AbortSignal.timeout(60_000) }),
-  ]);
-  if (!response.ok) throw new Error(url + " returned " + response.status);
-  if (!metadata.ok) throw new Error(metadata.url + " returned " + metadata.status);
-  const { modified } = await metadata.json() as { modified?: number };
-  if (typeof modified !== "number") throw new Error("Missing modification date for postal code data");
-  const filename = "abr_post_code.csv";
-  const csv = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
-  if (!csv) throw new Error("Missing " + filename);
-  return { csv, filename, url, lastModified: new Date(modified).toISOString() };
-}
-
-function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
-  return {
-    bom: true,
-    columns(headers: string[]) {
-      if (!headers.includes("lg_code")) throw new Error(filename + " is missing lg_code");
-      if (new Set(headers).size !== headers.length || headers.some(header => header === "")) {
-        throw new Error(filename + " must have unique, nonempty column names");
-      }
-      onColumns(headers);
-      return headers;
-    },
-    skip_empty_lines: true,
-  };
-}
-
-async function download(kind: "pref" | "pref_pos" | "city" | "city_pos") {
-  const source = await downloadCsv(kind);
-  let columns: string[] = [];
-  const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(source.csv),
-    csvOptions(source.filename, headers => { columns = headers; })) as Record<string, string>[];
-  return { ...source, rows, columns };
-}
-
-function* decodeChunks(bytes: Uint8Array) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  const chunkSize = 64 * 1024;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    yield decoder.decode(bytes.subarray(offset, offset + chunkSize), { stream: true });
-  }
-  yield decoder.decode();
-}
-
-type MunicipalDataset = "town" | "town_fullset" | "postal" | RegionalDataset;
-
-async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: string[]) {
-  if (kind === "postal") {
-    yield { ...await downloadPostalCodes(), prefectureCode: undefined };
-    return;
-  }
-  if (kind === "town" || kind === "town_fullset") {
-    yield { ...await downloadCsv(kind), prefectureCode: undefined };
-    return;
-  }
-  const concurrency = 4;
-  for (let offset = 0; offset < prefectureCodes.length; offset += concurrency) {
-    const batch = await Promise.all(prefectureCodes.slice(offset, offset + concurrency).map(async prefectureCode => ({
-      ...await downloadCsv(kind, prefectureCode),
-      prefectureCode,
-    })));
-    yield* batch;
-  }
-}
-
-const execFileAsync = promisify(execFile);
-
-async function withSourceSnapshots<T>(work: (directory: string) => Promise<T>) {
-  const directory = await mkdtemp(join(tmpdir(), "neglegere-open-data-"));
-  try {
-    return await work(directory);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}
-
-async function verifyData(...args: string[]) {
-  const { stdout } = await execFileAsync("python3", ["src/verify_data.py", out, ...args]);
-  console.log(stdout.trim());
-}
-
-async function verifyFlatData(
-  source: { csv: Uint8Array; filename: string },
-  outputs: { path: string; codeDigits?: number }[],
-) {
-  await withSourceSnapshots(async directory => {
-    const sourcePath = join(directory, source.filename);
-    await writeFile(sourcePath, source.csv);
-    await verifyData("flat", sourcePath, JSON.stringify(outputs));
-  });
-}
-
-async function buildMunicipalityPages(kind: MunicipalDataset, directory: string, prefectureCodes: string[] = []) {
-  return withSourceSnapshots(async snapshotDirectory => {
-    const { snapshots, ...result } = await generateMunicipalityPages(kind, directory, prefectureCodes, snapshotDirectory);
-    await verifyData("paged", directory, ...snapshots);
-    return result;
-  });
-}
-
-async function generateMunicipalityPages(
-  kind: MunicipalDataset, directory: string, prefectureCodes: string[], snapshotDirectory: string,
-) {
-  const snapshots: string[] = [];
-  let columns: string[] = [];
-  const files: { url: string; lastModified: string | null }[] = [];
-  const hashes: string[] = [];
-  await mkdir(join(out, directory), { recursive: true });
-  type Part = { path: string; start: number; count: number };
-  type CityPages = { rowCount: number; parts: Part[]; page: number; bytes: number };
-  const cities = new Map<string, CityPages>();
-  const parts: Part[] = [];
-  let code = "";
-  let batch: string[] = [];
-  let rowCount = 0;
-
-  async function saveBatch() {
-    if (!batch.length) return;
-    let city = cities.get(code);
-    if (!city) {
-      city = { rowCount: 0, parts: [], page: 1, bytes: 0 };
-      cities.set(code, city);
-      await mkdir(join(out, directory, code), { recursive: true });
-    }
-    const content = batch.join(",\n");
-    const contentBytes = Buffer.byteLength(content);
-    const maxPageBytes = 6 * 1024 * 1024;
-    if (contentBytes + 5 > maxPageBytes) throw new Error("Town batch exceeds page size");
-    if (city.bytes && city.bytes + contentBytes + 5 > maxPageBytes) {
-      await appendFile(join(out, directory, code, city.page + ".json"), "\n]\n");
-      city.page++;
-      city.bytes = 0;
-    }
-    const path = directory + "/" + code + "/" + city.page + ".json";
-    const cityPart = city.parts.at(-1);
-    const start = cityPart?.path === "/" + path ? cityPart.count : 0;
-    await appendFile(join(out, path), (city.bytes === 0 ? "[\n" : ",\n") + content);
-    city.bytes += contentBytes + 2;
-    city.rowCount += batch.length;
-    if (cityPart?.path === "/" + path) {
-      cityPart.count += batch.length;
-    } else {
-      city.parts.push({ path: "/" + path, start: 0, count: batch.length });
-    }
-    const previous = parts.at(-1);
-    if (previous?.path === "/" + path) {
-      previous.count += batch.length;
-    } else {
-      parts.push({ path: "/" + path, start, count: batch.length });
-    }
-    batch = [];
-  }
-
-  for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes)) {
-    const snapshot = join(snapshotDirectory, filename);
-    await writeFile(snapshot, csv, { flag: "wx" });
-    snapshots.push(snapshot);
-    const options = csvOptions(filename, headers => {
-      if (columns.length && (columns.length !== headers.length || columns.some((column, i) => column !== headers[i]))) {
-        throw new Error("Inconsistent columns in " + filename);
-      }
-      columns = headers;
-    });
-    // The block position CSV contains literal quotes inside unquoted URL fields.
-    const parser = parseStream({ ...options, relax_quotes: kind === "rsdtdsp_blk_pos" });
-    const input = Readable.from(decodeChunks(csv));
-    input.on("error", error => parser.destroy(error));
-    input.pipe(parser);
-    const previousRowCount = rowCount;
-    for await (const row of parser as AsyncIterable<Record<string, string>>) {
-      const nextCode = row.lg_code;
-      if (!/^\d{6}$/.test(nextCode) || (prefectureCode && !nextCode.startsWith(prefectureCode))) {
-        throw new Error("Invalid lg_code in " + filename);
-      }
-      if (code !== nextCode || batch.length === 1000) await saveBatch();
-      code = nextCode;
-      batch.push(JSON.stringify(row));
-      rowCount++;
-    }
-    if (rowCount === previousRowCount) throw new Error("No rows in " + filename);
-    files.push({ url, lastModified });
-    hashes.push(createHash("sha256").update(csv).digest("hex"));
-  }
-  await saveBatch();
-  for (const [lgCode, city] of cities) {
-    await appendFile(join(out, directory, lgCode, city.page + ".json"), "\n]\n");
-    await json(directory + "/" + lgCode + ".json", { rowCount: city.rowCount, parts: city.parts });
-  }
-  await json(directory + ".json", { rowCount, parts });
-  const latest = files.reduce<string | null>((current, file) =>
-    file.lastModified && (!current || Date.parse(file.lastModified) > Date.parse(current)) ? file.lastModified : current, null);
-  return { columns, url: files[0].url, lastModified: latest, files, rowCount, hashes, snapshots };
-}
-
-async function save(path: string, data: string) {
-  const file = join(out, path);
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, data);
-}
-
-async function json(path: string, data: unknown) {
-  await save(path, JSON.stringify(data, null, 2) + "\n");
-}
+const json = (path: string, data: unknown) => writeJson(out, path, data);
+const save = (path: string, data: string) => writeAsset(out, path, data);
 
 const textField = (description: string, example: string) => ({ type: "string", description, example });
 const prefCode = { ...textField("都道府県コード", "14"), pattern: "^[0-9]{2}$" };
@@ -259,15 +19,15 @@ const [prefSource, prefPositionSource, citySource, cityPositionSource, townSourc
   download("pref_pos"),
   download("city"),
   download("city_pos"),
-  buildMunicipalityPages("town", "v1/towns"),
+  buildMunicipalityPages(out, "town", "v1/towns"),
 ]);
-const townFullsetSource = await buildMunicipalityPages("town_fullset", "v1/towns-fullset");
+const townFullsetSource = await buildMunicipalityPages(out, "town_fullset", "v1/towns-fullset");
 const prefectureCodes = [...new Set(prefSource.rows.map(row => row.lg_code.slice(0, 2)))].sort();
 if (prefectureCodes.length !== 47) throw new Error("Expected 47 prefectures for prefecture-level sources");
-const townPositionSource = await buildMunicipalityPages("town_pos", "v1/towns-position", prefectureCodes);
-const postalSource = await buildMunicipalityPages("postal", "v1/town-postal-codes");
-const blockSource = await buildMunicipalityPages("rsdtdsp_blk", "v1/address-blocks", prefectureCodes);
-const blockPositionSource = await buildMunicipalityPages("rsdtdsp_blk_pos", "v1/address-blocks-position", prefectureCodes);
+const townPositionSource = await buildMunicipalityPages(out, "town_pos", "v1/towns-position", prefectureCodes);
+const postalSource = await buildMunicipalityPages(out, "postal", "v1/town-postal-codes");
+const blockSource = await buildMunicipalityPages(out, "rsdtdsp_blk", "v1/address-blocks", prefectureCodes);
+const blockPositionSource = await buildMunicipalityPages(out, "rsdtdsp_blk_pos", "v1/address-blocks-position", prefectureCodes);
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[]) {
@@ -441,11 +201,11 @@ async function fingerprint(directory: string) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const paths = files.filter(file => file.isFile()).map(file => join(file.parentPath, file.name)).sort();
   const assetCount = paths.filter(path => path !== join(directory, "_headers")).length;
-  if (profile === "cloudflare" && assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
+  if (assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
   const hash = createHash("sha256");
   for (const path of paths) {
     const bytes = await readFile(path);
-    if (profile === "cloudflare" && bytes.length > 25 * 1024 * 1024) throw new Error(path + " exceeds 25 MiB");
+    if (bytes.length > 25 * 1024 * 1024) throw new Error(path + " exceeds 25 MiB");
     hash.update(JSON.stringify([relative(directory, path), bytes.length]));
     hash.update(bytes);
   }
@@ -484,21 +244,21 @@ for (const [code, rows] of Map.groupBy(cityPositionSource.rows, row => row.lg_co
 }
 
 await Promise.all([
-  verifyFlatData(prefSource, [
+  verifyFlatData(out, prefSource, [
     { path: "v1/source/prefectures.json" },
     { path: "v1/prefectures.json" },
     { path: "v1/prefectures/{code}.json", codeDigits: 2 },
   ]),
-  verifyFlatData(prefPositionSource, [
+  verifyFlatData(out, prefPositionSource, [
     { path: "v1/prefectures-position.json" },
     { path: "v1/prefectures-position/{code}.json", codeDigits: 6 },
   ]),
-  verifyFlatData(citySource, [
+  verifyFlatData(out, citySource, [
     { path: "v1/source/cities.json" },
     { path: "v1/prefectures/{code}/cities.json", codeDigits: 2 },
     { path: "v1/cities/{code}.json", codeDigits: 5 },
   ]),
-  verifyFlatData(cityPositionSource, [
+  verifyFlatData(out, cityPositionSource, [
     { path: "v1/cities-position.json" },
     { path: "v1/cities-position/{code}.json", codeDigits: 6 },
   ]),
@@ -527,7 +287,7 @@ await save("index.html", page("オープンデータ API | neglegere", `
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
   <ul class="catalog">
-    ${datasets.map(dataset => `<li><a href="/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
+    ${[...datasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
   </ul>`));
 
 for (const dataset of datasets) {

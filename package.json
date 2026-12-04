@@ -4,6 +4,10 @@
   "description": "Japanese public administration data and OpenAPI documentation",
   "scripts": {
     "build": "node src/build.ts",
+    "build:residences": "node src/build-residences.ts residences",
+    "build:residences-position": "node src/build-residences.ts residences-position",
+    "deploy:residences": "node src/deploy-residences.ts residences",
+    "deploy:residences-position": "node src/deploy-residences.ts residences-position",
     "check": "tsc --noEmit",
     "test": "python3 -B -m unittest discover -s tests",
     "predeploy": "node -e \"if (!require('./dist/v1/metadata.json').buildHash) throw new Error('Run npm run build successfully before deploying')\"",

@@ -13,6 +13,8 @@
 - [ABR町字・郵便番号変換表 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/town-postal-codes/)
 - [住居表示-街区マスター API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/address-blocks/)
 - [住居表示-街区マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/address-blocks-position/)
+- [住居表示-住居マスター API の Swagger UI](https://neglegere-opendata-residences.ikuosaito1989.workers.dev/apis/residences/)
+- [住居表示-住居マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata-residences-position.ikuosaito1989.workers.dev/apis/residences-position/)
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、全国地方公共団体コード（6桁）は元の列名 `lg_code` で返します。
 
@@ -32,6 +34,8 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 | ABR町字・郵便番号変換表 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/town-postal-codes.json) |
 | 住居表示-街区マスター | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/address-blocks.json) |
 | 住居表示-街区マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/address-blocks-position.json) |
+| 住居表示-住居マスター | [全国の取得索引](https://neglegere-opendata-residences.ikuosaito1989.workers.dev/v1/residences.json) |
+| 住居表示-住居マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata-residences-position.ikuosaito1989.workers.dev/v1/residences-position.json) |
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
@@ -47,6 +51,8 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 住居表示の街区データは `/v1/address-blocks/{lgCode}.json`、位置参照拡張は `/v1/address-blocks-position/{lgCode}.json` から、市区町村・行政区別の取得索引を取得できます。全国の索引は47都道府県の配布CSVを都道府県コード順に並べ、各CSVの行順を保持します。町字とは `lg_code` と `machiaza_id`、街区と位置参照拡張はそれに `blk_id` を加えた組で照合できます。代表点の経度・緯度と座標参照系は `rep_lon`・`rep_lat`・`rep_srid` です。
 
+住居データは、各Workerにある `/v1/residences/{lgCode}.json` と `/v1/residences-position/{lgCode}.json` から市区町村別の取得索引を開けます。街区との共通キーは `lg_code`・`machiaza_id`・`blk_id` です。住居とその位置参照拡張を照合するときは `rsdt_id` と `rsdt2_id` も使用します。
+
 ## デジタル庁のデータ更新日
 
 <!-- open-data-updates:start -->
@@ -60,11 +66,13 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 - ABR町字・郵便番号変換表 — 2026-11-16
 - 住居表示-街区マスター — 2025-10-27
 - 住居表示-街区マスター位置参照拡張 — 2025-10-27
+- 住居表示-住居マスター — 2025-10-27
+- 住居表示-住居マスター位置参照拡張 — 2025-10-27
 
-<!-- data-sha256: 175894a22edf5d9bd2b633b36991b6687582917200ac814b1cc5783a36de197c -->
+<!-- data-sha256: bbb34b10edec99766eaf16bf7ed3f87e7d99f6d18e2fafb310d0358c1ddac920 -->
 <!-- open-data-updates:end -->
 
-上記の日付は、配布元が返すファイルの最終更新日（UTC）です。町字マスター位置参照拡張と住居表示の街区の2データセットはそれぞれ47ファイルのうち最新の日付、郵便番号変換表は配布カタログの更新日を表示します。
+上記の日付は、配布元が返すファイルの最終更新日（UTC）です。町字・街区・住居のうち都道府県分割で配布されるデータセットはそれぞれ47ファイルのうち最新の日付、郵便番号変換表は配布カタログの更新日を表示します。
 
 ## ビルドと更新
 
@@ -124,6 +132,17 @@ Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開�
 
 GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、デジタル庁のデータの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。`main` を選んで手動実行することもできます。
 
+### 住居データの専用Worker
+
+同じリポジトリの `main` を、それぞれの Worker の Builds に接続します。日本全国の2種類を個別に生成し、47都道府県のCSVと全件照合したあとに公開します。
+
+| Worker | ビルドコマンド | デプロイコマンド |
+| --- | --- | --- |
+| `neglegere-opendata-residences` | `npm run build:residences` | `npm run deploy:residences` |
+| `neglegere-opendata-residences-position` | `npm run build:residences-position` | `npm run deploy:residences-position` |
+
+各ビルドのルートは `/` です。Cloudflare Builds に `NODE_VERSION=24` と `RESIDENCE_BUILD_JOBS=4` を設定できます。GitHub Actions は3つのビルドで全件照合し、生成した更新情報からREADMEを更新します。デプロイはCloudflare側で行います。
+
 ## データの出典と利用条件
 
-デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・市区町村・町字マスター位置参照拡張、ABR町字・郵便番号変換表、住居表示-街区マスターとその位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
+デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・市区町村・町字マスター位置参照拡張、ABR町字・郵便番号変換表、住居表示の街区・住居マスターとその位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。

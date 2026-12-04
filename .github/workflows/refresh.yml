@@ -13,23 +13,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh:
+  verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: portal
+            build: build
+            directory: dist
+          - target: residences
+            build: 'build:residences'
+            directory: dist-residences
+          - target: residences-position
+            build: 'build:residences-position'
+            directory: dist-residences-position
+    env:
+      RESIDENCE_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm run build
-      - run: node src/update-readme.ts
+      - run: npm run ${{ matrix.build }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ matrix.directory }}/v1/metadata.json
+          if-no-files-found: error
+
+  refresh:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: updates
+      - run: node src/update-readme.ts updates/portal/metadata.json updates/residences/metadata.json updates/residences-position/metadata.json
       - name: Commit updated data information
         shell: bash
         run: |

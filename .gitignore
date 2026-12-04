@@ -1,3 +1,6 @@
 node_modules/
 dist/
 .wrangler/
+dist-residences/
+dist-residences-position/
+.residence-build/
