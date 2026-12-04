@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 import { parse as parseStream } from "csv-parse";
 import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
@@ -28,20 +29,41 @@ async function downloadCsv(kind: RegistryDataset, prefectureCode?: string) {
   return downloadArchive(url, filename);
 }
 
-async function downloadArchive(url: string, filename: string) {
-  let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-  if (response.status === 403) {
-    // The distribution hostname returns 403 from GitHub-hosted runners.
+async function fetchArchive(url: string) {
+  const maxAttempts = 4;
+  for (let attempt = 1; ; attempt++) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+      if (response.status === 403) {
+        // The distribution hostname returns 403 from GitHub-hosted runners.
+        await response.body?.cancel();
+        const origin = "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com";
+        response = await fetch(new URL(new URL(url).pathname, origin), {
+          signal: AbortSignal.timeout(60_000),
+        });
+      }
+      if (response.ok) {
+        return { bytes: new Uint8Array(await response.arrayBuffer()), lastModified: response.headers.get("last-modified") };
+      }
+    } catch (error) {
+      if (attempt === maxAttempts) throw new Error(`Could not download ${url}`, { cause: error });
+      await delay(1000 * 2 ** (attempt - 1));
+      continue;
+    }
+    if (attempt === maxAttempts || (response.status !== 429 && response.status < 500)) {
+      throw new Error(response.url + " returned " + response.status);
+    }
     await response.body?.cancel();
-    const origin = "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com";
-    response = await fetch(new URL(new URL(url).pathname, origin), {
-      signal: AbortSignal.timeout(60_000),
-    });
+    await delay(1000 * 2 ** (attempt - 1));
   }
-  if (!response.ok) throw new Error(response.url + " returned " + response.status);
-  const entry = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
+}
+
+async function downloadArchive(url: string, filename: string) {
+  const { bytes, lastModified } = await fetchArchive(url);
+  const entry = unzipSync(bytes)[filename];
   if (!entry) throw new Error("Missing " + filename);
-  return { csv: entry, filename, url, lastModified: response.headers.get("last-modified") };
+  return { csv: entry, filename, url, lastModified };
 }
 
 async function downloadPostalCodes() {
