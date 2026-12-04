@@ -4,6 +4,7 @@ import json
 import sys
 from functools import cache
 from urllib.request import urlopen
+from urllib.error import HTTPError
 
 
 @cache
@@ -21,12 +22,12 @@ def read_ranges(parts):
 
 prefecture = next(row for row in get("/v1/prefectures.json") if row["lg_code"] == "140007")
 pref_url = "/v1/prefectures/" + prefecture["lg_code"]
-assert get(pref_url + ".json") == get("/v1/prefectures/14.json")
+assert prefecture in get(pref_url + ".json")
 cities = get(pref_url + "/cities.json")
-assert cities == get("/v1/prefectures/14/cities.json")
+
 yokohama = next(row for row in cities if row["lg_code"] == "141003")
 assert yokohama in get("/v1/cities/" + yokohama["lg_code"] + ".json")
-assert get("/v1/cities/" + yokohama["lg_code"] + ".json") == get("/v1/cities/14100.json")
+
 assert get("/v1/cities-position/" + yokohama["lg_code"] + ".json")
 
 chiyoda = next(row for row in get("/v1/source/cities.json") if row["lg_code"] == "131016")
@@ -54,4 +55,13 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         matches = read_ranges(get(shard["path"])[post_code])
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
-print("Verified original identifiers, related indexes, OpenAPI paths and legacy URLs over HTTP.")
+
+for old_url in ("/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
+    try:
+        get(old_url)
+    except HTTPError as error:
+        assert error.code == 404, (old_url, error.code)
+    else:
+        raise AssertionError(f"Legacy URL still exists: {old_url}")
+
+print("Verified original identifiers, related indexes, OpenAPI paths and removed URLs over HTTP.")

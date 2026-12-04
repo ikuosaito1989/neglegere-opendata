@@ -160,12 +160,12 @@ function municipalPaths(base: string, model: keyof typeof schemas, pageSummary =
 }
 
 const prefectureParameter = { name: "lg_code", schema: {
-  ...lgCode, example: "140007", pattern: "^(?:[0-9]{6}|[0-9]{2})$",
-  description: "都道府県一覧の lg_code（6桁）。旧URLの2桁コードにも対応します。",
+  ...lgCode, example: "140007", pattern: "^[0-9]{6}$",
+  description: "都道府県一覧の lg_code（6桁）。",
 } };
 const cityParameter = { name: "lg_code", schema: {
-  ...lgCode, example: "141003", pattern: "^(?:[0-9]{6}|[0-9]{5})$",
-  description: "市区町村一覧の lg_code（6桁）。旧URLの5桁コードにも対応します。",
+  ...lgCode, example: "141003", pattern: "^[0-9]{6}$",
+  description: "市区町村一覧の lg_code（6桁）。",
 } };
 
 const datasets = [
@@ -268,25 +268,14 @@ for (const source of [prefSource, prefPositionSource, citySource, cityPositionSo
     throw new Error("Missing rows or invalid official codes in " + source.url);
   }
 }
-const prefecturesByCode = Map.groupBy(prefSource.rows, row => row.lg_code.slice(0, 2));
 const citiesByPrefecture = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 2));
-const citiesByCode = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 5));
 
 await json("v1/source/prefectures.json", prefSource.rows);
 await json("v1/source/cities.json", citySource.rows);
 await json("v1/prefectures.json", prefSource.rows);
-for (const [code, rows] of prefecturesByCode) {
-  await json("v1/prefectures/" + code + ".json", rows);
-}
 await json("v1/prefectures-position.json", prefPositionSource.rows);
 for (const [code, rows] of Map.groupBy(prefPositionSource.rows, row => row.lg_code)) {
   await json("v1/prefectures-position/" + code + ".json", rows);
-}
-for (const [code, rows] of citiesByPrefecture) {
-  await json("v1/prefectures/" + code + "/cities.json", rows);
-}
-for (const [code, rows] of citiesByCode) {
-  await json("v1/cities/" + code + ".json", rows);
 }
 
 for (const [code, rows] of Map.groupBy(prefSource.rows, row => row.lg_code)) {
@@ -306,7 +295,6 @@ await Promise.all([
   verifyFlatData(out, prefSource, [
     { path: "v1/source/prefectures.json" },
     { path: "v1/prefectures.json" },
-    { path: "v1/prefectures/{code}.json", codeDigits: 2 },
     { path: "v1/prefectures/{code}.json", codeDigits: 6 },
   ]),
   verifyFlatData(out, prefPositionSource, [
@@ -315,8 +303,6 @@ await Promise.all([
   ]),
   verifyFlatData(out, citySource, [
     { path: "v1/source/cities.json" },
-    { path: "v1/prefectures/{code}/cities.json", codeDigits: 2 },
-    { path: "v1/cities/{code}.json", codeDigits: 5 },
     { path: "v1/cities/{code}.json", codeDigits: 6 },
     { path: "v1/prefectures/{code}/cities.json", codeDigits: 2, codeSource: "prefectures.json" },
   ]),
