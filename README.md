@@ -72,6 +72,39 @@ Node.js 24 と Python 3.10 以上がある環境で `npm ci`、`npm run check`�
 
 `npm run build` は、同じ実行で取得した CSV と生成 JSON を独立したパーサーで全件照合します。値・列・行順や分割索引に差異があれば失敗し、定期更新のコミットと Cloudflare のデプロイを止めます。`npm test` は、欠落や値の改変を照合処理が検出することを検証します。
 
+## セルフホスティング（Docker）
+
+GitHub の Fork ボタンで自分のリポジトリを作成し、Docker Engine と Docker Compose v2 が利用できる環境で実行します。
+
+```bash
+git clone https://github.com/YOUR_USERNAME/neglegere-opendata.git
+cd neglegere-opendata
+docker compose up -d --build
+```
+
+- API 一覧: http://localhost:8080/
+- Swagger UI: http://localhost:8080/apis/prefectures/
+- API: http://localhost:8080/v1/prefectures.json
+- 出典・更新情報: http://localhost:8080/v1/metadata.json
+
+Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功した静的ファイルを単一の Nginx コンテナで配信します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。配信時には Node.js や Python は不要です。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。
+
+ポートを変更する場合は `PORT=8081 docker compose up -d` を実行します。
+
+### データ更新
+
+```bash
+git pull
+docker compose build --no-cache
+docker compose up -d
+```
+
+定期更新する場合はホストの cron 等から、リポジトリのディレクトリで `docker compose build --no-cache && docker compose up -d` を実行します。ビルドが失敗した場合は既存コンテナを置き換えません。フォーク先の GitHub Actions を利用する場合は Actions を有効にしてください。GitHub 上の更新だけではセルフホスト環境は自動更新されません。
+
+### ビルドプロファイル
+
+通常の `npm run build` は Cloudflare 用です。`BUILD_PROFILE=self-hosted npm run build` は Cloudflare 固有のアセット上限検査のみを解除します。原本との全件照合、API パス、ページ分割仕様は共通です。生成された dist/ は一般的な静的 Web サーバーでも配信できます。
+
 ## Cloudflare Workers Builds
 
 静的アセットは Workers Paid の上限（1バージョンあたり10万ファイル、1ファイルあたり25 MiB）で検査します。
