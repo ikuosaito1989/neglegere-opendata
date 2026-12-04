@@ -16,7 +16,7 @@
 - [住居表示-住居マスター API の Swagger UI](https://neglegere-opendata-residences.ikuosaito1989.workers.dev/apis/residences/)
 - [住居表示-住居マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata-residences-position.ikuosaito1989.workers.dev/apis/residences-position/)
 
-Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県は2桁、市区町村はチェックデジットを除く5桁を URL に使い、全国地方公共団体コード（6桁）は元の列名 `lg_code` で返します。
+Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県・市区町村とも元の列名 `lg_code` で返される全国地方公共団体コード（6桁）を URL に使います。
 
 ## 元データの全件取得
 
@@ -42,7 +42,7 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 ### 一覧から詳細・関連データを取得する
 
 1. `/v1/prefectures.json` の神奈川県の行から `lg_code` の `140007` を取得します。`/v1/prefectures/140007.json` で都道府県詳細、`/v1/prefectures/140007/cities.json` で県内の市区町村一覧を取得できます。
-2. 市区町村一覧から横浜市の `lg_code` の `141003` を取得し、そのまま `/v1/cities/141003.json` に渡します。同じ値で `/v1/cities-position/141003.json` や `/v1/towns/141003.json` を取得できます。以前の `/v1/prefectures/14.json`、`/v1/prefectures/14/cities.json`、`/v1/cities/14100.json` も利用できます。
+2. 市区町村一覧から横浜市の `lg_code` の `141003` を取得し、そのまま `/v1/cities/141003.json` に渡します。同じ値で `/v1/cities-position/141003.json` や `/v1/towns/141003.json` を取得できます。
 
 町字・街区・郵便番号の関連行は `/v1/{データセット}/related/{lg_code}.json` から探せます。対象は `towns`、`towns-fullset`、`towns-position`、`town-postal-codes`、`address-blocks`、`address-blocks-position` です。例えば、千代田区の町字の行に含まれる `lg_code` の `131016` を `/v1/address-blocks/related/131016.json` に渡し、`machiaza_id[元の町字ID]` から対応する街区を取得できます。特定の街区を探す場合は、`blk_id[元の町字ID][元の街区ID]` を参照します。各配列の `path`、`start`、`count` を使って元データの行を取得します。
 
