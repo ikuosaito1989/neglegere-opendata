@@ -2,6 +2,11 @@ name: Deploy parcel Workers manually
 
 on:
   workflow_dispatch:
+    inputs:
+      parcels_only:
+        description: Resume the parcel master release after the position Worker is live
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +29,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Verify both parcel Workers are live
+        run: |
+          for dataset in parcels parcels-position; do
+            curl --retry 5 --retry-all-errors -fsS "https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev/apis/$dataset/openapi.json" -o /dev/null
+          done
       - run: npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -35,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dataset: [parcels, parcels-position]
+        dataset: ${{ fromJSON(inputs.parcels_only && '["parcels"]' || '["parcels", "parcels-position"]') }}
     env:
       RESIDENCE_BUILD_JOBS: '4'
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
