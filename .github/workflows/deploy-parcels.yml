@@ -41,7 +41,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
@@ -58,8 +58,22 @@ jobs:
       - run: npm ci
       - run: npm run check && npm test
       - run: npm run build:${{ matrix.dataset }}
-      - run: npm run deploy:${{ matrix.dataset }}
+      - name: Deploy parcel Worker
+        run: |
+          set -euo pipefail
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for attempt in 1 2 3; do
+            if npm run "deploy:$DATASET" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Fq 'Upload took too long.' "$log"; then
+              exit 1
+            fi
+            echo "Asset upload session expired. Resuming with a new session."
+          done
         env:
+          DATASET: ${{ matrix.dataset }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Check published OpenAPI and metadata
         env:
