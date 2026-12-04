@@ -7,6 +7,10 @@ on:
         description: Deploy all five Workers
         type: boolean
         default: false
+      portal_only:
+        description: Deploy just the portal after the four dataset Workers have been verified
+        type: boolean
+        default: false
       parcels_only:
         description: Resume the parcel master release after the position Worker is live
         type: boolean
@@ -22,6 +26,7 @@ concurrency:
 jobs:
   portal:
     needs: deploy
+    if: github.ref == 'refs/heads/main' && !cancelled() && (inputs.portal_only || needs.deploy.result == 'success')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -43,7 +48,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - run: python3 tests/check_traversal.py https://neglegere-opendata.ikuosaito1989.workers.dev
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.portal_only
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -85,7 +90,14 @@ jobs:
         run: |
           set -euo pipefail
           host="https://neglegere-opendata-${DATASET}.ikuosaito1989.workers.dev"
-          curl --retry 5 --retry-all-errors -fsS "$host/apis/$DATASET/openapi.json" | cmp - "dist-$DATASET/apis/$DATASET/openapi.json"
+          for attempt in {1..12}; do
+            if curl --retry 5 --retry-all-errors -fsS "$host/apis/$DATASET/openapi.json?release=$GITHUB_SHA-$attempt" |
+              cmp - "dist-$DATASET/apis/$DATASET/openapi.json"; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then exit 1; fi
+            sleep 5
+          done
           curl --retry 5 --retry-all-errors --compressed -fsS "$host/v1/metadata.json" -o "$RUNNER_TEMP/metadata.json"
           python3 - "$RUNNER_TEMP/metadata.json" "dist-$DATASET/v1/metadata.json" <<'PY'
           import json
