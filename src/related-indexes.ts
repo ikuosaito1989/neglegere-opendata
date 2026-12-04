@@ -40,14 +40,16 @@ export function relatedIndexes(directory: string, mode: "town" | "block" | "post
         record(postal, row.post_code, path, start);
       }
     },
-    async write() {
-      for (const [code, groups] of towns) {
-        const cityBlocks = blocks.get(code);
-        await write(code, {
-          machiaza_id: Object.fromEntries(groups),
-          ...(cityBlocks && { blk_id: Object.fromEntries([...cityBlocks].map(([town, ids]) => [town, Object.fromEntries(ids)])) }),
-        });
-      }
+    forCity(code: string) {
+      const groups = towns.get(code);
+      if (!groups) throw new Error("Missing town index for " + code);
+      const cityBlocks = blocks.get(code);
+      return {
+        machiaza_id: Object.fromEntries(groups),
+        ...(cityBlocks && { blk_id: Object.fromEntries([...cityBlocks].map(([town, ids]) => [town, Object.fromEntries(ids)])) }),
+      };
+    },
+    async writePostalIndex() {
       if (mode !== "postal") return;
       const keys = [...postal.keys()].sort();
       const shards: { first: string; last: string; path: string }[] = [];

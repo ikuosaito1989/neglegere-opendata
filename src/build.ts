@@ -72,12 +72,14 @@ function specPath(summary: string, model: keyof typeof schemas, ...parameters: P
   };
 }
 
-function townIndexPath(summary: string, examplePath: string, parameter?: PathParameter) {
+function townIndexPath(summary: string, examplePath: string, parameter?: PathParameter, block = false) {
   return {
     get: {
       summary,
       ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
-      description: "parts の順に各 path の JSON を取得し、start（0始まり）から count 件を連結すると、対象の行を元 CSV の順序で取得できます。",
+      description: "parts の順に各 path の JSON を取得し、start（0始まり）から count 件を連結すると、対象の行を元 CSV の順序で取得できます。"
+        + (parameter ? " 町字別の取得範囲は machiaza_id[元の町字ID] を参照してください。" : "")
+        + (block ? " 街区別の取得範囲は blk_id[元の町字ID][元の街区ID] を参照してください。" : ""),
       responses: {
         "200": {
           description: "行数と取得順序",
@@ -85,9 +87,11 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
             "application/json": {
               schema: {
                 type: "object",
-                required: ["rowCount", "parts"],
+                required: ["rowCount", "parts", ...(parameter ? ["machiaza_id"] : []), ...(block ? ["blk_id"] : [])],
                 properties: {
                   rowCount: { type: "integer", description: "対象の総行数（見出しを除く）" },
+                  ...(parameter && { machiaza_id: rangesByIdentifier }),
+                  ...(block && { blk_id: { type: "object", additionalProperties: rangesByIdentifier } }),
                   parts: {
                     type: "array",
                     items: {
@@ -145,15 +149,8 @@ function municipalPaths(base: string, model: keyof typeof schemas, pageSummary =
   } : {};
   return {
     ...postalPaths,
-    [related + "/{lg_code}.json"]: lookupPath("原本の識別子で関連行を探す",
-      "市区町村一覧または元の行から取得した lg_code を指定し、machiaza_id オブジェクトのキーに元の machiaza_id を使います。"
-      + (block ? '街区を絞る場合は blk_id[machiaza_id][blk_id] を参照します。' : "")
-      + lookupInstructions,
-      { type: "object", properties: {
-        machiaza_id: rangesByIdentifier, ...(block && { blk_id: { type: "object", additionalProperties: rangesByIdentifier } }),
-      } }, municipality),
     [base + ".json"]: townIndexPath("全国の取得索引", example),
-    [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
+    [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", example, municipality, block),
     [base + "/{lg_code}/{page}.json"]: specPath(pageSummary, model, municipality,
       { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
   };

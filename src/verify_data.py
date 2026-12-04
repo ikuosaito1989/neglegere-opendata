@@ -137,20 +137,16 @@ def verify_paged(root, directory, sources, related_mode="-"):
     for code, pages in city_pages.items():
         path = root / directory / f"{code}.json"
         expected = {"rowCount": sum(page["count"] for page in pages), "parts": pages}
+        if related_mode != "-":
+            expected["machiaza_id"] = towns[code]
+        if related_mode == "block":
+            expected["blk_id"] = blocks[code]
         actual = read_json(path)
         if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
-            raise ValueError(f"{path}: municipality index differs from the verified national index")
+            raise ValueError(f"{path}: municipality index differs from the verified national index or CSV")
     if related_mode != "-":
         related = root / directory / "related"
         expected_paths = set()
-        for code, town_ids in towns.items():
-            path = related / f"{code}.json"
-            expected_paths.add(path)
-            expected = {"machiaza_id": town_ids}
-            if related_mode == "block":
-                expected["blk_id"] = blocks[code]
-            if read_json(path) != expected:
-                raise ValueError(f"{path}: related index differs from CSV")
         if related_mode == "postal":
             manifest = related / "post-code.json"
             expected_paths.add(manifest)

@@ -44,7 +44,7 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 1. `/v1/prefectures.json` の神奈川県の行から `lg_code` の `140007` を取得します。`/v1/prefectures/140007.json` で都道府県詳細、`/v1/prefectures/140007/cities.json` で県内の市区町村一覧を取得できます。
 2. 市区町村一覧から横浜市の `lg_code` の `141003` を取得し、そのまま `/v1/cities/141003.json` に渡します。同じ値で `/v1/cities-position/141003.json` や `/v1/towns/141003.json` を取得できます。
 
-町字・街区・郵便番号の関連行は `/v1/{データセット}/related/{lg_code}.json` から探せます。対象は `towns`、`towns-fullset`、`towns-position`、`town-postal-codes`、`address-blocks`、`address-blocks-position` です。例えば、千代田区の町字の行に含まれる `lg_code` の `131016` を `/v1/address-blocks/related/131016.json` に渡し、`machiaza_id[元の町字ID]` から対応する街区を取得できます。特定の街区を探す場合は、`blk_id[元の町字ID][元の街区ID]` を参照します。各配列の `path`、`start`、`count` を使って元データの行を取得します。
+町字・街区・郵便番号の関連行は `/v1/{データセット}/{lg_code}.json` から探せます。対象は `towns`、`towns-fullset`、`towns-position`、`town-postal-codes`、`address-blocks`、`address-blocks-position` です。例えば、千代田区の町字の行に含まれる `lg_code` の `131016` を `/v1/address-blocks/131016.json` に渡し、`machiaza_id[元の町字ID]` から対応する街区を取得できます。特定の街区を探す場合は、`blk_id[元の町字ID][元の街区ID]` を参照します。各配列の `path`、`start`、`count` を使って元データの行を取得します。
 
 郵便番号から逆引きする場合は、`/v1/town-postal-codes/related/post-code.json` を取得します。元の `post_code` が文字列順で `first` 以上かつ `last` 以下に入るシャードの `path` を開き、元の `post_code` をキーに行の取得範囲を読み取ります。例えば `1000001` は文字列のまま指定します。空欄は空文字のキーで取得でき、元の行順と多対多の対応を保持します。
 
