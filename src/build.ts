@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { buildMunicipalityPages, catalog, download, json as writeJson, postalCatalog, save as writeAsset, terms, verifyFlatData } from "./municipal-data.ts";
 import { residenceDatasets } from "./residence-datasets.ts";
 
-const out = "dist";
+const out = process.env.BENCHMARK_OUTPUT ?? "dist";
 const json = (path: string, data: unknown) => writeJson(out, path, data);
 const save = (path: string, data: string) => writeAsset(out, path, data);
 
@@ -251,7 +251,7 @@ async function fingerprint(directory: string) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const paths = files.filter(file => file.isFile()).map(file => join(file.parentPath, file.name)).sort();
   const assetCount = paths.filter(path => path !== join(directory, "_headers")).length;
-  if (!selfHosted && assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
+  if (!selfHosted && !process.env.BENCHMARK_OUTPUT && assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
   const hash = createHash("sha256");
   for (const path of paths) {
     const bytes = await readFile(path);

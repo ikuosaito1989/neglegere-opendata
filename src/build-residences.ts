@@ -27,7 +27,7 @@ if (code || stage) {
   const index = JSON.parse(await readFile(join(stage, directory + ".json"), "utf8")) as Index;
   await json(stage, "verified.json", { index, columns, files, hashes } satisfies VerifiedPrefecture);
 } else {
-  const out = resolve("dist-" + dataset.slug);
+  const out = resolve(process.env.BENCHMARK_OUTPUT ?? "dist-" + dataset.slug);
   const stagingRoot = resolve(".residence-build", dataset.slug);
   const spill = process.env.RESIDENCE_BUILD_SPILLOVER;
   const spillRoot = spill ? resolve(spill, dataset.slug) : null;
@@ -143,7 +143,7 @@ if (code || stage) {
   }
   const entries = await readdir(out, { recursive: true, withFileTypes: true });
   const assetCount = entries.filter(entry => !entry.isDirectory() && entry.name !== "_headers").length;
-  if (!selfHosted && assetCount + 1 > 100_000) throw new Error("Static asset count exceeds 100,000");
+  if (!selfHosted && !process.env.BENCHMARK_OUTPUT && assetCount + 1 > 100_000) throw new Error("Static asset count exceeds 100,000");
   await json(out, "v1/metadata.json", {
     publisher: "デジタル庁", catalog, terms, license: "PDL 1.0", processedBy: "neglegere",
     processing: "CSVの列名と値を保持し、市区町村別にJSONへ分割。全国索引では都道府県コード順、各CSV内では元の行順を保持します。",

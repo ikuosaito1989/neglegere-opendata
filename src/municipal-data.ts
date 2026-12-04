@@ -1,7 +1,8 @@
 import { relatedIndexes } from "./related-indexes.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { gzip, gunzip } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
@@ -54,6 +55,27 @@ async function downloadPostalCodes() {
   return { csv, filename, url, lastModified: new Date(modified).toISOString() };
 }
 
+async function snapshot(name: string, download: () => Promise<{
+  csv: Uint8Array; filename: string; url: string; lastModified: string | null;
+}>) {
+  const directory = process.env.BENCHMARK_SNAPSHOTS;
+  if (!directory) return download();
+  const path = join(directory, name);
+  await mkdir(directory, { recursive: true });
+  const metadata = await readFile(path + ".json", "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  if (metadata) {
+    const csv = await promisify(gunzip)(await readFile(path + ".gz"));
+    return { ...JSON.parse(metadata) as { filename: string; url: string; lastModified: string | null }, csv };
+  }
+  const { csv, ...source } = await download();
+  await writeFile(path + ".gz", await promisify(gzip)(csv, { level: 1 }));
+  await writeFile(path + ".json", JSON.stringify(source), { flag: "wx" });
+  return { csv, ...source };
+}
+
 function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
   return {
     bom: true,
@@ -70,7 +92,7 @@ function csvOptions(filename: string, onColumns: (headers: string[]) => void) {
 }
 
 export async function download(kind: "pref" | "pref_pos" | "city" | "city_pos") {
-  const source = await downloadCsv(kind);
+  const source = await snapshot(kind, () => downloadCsv(kind));
   let columns: string[] = [];
   const rows = parse(new TextDecoder("utf-8", { fatal: true }).decode(source.csv),
     csvOptions(source.filename, headers => { columns = headers; })) as Record<string, string>[];
@@ -90,17 +112,17 @@ type MunicipalDataset = "town" | "town_fullset" | "postal" | RegionalDataset;
 
 async function* downloadMunicipalFiles(kind: MunicipalDataset, prefectureCodes: string[]) {
   if (kind === "postal") {
-    yield { ...await downloadPostalCodes(), prefectureCode: undefined };
+    yield { ...await snapshot(kind, downloadPostalCodes), prefectureCode: undefined };
     return;
   }
   if (kind === "town" || kind === "town_fullset") {
-    yield { ...await downloadCsv(kind), prefectureCode: undefined };
+    yield { ...await snapshot(kind, () => downloadCsv(kind)), prefectureCode: undefined };
     return;
   }
   const concurrency = 4;
   for (let offset = 0; offset < prefectureCodes.length; offset += concurrency) {
     const batch = await Promise.all(prefectureCodes.slice(offset, offset + concurrency).map(async prefectureCode => ({
-      ...await downloadCsv(kind, prefectureCode),
+      ...await snapshot(kind + "-" + prefectureCode, () => downloadCsv(kind, prefectureCode)),
       prefectureCode,
     })));
     yield* batch;
@@ -167,17 +189,38 @@ async function generateMunicipalityPages(
   const related = mode && relatedIndexes(directory, mode, (path, data) => save(out, path, data));
   let rowCount = 0;
 
+  const maxPageBytes = Number(process.env.BENCHMARK_PAGE_BYTES ?? 6 * 1024 * 1024);
+  if (!Number.isSafeInteger(maxPageBytes) || maxPageBytes < 1) throw new Error("Invalid page byte limit");
+
   async function saveBatch() {
     if (!batch.length) return;
+    let chunk: Record<string, string>[] = [];
+    let bytes = 0;
+    for (const row of batch) {
+      const rowBytes = Buffer.byteLength(JSON.stringify(row));
+      if (rowBytes + 5 > maxPageBytes) throw new Error("Source row exceeds page size");
+      if (chunk.length && bytes + 2 + rowBytes + 5 > maxPageBytes) {
+        if (!process.env.BENCHMARK_SNAPSHOTS) throw new Error("Town batch exceeds page size");
+        await saveChunk(chunk);
+        chunk = [];
+        bytes = 0;
+      }
+      bytes += rowBytes + (chunk.length ? 2 : 0);
+      chunk.push(row);
+    }
+    await saveChunk(chunk);
+    batch = [];
+  }
+
+  async function saveChunk(chunk: Record<string, string>[]) {
     let city = cities.get(code);
     if (!city) {
       city = { rowCount: 0, parts: [], page: 1, bytes: 0 };
       cities.set(code, city);
       await mkdir(join(out, directory, code), { recursive: true });
     }
-    const content = batch.map(row => JSON.stringify(row)).join(",\n");
+    const content = chunk.map(row => JSON.stringify(row)).join(",\n");
     const contentBytes = Buffer.byteLength(content);
-    const maxPageBytes = 6 * 1024 * 1024;
     if (contentBytes + 5 > maxPageBytes) throw new Error("Town batch exceeds page size");
     if (city.bytes && city.bytes + contentBytes + 5 > maxPageBytes) {
       await appendFile(join(out, directory, code, city.page + ".json"), "\n]\n");
@@ -188,21 +231,20 @@ async function generateMunicipalityPages(
     const cityPart = city.parts.at(-1);
     const start = cityPart?.path === "/" + path ? cityPart.count : 0;
     await appendFile(join(out, path), (city.bytes === 0 ? "[\n" : ",\n") + content);
-    if (related) batch.forEach((row, offset) => related.add(row, "/" + path, start + offset));
+    if (related) chunk.forEach((row, offset) => related.add(row, "/" + path, start + offset));
     city.bytes += contentBytes + 2;
-    city.rowCount += batch.length;
+    city.rowCount += chunk.length;
     if (cityPart?.path === "/" + path) {
-      cityPart.count += batch.length;
+      cityPart.count += chunk.length;
     } else {
-      city.parts.push({ path: "/" + path, start: 0, count: batch.length });
+      city.parts.push({ path: "/" + path, start: 0, count: chunk.length });
     }
     const previous = parts.at(-1);
     if (previous?.path === "/" + path) {
-      previous.count += batch.length;
+      previous.count += chunk.length;
     } else {
-      parts.push({ path: "/" + path, start, count: batch.length });
+      parts.push({ path: "/" + path, start, count: chunk.length });
     }
-    batch = [];
   }
 
   for await (const { csv, filename, url, lastModified, prefectureCode } of downloadMunicipalFiles(kind, prefectureCodes)) {

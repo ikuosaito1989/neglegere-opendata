@@ -155,3 +155,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 ## データの出典と利用条件
 
 デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・市区町村・町字マスター位置参照拡張、ABR町字・郵便番号変換表、住居表示の街区・住居マスターとその位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
+
+### ページ容量の計測
+
+GitHub Actions の **Benchmark JSON pages** を手動実行すると、3 Worker の結果が各ジョブの Summary に表示されます。各 Worker は同じ公式CSVを再利用し、6 MiB・2 MiB・1 MiB・512 KiB・256 KiBの生成物を全件照合してから集計します。ローカルでは `python3 src/benchmark-pages.py build` を実行できます。住居データの計測は引数を `build:residences` または `build:residences-position` に変更します。
