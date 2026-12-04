@@ -72,7 +72,7 @@ def verify_flat(root, source, outputs):
     return len(rows)
 
 
-def verify_paged(root, directory, sources, related_mode="-"):
+def verify_paged(root, directory, sources, related_mode="-", page_byte_limit=None):
     index_path = root / f"{directory}.json"
     index = read_json(index_path)
     source = iter(read_source(sources))
@@ -100,7 +100,10 @@ def verify_paged(root, directory, sources, related_mode="-"):
             raise ValueError(f"{index_path}: invalid page or range")
         if start != covered[path]:
             raise ValueError(f"{path}: index skips or repeats rows at offset {start}")
-        rows = read_json(root / path[1:])
+        page_file = root / path[1:]
+        if page_byte_limit is not None and page_file.stat().st_size > page_byte_limit:
+            raise ValueError(f"{path}: JSON page exceeds {page_byte_limit} bytes")
+        rows = read_json(page_file)
         if not isinstance(rows, list) or start + count > len(rows):
             raise ValueError(f"{path}: index range exceeds page rows")
         code = match[1]
@@ -176,7 +179,7 @@ def main(root, mode, target, *args):
     if mode == "flat":
         rows = verify_flat(Path(root), Path(target), json.loads(args[0]))
     elif mode == "paged":
-        rows = verify_paged(Path(root), target, [Path(arg) for arg in args[1:]], args[0])
+        rows = verify_paged(Path(root), target, [Path(arg) for arg in args[2:]], args[0], int(args[1]))
     else:
         raise ValueError(f"Unknown verification mode: {mode}")
     print(f"Verified {rows:,} CSV rows against {Path(target).name} JSON outputs.")

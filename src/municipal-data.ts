@@ -8,11 +8,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 import { parse as parseStream } from "csv-parse";
 import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 
 export const catalog = "https://dataset.address-br.digital.go.jp/";
+export const pageByteLimit = Number(process.env.BENCHMARK_PAGE_BYTES ?? 6 * 1024 * 1024);
 export const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 const postalItemId = "1098a4f61dab4f52997839d04245132a";
 export const postalCatalog = catalog + "datasets/" + postalItemId;
@@ -27,20 +29,41 @@ async function downloadCsv(kind: RegistryDataset, prefectureCode?: string) {
   return downloadArchive(url, filename);
 }
 
-async function downloadArchive(url: string, filename: string) {
-  let response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-  if (response.status === 403) {
-    // The distribution hostname returns 403 from GitHub-hosted runners.
+async function fetchArchive(url: string) {
+  const maxAttempts = 4;
+  for (let attempt = 1; ; attempt++) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+      if (response.status === 403) {
+        // The distribution hostname returns 403 from GitHub-hosted runners.
+        await response.body?.cancel();
+        const origin = "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com";
+        response = await fetch(new URL(new URL(url).pathname, origin), {
+          signal: AbortSignal.timeout(60_000),
+        });
+      }
+      if (response.ok) {
+        return { bytes: new Uint8Array(await response.arrayBuffer()), lastModified: response.headers.get("last-modified") };
+      }
+    } catch (error) {
+      if (attempt === maxAttempts) throw new Error(`Could not download ${url}`, { cause: error });
+      await delay(1000 * 2 ** (attempt - 1));
+      continue;
+    }
+    if (attempt === maxAttempts || (response.status !== 429 && response.status < 500)) {
+      throw new Error(response.url + " returned " + response.status);
+    }
     await response.body?.cancel();
-    const origin = "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com";
-    response = await fetch(new URL(new URL(url).pathname, origin), {
-      signal: AbortSignal.timeout(60_000),
-    });
+    await delay(1000 * 2 ** (attempt - 1));
   }
-  if (!response.ok) throw new Error(response.url + " returned " + response.status);
-  const entry = unzipSync(new Uint8Array(await response.arrayBuffer()))[filename];
+}
+
+async function downloadArchive(url: string, filename: string) {
+  const { bytes, lastModified } = await fetchArchive(url);
+  const entry = unzipSync(bytes)[filename];
   if (!entry) throw new Error("Missing " + filename);
-  return { csv: entry, filename, url, lastModified: response.headers.get("last-modified") };
+  return { csv: entry, filename, url, lastModified };
 }
 
 async function downloadPostalCodes() {
@@ -181,7 +204,7 @@ const lookupMode = {
 export async function buildMunicipalityPages(out: string, kind: MunicipalDataset, directory: string, prefectureCodes: string[] = [], parcelSources: ParcelSource[] = []) {
   return withSourceSnapshots(async snapshotDirectory => {
     const { snapshots, ...result } = await generateMunicipalityPages(out, kind, directory, prefectureCodes, snapshotDirectory, parcelSources);
-    await verifyData(out, "paged", directory, lookupMode[kind] ?? "-", ...snapshots);
+    await verifyData(out, "paged", directory, lookupMode[kind] ?? "-", String(pageByteLimit), ...snapshots);
     return result;
   });
 }
@@ -204,7 +227,7 @@ async function generateMunicipalityPages(
   const related = mode && relatedIndexes(directory, mode, (path, data) => save(out, path, data));
   let rowCount = 0;
 
-  const maxPageBytes = Number(process.env.BENCHMARK_PAGE_BYTES ?? 6 * 1024 * 1024);
+  const maxPageBytes = pageByteLimit;
   if (!Number.isSafeInteger(maxPageBytes) || maxPageBytes < 1) throw new Error("Invalid page byte limit");
 
   async function saveBatch() {
@@ -213,9 +236,8 @@ async function generateMunicipalityPages(
     let bytes = 0;
     for (const row of batch) {
       const rowBytes = Buffer.byteLength(JSON.stringify(row));
-      if (rowBytes + 5 > maxPageBytes) throw new Error("Source row exceeds page size");
+      if (rowBytes + 5 > maxPageBytes) throw new Error(`Source row for ${code} exceeds the ${maxPageBytes}-byte JSON page limit`);
       if (chunk.length && bytes + 2 + rowBytes + 5 > maxPageBytes) {
-        if (!process.env.BENCHMARK_SNAPSHOTS) throw new Error("Town batch exceeds page size");
         await saveChunk(chunk);
         chunk = [];
         bytes = 0;

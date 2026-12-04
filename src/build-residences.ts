@@ -1,3 +1,4 @@
+import { withPagination } from "./pagination-openapi.ts";
 import { discoverParcels, type ParcelSource } from "./parcel-sources.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -130,11 +131,11 @@ if (code || stage) {
     openapi: "3.0.3",
     info: { title: dataset.title, version: "1.0.0", description: dataset.description },
     servers: [{ url: "/" }],
-    paths: {
+    paths: withPagination({
       ["/" + directory + ".json"]: operation("全国の取得索引", indexDescription, indexSchema),
       ["/" + directory + "/{lg_code}.json"]: operation("市区町村別の取得索引", indexDescription, indexSchema, [codeParam]),
-      ["/" + directory + "/{lg_code}/{page}.json"]: operation("住居データをページ単位で取得", "元CSVの列と値を保持した行の配列を返します。", { type: "array", items: { $ref: "#/components/schemas/Residence" } }, [codeParam, pageParam]),
-    },
+      ["/" + directory + "/{lg_code}/{page}.json"]: operation("住居データをページ単位で取得", "元CSVの列と値を保持した行の配列を返します。非圧縮のJSONは最大1 MiBです。ページ番号は最新の索引から取得してください。", { type: "array", items: { $ref: "#/components/schemas/Residence" } }, [codeParam, pageParam]),
+    }),
     components: { schemas: { Residence: {
       type: "object", required: columns, additionalProperties: false,
       properties: Object.fromEntries(columns.map(column => [column, { type: "string" }])),

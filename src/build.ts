@@ -1,3 +1,4 @@
+import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
 import { copyFile, readFile, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -155,7 +156,7 @@ function municipalPaths(base: string, model: keyof typeof schemas, pageSummary =
     [base + ".json"]: townIndexPath("全国の取得索引", example),
     [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
     [base + "/{lg_code}/{page}.json"]: specPath(pageSummary, model, municipality,
-      { name: "page", schema: { ...textField("索引の path に含まれるページ番号", "1"), pattern: "^[1-9][0-9]*$" } }),
+      { name: "page", schema: { ...textField("最新の索引の path に含まれるページ番号。分割の変更により収録範囲が変わる場合があります。", "1"), pattern: "^[1-9][0-9]*$" } }),
   };
 }
 
@@ -350,7 +351,7 @@ for (const dataset of datasets) {
     openapi: "3.0.3",
     info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + traversalExample },
     servers: [{ url: "/" }],
-    paths: dataset.paths,
+    paths: withPagination(dataset.paths),
     components: { schemas },
   });
 }
