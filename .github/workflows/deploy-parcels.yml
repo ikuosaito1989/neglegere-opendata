@@ -91,18 +91,15 @@ jobs:
           set -euo pipefail
           host="https://neglegere-opendata-${DATASET}.ikuosaito1989.workers.dev"
           for attempt in {1..12}; do
-            if curl --retry 5 --retry-all-errors -fsS "$host/apis/$DATASET/openapi.json?release=$GITHUB_SHA-$attempt" |
-              cmp - "dist-$DATASET/apis/$DATASET/openapi.json"; then
-              break
+            query="?release=$GITHUB_SHA-$attempt"
+            if curl -fsS "$host/apis/$DATASET/openapi.json$query" |
+              cmp - "dist-$DATASET/apis/$DATASET/openapi.json" &&
+              curl --compressed -fsS "$host/v1/metadata.json$query" -o "$RUNNER_TEMP/metadata.json" &&
+              python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2]))' \
+                "$RUNNER_TEMP/metadata.json" "dist-$DATASET/v1/metadata.json" &&
+              python3 tests/check_worker_pagination.py "$host" "$DATASET" "dist-$DATASET"; then
+              exit 0
             fi
             if [ "$attempt" -eq 12 ]; then exit 1; fi
             sleep 5
           done
-          curl --retry 5 --retry-all-errors --compressed -fsS "$host/v1/metadata.json" -o "$RUNNER_TEMP/metadata.json"
-          python3 - "$RUNNER_TEMP/metadata.json" "dist-$DATASET/v1/metadata.json" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-          assert json.loads(Path(sys.argv[1]).read_text()) == json.loads(Path(sys.argv[2]).read_text())
-          PY
-          python3 tests/check_worker_pagination.py "$host" "$DATASET" "dist-$DATASET"
