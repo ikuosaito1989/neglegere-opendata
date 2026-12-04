@@ -24,7 +24,7 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 | データ | 全件 JSON |
 | --- | --- |
-| 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/prefectures.json) |
+| 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/prefectures.json) |
 | 都道府県マスター位置参照拡張 | [全国の位置参照データ](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/prefectures-position.json) |
 | 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) |
 | 市区町村マスター位置参照拡張 | [全国の位置参照データ](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/cities-position.json) |

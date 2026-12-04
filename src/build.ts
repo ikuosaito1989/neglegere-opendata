@@ -174,7 +174,6 @@ const datasets = [
     title: "都道府県 API",
     description: "デジタル庁の都道府県マスターを全件取得したり、コードで調べたりできます。",
     paths: {
-      "/v1/source/prefectures.json": specPath("都道府県一覧（既存URL）", "Prefecture"),
       "/v1/prefectures.json": specPath("都道府県一覧", "Prefecture"),
       "/v1/prefectures/{lg_code}.json": specPath("コードに一致する都道府県の行", "Prefecture", prefectureParameter),
     },
@@ -270,7 +269,6 @@ for (const source of [prefSource, prefPositionSource, citySource, cityPositionSo
 }
 const citiesByPrefecture = Map.groupBy(citySource.rows, row => row.lg_code.slice(0, 2));
 
-await json("v1/source/prefectures.json", prefSource.rows);
 await json("v1/source/cities.json", citySource.rows);
 await json("v1/prefectures.json", prefSource.rows);
 await json("v1/prefectures-position.json", prefPositionSource.rows);
@@ -293,7 +291,6 @@ for (const [code, rows] of Map.groupBy(cityPositionSource.rows, row => row.lg_co
 
 await Promise.all([
   verifyFlatData(out, prefSource, [
-    { path: "v1/source/prefectures.json" },
     { path: "v1/prefectures.json" },
     { path: "v1/prefectures/{code}.json", codeDigits: 6 },
   ]),

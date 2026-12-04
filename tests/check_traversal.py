@@ -56,7 +56,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
 
-for old_url in ("/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
+for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
     try:
         get(old_url)
     except HTTPError as error:
