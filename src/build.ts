@@ -10,6 +10,8 @@ import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 
 const out = "dist";
+const profile = process.env.BUILD_PROFILE ?? "cloudflare";
+if (profile !== "cloudflare" && profile !== "self-hosted") throw new Error("Unknown BUILD_PROFILE: " + profile);
 const catalog = "https://dataset.address-br.digital.go.jp/";
 const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 const postalItemId = "1098a4f61dab4f52997839d04245132a";
@@ -439,11 +441,11 @@ async function fingerprint(directory: string) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const paths = files.filter(file => file.isFile()).map(file => join(file.parentPath, file.name)).sort();
   const assetCount = paths.filter(path => path !== join(directory, "_headers")).length;
-  if (assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
+  if (profile === "cloudflare" && assetCount > 100_000) throw new Error("Static asset count exceeds 100,000");
   const hash = createHash("sha256");
   for (const path of paths) {
     const bytes = await readFile(path);
-    if (bytes.length > 25 * 1024 * 1024) throw new Error(path + " exceeds 25 MiB");
+    if (profile === "cloudflare" && bytes.length > 25 * 1024 * 1024) throw new Error(path + " exceeds 25 MiB");
     hash.update(JSON.stringify([relative(directory, path), bytes.length]));
     hash.update(bytes);
   }
