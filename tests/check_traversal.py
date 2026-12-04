@@ -42,12 +42,12 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
     related = get(base + "/related/" + source_row["lg_code"] + ".json")
     matching = [row for row in rows if row["machiaza_id"] == town_id]
     assert matching == read_ranges(related["machiaza_id"][town_id])
-    if "blk_id" in source_row:
+    if dataset in ("address-blocks", "address-blocks-position"):
         block_id = source_row["blk_id"]
         assert [row for row in matching if row["blk_id"] == block_id] == read_ranges(
             related["blk_id"][town_id][block_id]
         )
-    if "post_code" in source_row:
+    if dataset == "town-postal-codes":
         post_code = source_row["post_code"]
         shards = get(base + "/related/post-code.json")["shards"]
         shard = next(part for part in shards if part["first"] <= post_code <= part["last"])

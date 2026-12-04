@@ -11,3 +11,5 @@ for dataset in residences residences-position; do
     mv "$source/apis/$dataset" dist/apis/
     rm -rf "$source"
 done
+
+chmod -R a+rX dist
