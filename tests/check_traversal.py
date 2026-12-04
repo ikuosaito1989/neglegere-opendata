@@ -4,23 +4,62 @@ import json
 import subprocess
 import sys
 from functools import cache
+from tempfile import TemporaryFile
 
 
 def request(path):
     url = sys.argv[1].rstrip("/") + path
-    response = subprocess.check_output([
-        "curl", "--silent", "--show-error", "--max-time", "30",
-        "--write-out", "\n%{http_code}", url,
-    ])
+    with TemporaryFile() as headers:
+        response = subprocess.check_output([
+            "curl", "--silent", "--show-error", "--max-time", "30",
+            "--dump-header", f"/dev/fd/{headers.fileno()}",
+            "--write-out", "\n%{http_code}", url,
+        ], pass_fds=(headers.fileno(),))
+        headers.seek(0)
+        header_fields = {}
+        for line in headers.read().splitlines():
+            key, sep, value = line.partition(b":")
+            if sep:
+                header_fields[key.lower()] = value.strip()
     body, _, status = response.rpartition(b"\n")
-    return int(status), body
+    return int(status), body, header_fields
+
+
+def merge(page, more):
+    if isinstance(page, list):
+        page.extend(more)
+    else:
+        for key, value in more.items():
+            if key in page and isinstance(value, (dict, list)):
+                merge(page[key], value)
+            else:
+                page[key] = value
 
 
 @cache
 def get(path):
-    status, body = request(path)
-    assert status == 200, (path, status)
-    return json.loads(body)
+    if not path.startswith("/v1/"):
+        status, body, _ = request(path)
+        assert status == 200, (path, status)
+        return json.loads(body)
+    offset = 0
+    combined = None
+    while True:
+        status, body, headers = request(f"{path}?limit=500&offset={offset}")
+        assert status == 200, (path, status)
+        assert len(body) <= 1048576, (path, len(body))
+        assert 0 <= int(headers[b"x-returned-count"]) <= 500
+        page = json.loads(body)
+        if combined is None:
+            combined = page
+        else:
+            merge(combined, page)
+        if b"x-next-offset" not in headers:
+            return combined
+        next_offset = int(headers[b"x-next-offset"])
+        assert 0 < next_offset - offset <= 500, (path, offset, next_offset)
+        offset = next_offset
+
 
 def read_ranges(parts):
     return [
@@ -66,7 +105,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
-    status, _ = request(old_url)
+    status, _, _ = request(old_url)
     assert status == 404, (old_url, status)
 
 print("Verified original identifiers, related indexes, OpenAPI paths and removed URLs over HTTP.")

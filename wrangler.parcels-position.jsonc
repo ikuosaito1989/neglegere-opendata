@@ -2,8 +2,11 @@
   "name": "neglegere-opendata-parcels-position",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
+  "main": "src/worker.ts",
   "assets": {
     "directory": "./dist-parcels-position",
-    "html_handling": "force-trailing-slash"
+    "html_handling": "force-trailing-slash",
+    "binding": "ASSETS",
+    "run_worker_first": ["/v1/*"]
   }
 }

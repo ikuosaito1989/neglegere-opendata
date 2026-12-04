@@ -1,6 +1,6 @@
 # neglegere opendata
 
-日本の行政マスターデータを、登録や API キーなしで取得できる静的 JSON API です。
+日本の行政マスターデータを、登録や API キーなしで取得できるJSON API です。
 
 - [プレビューと API 一覧](https://neglegere-opendata.ikuosaito1989.workers.dev/)
 - [都道府県 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/prefectures/)
@@ -104,7 +104,7 @@ docker compose up -d --build
 - API: http://localhost:8080/v1/prefectures.json
 - 出典・更新情報: http://localhost:8080/v1/metadata.json
 
-Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功した静的ファイルを単一の Nginx コンテナで配信します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。住居の2データセットだけで生成物は約16 GiBあり、Dockerのビルドレイヤーや作業領域にも追加容量が必要です。配信時には Node.js や Python は不要です。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。
+Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功したファイルを単一のコンテナで配信します。Nginxが公開窓口となり、同じコンテナ内のNode.jsがデータAPIのページ送りを処理します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。住居の2データセットだけで生成物は約16 GiBあり、Dockerのビルドレイヤーや作業領域にも追加容量が必要です。ホスト側で Node.js や Python をインストールする必要はありません。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。
 
 ポートを変更する場合は `PORT=8081 docker compose up -d` を実行します。
 
@@ -120,7 +120,7 @@ docker compose up -d
 
 ### ビルドプロファイル
 
-通常の `npm run build` は Cloudflare 用のポータルを生成します。Docker ビルドと同じ構成をホストで生成する場合は `sh docker/build-static.sh` を実行します。全12件を `dist/` にまとめ、住居のSwaggerとAPIを同じホストに向けます。原本との全件照合、APIパス、ページ分割仕様は共通です。住居データの出典・更新情報は `/v1/residences/metadata.json` と `/v1/residences-position/metadata.json` にあります。
+通常の `npm run build` は Cloudflare 用のポータルを生成します。Docker ビルドと同じ構成をホストで生成する場合は `sh docker/build-static.sh` を実行します。全14件を `dist/` にまとめ、SwaggerとAPIを同じホストに向けます。原本との全件照合、APIパス、ページ分割仕様は共通です。住居データの出典・更新情報は `/v1/residences/metadata.json` と `/v1/residences-position/metadata.json` にあります。
 
 ## Cloudflare Workers Builds
 
@@ -158,7 +158,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ### ページ容量の計測
 
-データページはCloudflare版とDocker版で共通の、非圧縮JSONで最大1 MiB（1,048,576バイト）です。ページ番号ごとの収録行は再分割で変わるため、最新の索引にある `parts[].path`・`start`・`count` を使ってください。1行だけで上限を超える場合はビルドが失敗し、対象の市区町村コードを表示します。
+Cloudflare版とDocker版の `/v1/*.json` は `limit`（1〜500、省略時100）と `offset`（0始まり、省略時0）に対応します。JSON応答は非圧縮で最大1 MiBです。続きがある場合は応答ヘッダー `X-Next-Offset` を次の `offset` に指定します。市区町村索引・全国索引・逆引きでは、配列の要素を文書順に分けて返します。索引の位置が示す行を直接取得する場合は、ページURLの `offset` に索引の `start` を指定します。単一項目が上限に収まらない場合はHTTP 422を返します。
 
 GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker の結果が各ジョブの Summary に表示されます。各 Worker は同じ公式CSVを再利用し、生成物を全件照合してから集計します。地番の2 Workerでは6 MiBと1 MiBを比較し、ほかのWorkerでは2 MiB・512 KiB・256 KiBも計測します。ローカルでは `python3 src/benchmark-pages.py build` を実行できます。住居データの計測は引数を `build:residences` または `build:residences-position` に変更します。
 

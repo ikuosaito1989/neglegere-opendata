@@ -13,7 +13,7 @@ import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 
 export const catalog = "https://dataset.address-br.digital.go.jp/";
-export const pageByteLimit = Number(process.env.BENCHMARK_PAGE_BYTES ?? 1024 * 1024);
+export const pageByteLimit = Number(process.env.BENCHMARK_PAGE_BYTES ?? 6 * 1024 * 1024);
 export const terms = "https://www.digital.go.jp/policies/base_registry_address_tos";
 const postalItemId = "1098a4f61dab4f52997839d04245132a";
 export const postalCatalog = catalog + "datasets/" + postalItemId;
