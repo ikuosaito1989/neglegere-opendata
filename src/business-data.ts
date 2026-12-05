@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { parse } from "csv-parse";
-import { corporationCatalog, corporationZip, subsidyCatalog, subsidyZip } from "./business-sources.ts";
+import { corporationCatalog, corporationZip } from "./business-sources.ts";
 import { save, json } from "./municipal-data.ts";
 import { businessPageRows, corporateBucket } from "./business-lookup.ts";
 
@@ -21,45 +21,30 @@ const corporateColumns = [
 ];
 const execute = promisify(execFile);
 
-export async function buildBusinessData(out: string, kind: "corporations" | "subsidies", archivePath?: string) {
-  const corporate = kind === "corporations";
-  const token = process.env.GBIZINFO_API_TOKEN;
-  if (!corporate && !archivePath && !token) throw new Error("GBIZINFO_API_TOKEN is required to download the full subsidy CSV");
+export async function buildBusinessData(out: string, archivePath?: string) {
+  const kind = "corporations";
   const work = await mkdtemp(join(tmpdir(), "neglegere-business-"));
   let reader: ReturnType<typeof spawn> | undefined;
   try {
     const zip = archivePath ?? join(work, "source.zip");
     let lastModified: string | null = null;
     if (!archivePath) {
-      const response = corporate ? await corporationZip() : await subsidyZip(token!);
+      const response = await corporationZip();
       lastModified = response.headers.get("last-modified");
       await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(zip));
     }
     const result = await execute("python3", ["src/verify-business.py", "name", zip]);
     const filename = result.stdout.trim();
-    if (corporate) {
-      const date = filename.match(/_(\d{4})(\d{2})(\d{2})\.csv$/i);
-      if (date) lastModified = date.slice(1).join("-");
-    }
+    const date = filename.match(/_(\d{4})(\d{2})(\d{2})\.csv$/i);
+    if (date) lastModified = date.slice(1).join("-");
     const hash = createHash("sha256");
-    let columns: string[] = corporate ? corporateColumns : [];
     const stream = spawn("python3", ["src/verify-business.py", "stream", zip], { stdio: ["ignore", "pipe", "inherit"] });
     reader = stream;
     const input = stream.stdout;
     const finished = new Promise<number | null>(resolve => {
       stream.once("close", resolve);
     });
-    const parser = parse({
-      bom: true,
-      columns: corporate ? corporateColumns : headers => {
-        if (!headers.includes("法人番号") || new Set(headers).size !== headers.length || headers.some((key: string) => !key)) {
-          throw new Error("Invalid Gビズインフォ CSV header");
-        }
-        columns = headers;
-        return headers;
-      },
-      skip_empty_lines: true,
-    });
+    const parser = parse({ bom: true, columns: corporateColumns, skip_empty_lines: true });
     input.on("data", chunk => hash.update(chunk));
     input.on("error", error => parser.destroy(error));
     stream.on("error", error => parser.destroy(error));
@@ -79,16 +64,14 @@ export async function buildBusinessData(out: string, kind: "corporations" | "sub
       rows = [];
     }
     for await (const row of parser as AsyncIterable<Record<string, string>>) {
-      const number = row[corporate ? "corporateNumber" : "法人番号"];
-      if (corporate && !/^\d{13}$/.test(number)) throw new Error("Invalid corporate number in National Tax Agency CSV");
-      if (/^\d{13}$/.test(number)) {
-        const bucket = corporateBucket(number);
-        const matches = buckets.get(bucket) ?? new Map<string, number[]>();
-        buckets.set(bucket, matches);
-        const positions = matches.get(number) ?? [];
-        positions.push(rowCount);
-        matches.set(number, positions);
-      }
+      const number = row.corporateNumber;
+      if (!/^\d{13}$/.test(number)) throw new Error("Invalid corporate number in National Tax Agency CSV");
+      const bucket = corporateBucket(number);
+      const matches = buckets.get(bucket) ?? new Map<string, number[]>();
+      buckets.set(bucket, matches);
+      const positions = matches.get(number) ?? [];
+      positions.push(rowCount);
+      matches.set(number, positions);
       const line = JSON.stringify(row);
       if (Buffer.byteLength(line) + 2 > 1024 * 1024) throw new Error("Business data row exceeds API response limit");
       rows.push(line);
@@ -106,18 +89,18 @@ export async function buildBusinessData(out: string, kind: "corporations" | "sub
     buckets.clear();
     await json(out, prefix + ".json", { rowCount, parts });
     const { stdout } = await execute("python3", [
-      "src/verify-business.py", "verify", out, kind, zip, JSON.stringify(columns), String(businessPageRows),
+      "src/verify-business.py", "verify", out, kind, zip, JSON.stringify(corporateColumns), String(businessPageRows),
     ]);
     console.log(stdout.trim());
     const source = {
-      name: corporate ? "法人番号公表データ" : "Gビズインフォ 補助金情報",
-      url: corporate ? corporationCatalog : subsidyCatalog,
-      publisher: corporate ? "国税庁" : "経済産業省 Gビズインフォ",
-      terms: corporate ? "https://www.houjin-bangou.nta.go.jp/riyokiyaku/" : "https://help.info.gbiz.go.jp/hc/ja/articles/4795140981406",
+      name: "法人番号公表データ",
+      url: corporationCatalog,
+      publisher: "国税庁",
+      terms: "https://www.houjin-bangou.nta.go.jp/riyokiyaku/",
       lastModified,
       filename,
     };
-    return { kind, columns, source, hash: hash.digest("hex"), rowCount };
+    return { kind, columns: corporateColumns, source, hash: hash.digest("hex"), rowCount };
   } finally {
     if (reader && reader.exitCode === null && reader.signalCode === null) reader.kill();
     await rm(work, { recursive: true, force: true });

@@ -33,9 +33,7 @@ def verify(root, dataset, source, columns, page_rows):
     count = 0
     with open_csv(source) as stream, io.TextIOWrapper(stream, encoding="utf-8-sig", newline="") as handle:
         reader = (row for row in csv.reader(handle, strict=True) if row)
-        if dataset == "subsidies" and next(reader) != columns:
-            raise ValueError("Subsidy column names differ from CSV")
-        key = columns.index("corporateNumber" if dataset == "corporations" else "法人番号")
+        key = columns.index("corporateNumber")
         for number, part in enumerate(index["parts"], 1):
             relative = f"/v1/{dataset}/pages/{number}.json"
             records = list(itertools.islice(reader, page_rows))

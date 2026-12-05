@@ -8,7 +8,7 @@ import { buildBusinessData } from "../src/business-data.ts";
 import { businessPageRows } from "../src/business-lookup.ts";
 import worker from "../src/portal-worker.ts";
 
-test("traverses both datasets from an original corporate number and preserves duplicate and unlinked rows", async () => {
+test("looks up a corporate number from the national index and paginates duplicate rows", async () => {
   const root = await mkdtemp(join(tmpdir(), "business-test-"));
   try {
     const code = "0123456789012";
@@ -25,14 +25,11 @@ def archive(name, rows):
         out.writestr(name + ".csv", text.getvalue())
 
 row = ["0001", code] + [""] * 28
-archive("corporations", [row])
-archive("subsidies", [["法人番号", "金額"], [code, "00123"]]
-        + [["", ""]] * (page_size - 1) + [[code, "00123"]])
+other = ["0002", "1234567890123"] + [""] * 28
+archive("corporations", [row] + [other] * (page_size - 1) + [row])
 `, root, code, String(businessPageRows)]);
     const assets = join(root, "assets");
-    for (const dataset of ["corporations", "subsidies"]) {
-      await buildBusinessData(assets, dataset, join(root, dataset + ".zip"));
-    }
+    await buildBusinessData(assets, join(root, "corporations.zip"));
     async function get(path) {
       return worker.fetch(new Request("https://example.test" + path), {
         ASSETS: { async fetch(request) {
@@ -49,19 +46,15 @@ archive("subsidies", [["法人番号", "金額"], [code, "00123"]]
     const corporations = await (await get("/v1/corporations.json")).json();
     const [listed] = await (await get(corporations.parts[0].path)).json();
     assert.equal(listed.corporateNumber, code);
-    assert.deepEqual(await (await get(`/v1/corporations/${listed.corporateNumber}.json`)).json(), [listed]);
-    const subsidyPath = `/v1/subsidies/${listed.corporateNumber}.json`;
-    const first = await get(subsidyPath + "?limit=1");
+    assert.equal(corporations.rowCount, businessPageRows + 1);
+    const lookup = `/v1/corporations/${listed.corporateNumber}.json`;
+    const first = await get(lookup + "?limit=1");
     assert.equal(first.headers.get("X-Next-Offset"), "1");
-    const [subsidy] = await first.json();
-    assert.deepEqual(subsidy, { 法人番号: code, 金額: "00123" });
-    const next = await get(subsidyPath + "?limit=1&offset=1");
+    assert.deepEqual(await first.json(), [listed]);
+    const next = await get(lookup + "?limit=1&offset=1");
     assert.equal(next.headers.get("X-Next-Offset"), null);
-    assert.deepEqual(await next.json(), [subsidy]);
-    const index = await (await get("/v1/subsidies.json")).json();
-    assert.equal(index.rowCount, businessPageRows + 1);
-    assert.deepEqual(await (await get(index.parts[0].path + "?limit=1&offset=1")).json(), [{ 法人番号: "", 金額: "" }]);
-    assert.equal((await get("/internal/business/subsidies/1234.json")).status, 404);
+    assert.deepEqual(await next.json(), [listed]);
+    assert.equal((await get("/internal/business/corporations/1234.json")).status, 404);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

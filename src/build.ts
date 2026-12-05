@@ -35,10 +35,7 @@ const blockPositionSource = await buildMunicipalityPages(out, "rsdtdsp_blk_pos",
 
 const businessSources = [];
 if (process.env.ENABLE_CORPORATIONS !== "0") {
-  businessSources.push(await buildBusinessData(out, "corporations", process.env.CORPORATIONS_ZIP));
-}
-if (process.env.ENABLE_SUBSIDIES === "1" || process.env.GBIZINFO_SUBSIDIES_ZIP) {
-  businessSources.push(await buildBusinessData(out, "subsidies", process.env.GBIZINFO_SUBSIDIES_ZIP));
+  businessSources.push(await buildBusinessData(out, process.env.CORPORATIONS_ZIP));
 }
 
 // Document every upstream column, including additions made by the publisher.
@@ -257,13 +254,11 @@ const datasets = [
 ];
 
 const businessDatasets = businessSources.map(({ kind, columns, source }) => {
-  const numberField = kind === "corporations" ? "corporateNumber" : "法人番号";
+  const numberField = "corporateNumber";
   const base = "/v1/" + kind;
   const model = sourceSchema(columns, source.publisher);
   const title = source.name + " API";
-  const description = kind === "corporations"
-    ? "国税庁の法人番号・法人名・所在地などを取得できます。"
-    : "経済産業省 Gビズインフォの補助金情報を法人番号で取得できます。";
+  const description = "国税庁の法人番号・法人名・所在地などを取得できます。";
   const operation = (summary: string, schema: object, parameters: object[], description?: string) => ({
     get: {
       summary, parameters, description,
@@ -280,7 +275,7 @@ const businessDatasets = businessSources.map(({ kind, columns, source }) => {
       ]),
       [base + "/{" + numberField + "}.json"]: operation("法人番号に一致する行を取得", rows, [
         { name: numberField, in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{13}$" } },
-      ], `全国索引から取得した行の ${numberField} を指定します。法人番号公表データと補助金情報は同じ13桁の番号で照合できます。`),
+      ], `全国索引から取得した行の ${numberField} を指定します。`),
     },
   };
 });

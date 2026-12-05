@@ -2,7 +2,7 @@ export const businessPageRows = 2048;
 export const corporateBucket = (number: string) => number.slice(1, 5);
 
 export async function loadBusinessData(path: string, load: (path: string) => Promise<Response>) {
-  const match = /^\/v1\/(corporations|subsidies)\/(\d{13})\.json$/.exec(path);
+  const match = /^\/v1\/(corporations)\/(\d{13})\.json$/.exec(path);
   if (!match) return load(path);
   const [, dataset, number] = match;
   const index = await load(`/internal/business/${dataset}/${corporateBucket(number)}.json`);

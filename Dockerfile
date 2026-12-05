@@ -5,10 +5,7 @@ COPY package*.json ./
 RUN npm ci
 COPY . .
 ARG ENABLE_CORPORATIONS=1
-ARG ENABLE_SUBSIDIES=0
-RUN --mount=type=secret,id=gbizinfo_token \
-    if [ -f /run/secrets/gbizinfo_token ]; then export GBIZINFO_API_TOKEN="$(cat /run/secrets/gbizinfo_token)"; fi \
-    && npm run check && npm test && sh docker/build-static.sh
+RUN npm run check && npm test && sh docker/build-static.sh
 
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/* \

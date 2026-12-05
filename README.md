@@ -171,12 +171,10 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 | `neglegere-opendata-parcels-position` | `npm run build:parcels-position` | `npm run deploy:parcels-position` |
 
 
-### 法人番号・補助金データ
+### 法人番号データ
 
-ポータルのビルドは国税庁の全国版Unicode CSVを取り込みます。法人番号の取り込みを省く場合は `ENABLE_CORPORATIONS=0` を指定します。補助金を有効にするには、Cloudflare Workers Builds と GitHub Actions の両方で `ENABLE_SUBSIDIES=1` を変数に設定し、Gビズインフォのアクセストークンをシークレット `GBIZINFO_API_TOKEN` に登録します。
+ポータルのビルドは国税庁の全国版Unicode CSVを取り込みます。法人番号の取り込みを省く場合は `ENABLE_CORPORATIONS=0` を指定します。
 
-取得例は `/v1/corporations/1234567890123.json` と `/v1/subsidies/1234567890123.json` です。同じ13桁の法人番号を渡せます。全国の取得索引は `/v1/corporations.json` と `/v1/subsidies.json` にあります。法人番号が空欄の補助金データも全国の取得経路に含めます。法人番号CSVにヘッダーがないため、国税庁のデータ定義にある項目名を使用します。
+全国の取得索引は `/v1/corporations.json` です。取得した行の `corporateNumber` は、`/v1/corporations/1000012160153.json` のようにそのまま検索に使えます。法人番号CSVにヘッダーがないため、国税庁のデータ定義にある項目名を使用します。
 
-ローカルで公式ZIPを使う場合は `CORPORATIONS_ZIP` と `GBIZINFO_SUBSIDIES_ZIP` にファイルパスを指定できます。Dockerで有効にする場合は `docker build --build-arg ENABLE_SUBSIDIES=1 --secret id=gbizinfo_token,env=GBIZINFO_API_TOKEN .` を実行します。
-
-出典は[国税庁 法人番号公表サイト](https://www.houjin-bangou.nta.go.jp/download/zenken/)と[経済産業省 Gビズインフォ](https://info.gbiz.go.jp/hojin/DownloadTop)です。neglegereがCSVをJSONへ加工しています。
+ローカルで公式ZIPを使う場合は `CORPORATIONS_ZIP` にファイルパスを指定できます。
