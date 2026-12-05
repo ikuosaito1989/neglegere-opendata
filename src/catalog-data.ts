@@ -359,6 +359,18 @@ const catalogs = {
     description: "1996年以降の日本の月次サービス収支です。取得索引を順にたどると原本の全行を取得できます。",
     tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-2/6s-2-4.csv",
   },
+  "monthly-primary-income-balance": {
+    ...balanceOfPayments,
+    name: "第一次所得収支（月次）",
+    description: "1996年以降の日本の月次第一次所得収支です。取得索引を順にたどると原本の全行を取得できます。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-3/6s-3-4.csv",
+  },
+  "monthly-financial-account": {
+    ...balanceOfPayments,
+    name: "金融収支（月次）",
+    description: "1996年以降の日本の月次金融収支です。取得索引を順にたどると原本の全行を取得できます。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-4/6s-4-4.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",

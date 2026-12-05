@@ -156,7 +156,8 @@ for dataset, key in catalogs:
     ]
 
 
-for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services"):
+for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
+                "monthly-primary-income-balance", "monthly-financial-account"):
     base = "/v1/" + dataset
     index = get(base + ".json")
     rows = read_ranges(index["parts"])
