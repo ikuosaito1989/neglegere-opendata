@@ -146,6 +146,19 @@ const catalogs = {
     description: "気象庁が発表した全国の最大瞬間風速と風向を、原本の観測所番号で取得できます。",
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/wind_rct/alltable/gust00_rct.csv",
   },
+  "weather-precipitation": {
+    ...jmaObservation,
+    name: "全国の降水量（気象庁）",
+    description: "1時間から72時間までの降水量と品質情報を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/preall00_rct.csv",
+  },
+  "weather-snow-depth": {
+    ...jmaObservation,
+    name: "全国の積雪の深さ（気象庁）",
+    description: "積雪の深さと平年比を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/snc_rct/alltable/snc00_rct.csv",
+    example: "11016",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
