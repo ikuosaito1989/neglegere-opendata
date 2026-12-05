@@ -23,16 +23,6 @@ const catalogs = {
     description: "病院、診療所、歯科診療所、助産所、薬局の情報を施設IDで取得できます。",
     example: "0111010000010",
   },
-  pesticides: {
-    name: "農薬登録情報",
-    url: "https://www.acis.famic.go.jp/ddata/index2.htm",
-    publisher: "農林水産消費安全技術センター（FAMIC）",
-    terms: "https://www.acis.famic.go.jp/ddownload/DLyoushiki.htm",
-    key: "登録番号",
-    preambleRows: 0,
-    description: "農薬の基本情報と適用情報を登録番号で取得できます。",
-    example: "52",
-  },
   schools: {
     name: "学校コード",
     url: "https://www.mext.go.jp/b_menu/toukei/mext_01087.html",
@@ -61,8 +51,6 @@ async function checkedFetch(url: string) {
   return response;
 }
 
-export const pesticideAttribution = "農薬登録情報は、独立行政法人農林水産消費安全技術センター（FAMIC）の配布データを neglegere がJSONに変換して提供しています。FAMICは、neglegere による当該情報の利用により二次利用者その他の第三者に生じた損害について責任を負いません。";
-
 type Input = { url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadArchive(url: string, work: string, i: number): Promise<Input> {
@@ -77,8 +65,8 @@ async function downloadArchive(url: string, work: string, i: number): Promise<In
   return { url, filename, path, lastModified };
 }
 
-async function* decode(path: string, encoding: string, hash: ReturnType<typeof createHash>) {
-  const decoder = new TextDecoder(encoding, { fatal: true });
+async function* decode(path: string, hash: ReturnType<typeof createHash>) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
     hash.update(chunk);
     yield decoder.decode(chunk, { stream: true });
@@ -115,7 +103,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       const url = new URL(link.replaceAll("&amp;", "&"));
       if (url.origin !== "https://hiryotouroku.my.salesforce.com") throw new Error("Unexpected fertilizer download host");
       inputs = [{ ...await downloadArchive(url.href, work, 0), url: catalog.url }];
-    } else if (kind === "medical") {
+    } else {
       const links = [...new Set(Array.from(html.matchAll(/href="(\/content\/\d+\/\d{2}(?:-\d)?_[a-z_]+_(\d{8})(?:\.csv)?\.zip)"/g), match => match[1]))];
       const dates = links.map(link => link.match(/_(\d{8})(?:\.csv)?\.zip$/)![1]);
       const latest = dates.sort().at(-1);
@@ -129,10 +117,6 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         const input = await downloadArchive(new URL(link, catalog.url).href, work, i);
         inputs.push({ ...input, lastModified: latest.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3") });
       }
-    } else {
-      const links = [...new Set(Array.from(html.matchAll(/href="(datacsv\/[^"<>]+\.zip)"/gi), match => match[1]))];
-      if (links.length < 3) throw new Error("Pesticide release lacks registration or application files");
-      inputs = await Promise.all(links.map((link, i) => downloadArchive(new URL(link, catalog.url).href, work, i)));
     }
 
     const prefix = `v1/${kind}`;
@@ -149,10 +133,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       rows = [];
     }
     const hashes: string[] = [];
-    const encoding = kind === "pesticides" ? "shift_jis" : "utf-8";
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, encoding, hash));
+      const input = Readable.from(decode(path, hash));
       const parser = parse({ skip_empty_lines: true });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
@@ -198,12 +181,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       await json(out, `internal/business/${kind}/${bucket}.json`, Object.fromEntries(matches));
     }
     await json(out, prefix + ".json", { rowCount, parts });
-    await json(out, prefix + "/metadata.json", {
-      files,
-      ...(kind === "pesticides" ? { attribution: pesticideAttribution } : {}),
-    });
+    await json(out, prefix + "/metadata.json", { files });
     const { stdout } = await execute("python3", [
-      "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(businessPageRows), kind === "pesticides" ? "cp932" : "utf-8-sig", ...snapshots,
+      "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(businessPageRows), ...snapshots,
     ]);
     console.log(stdout.trim());
     const dates = inputs.map(input => input.lastModified).filter((date): date is string => date !== null);

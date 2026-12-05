@@ -47,8 +47,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run ${{ matrix.build }}
-        env:
-          ENABLE_PESTICIDES: ${{ matrix.target == 'portal' && vars.ENABLE_PESTICIDES || '0' }}
       - name: Compare verified parcel data with production
         id: parcel_diff
         if: matrix.target == 'parcels' || matrix.target == 'parcels-position'

@@ -106,8 +106,6 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID")]
-if any(source["name"] == "農薬登録情報" for source in get("/v1/metadata.json")["sources"]):
-    catalogs.append(("pesticides", "登録番号"))
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset

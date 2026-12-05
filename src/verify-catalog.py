@@ -20,7 +20,7 @@ def extract(source, destination):
         print(json.dumps([entry.filename, f"{year:04d}-{month:02d}-{day:02d}"]))
 
 
-def verify(root, dataset, key, preamble_rows, page_size, encoding, *sources):
+def verify(root, dataset, key, preamble_rows, page_size, *sources):
     root = Path(root)
 
     def read(path):
@@ -35,7 +35,7 @@ def verify(root, dataset, key, preamble_rows, page_size, encoding, *sources):
     page = []
     pages = 0
     for source, file in zip(sources, metadata, strict=True):
-        with open(source, encoding=encoding, newline="") as original:
+        with open(source, encoding="utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")

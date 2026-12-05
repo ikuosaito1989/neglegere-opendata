@@ -1,4 +1,4 @@
-import { buildCatalogData, pesticideAttribution } from "./catalog-data.ts";
+import { buildCatalogData } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
@@ -44,10 +44,6 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "fertilizers"),
   buildCatalogData(out, "medical"),
 ]);
-
-if (process.env.ENABLE_PESTICIDES === "1") {
-  catalogSources.push(await buildCatalogData(out, "pesticides"));
-}
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[], publisher = "デジタル庁") {
@@ -315,7 +311,6 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base + "/metadata.json"]: officialDataOperation("公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
-          ...(kind === "pesticides" ? { attribution: { type: "string" } } : {}),
           files: {
             type: "array",
             items: {
@@ -431,14 +426,13 @@ for (const dataset of [...datasets, ...businessDatasets, ...catalogDatasets]) {
     ${"source" in dataset
       ? `<p>出典 <a href="${dataset.source.url}">${dataset.source.publisher}</a>のデータをneglegereが加工。 <a href="${dataset.source.terms}">利用規約</a></p>`
       : `<p>${traversalExample}</p>`}
-    ${dataset.slug === "pesticides" ? `<p>${pesticideAttribution}</p>` : ""}
     <p><a href="openapi.json">OpenAPI JSON</a></p>
     <div id="swagger-ui"></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   await json(base + "/openapi.json", {
     openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (dataset.slug === "pesticides" ? pesticideAttribution : traversalExample) },
+    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + traversalExample },
     servers: [{ url: "/" }],
     paths: withPagination(dataset.paths),
     components: { schemas },
