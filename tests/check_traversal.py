@@ -125,7 +125,8 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
             ("weather-12-hour-snowfall", "観測所番号"), ("weather-72-hour-snowfall", "観測所番号"),
             ("weather-3-hour-snowfall", "観測所番号"), ("weather-daily-precipitation", "観測所番号"),
             ("weather-1-hour-precipitation", "観測所番号"), ("weather-24-hour-precipitation", "観測所番号"),
-            ("weather-3-hour-precipitation", "観測所番号"), ("weather-6-hour-precipitation", "観測所番号")]
+            ("weather-3-hour-precipitation", "観測所番号"), ("weather-6-hour-precipitation", "観測所番号"),
+            ("weather-12-hour-precipitation", "観測所番号"), ("weather-48-hour-precipitation", "観測所番号")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset

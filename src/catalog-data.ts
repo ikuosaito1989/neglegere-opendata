@@ -238,6 +238,18 @@ const catalogs = {
     description: "6時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre6h00_rct.csv",
   },
+  "weather-12-hour-precipitation": {
+    ...jmaObservation,
+    name: "全国の12時間降水量（気象庁）",
+    description: "12時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre12h00_rct.csv",
+  },
+  "weather-48-hour-precipitation": {
+    ...jmaObservation,
+    name: "全国の48時間降水量（気象庁）",
+    description: "48時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre48h00_rct.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
