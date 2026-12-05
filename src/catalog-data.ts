@@ -214,6 +214,18 @@ const catalogs = {
     description: "観測日の日降水量、品質情報、月平年値を、原本の観測所番号で取得できます。",
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/predaily00_rct.csv",
   },
+  "weather-1-hour-precipitation": {
+    ...jmaObservation,
+    name: "全国の1時間降水量（気象庁）",
+    description: "1時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre1h00_rct.csv",
+  },
+  "weather-24-hour-precipitation": {
+    ...jmaObservation,
+    name: "全国の24時間降水量（気象庁）",
+    description: "24時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre24h00_rct.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
