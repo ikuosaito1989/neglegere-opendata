@@ -419,6 +419,30 @@ const catalogs = {
     description: "1996年以降の日本の暦年・半期別金融収支です。取得索引を順にたどると原本の全行を取得できます。",
     tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-4/6s-4-1.csv",
   },
+  "fiscal-year-balance-of-payments": {
+    ...balanceOfPayments,
+    name: "国際収支総括表（年度・半期）",
+    description: "1996年度以降の日本の年度・半期別国際収支総括表です。年度は4月始まりです。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-1/6s-1-2.csv",
+  },
+  "fiscal-year-balance-of-services": {
+    ...balanceOfPayments,
+    name: "サービス収支（年度・半期）",
+    description: "1996年度以降の日本の年度・半期別サービス収支です。年度は4月始まりです。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-2/6s-2-2.csv",
+  },
+  "fiscal-year-primary-income-balance": {
+    ...balanceOfPayments,
+    name: "第一次所得収支（年度・半期）",
+    description: "1996年度以降の日本の年度・半期別第一次所得収支です。年度は4月始まりです。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-3/6s-3-2.csv",
+  },
+  "fiscal-year-financial-account": {
+    ...balanceOfPayments,
+    name: "金融収支（年度・半期）",
+    description: "1996年度以降の日本の年度・半期別金融収支です。年度は4月始まりです。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-4/6s-4-2.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
