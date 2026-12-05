@@ -6,11 +6,16 @@ import subprocess
 import sys
 from functools import cache
 from tempfile import TemporaryFile
+from time import time_ns
 from urllib.parse import quote, urlparse
 
 
+run_id = time_ns()
+
+
 def request(path):
-    url = sys.argv[1].rstrip("/") + path
+    separator = "&" if "?" in path else "?"
+    url = sys.argv[1].rstrip("/") + path + f"{separator}_verify={run_id}"
     with TemporaryFile() as headers:
         response = subprocess.check_output([
             "curl", "--silent", "--show-error", "--compressed", "--max-time", "30",
