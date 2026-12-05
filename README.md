@@ -232,3 +232,7 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 ### 日本標準商品分類・家計調査収支項目分類
 
 e-Statの[日本標準商品分類](https://www.e-stat.go.jp/classifications/terms/30)と[家計調査収支項目分類](https://www.e-stat.go.jp/classifications/terms/70)の公開CSVを、neglegere がJSONに変換して提供します。全件索引は `/v1/product-classification.json` と `/v1/household-income-expenditure-classification.json` です。原本の `分類コード` をそれぞれの `/lookup/{分類コード}.json` に指定すると、同じコードの行を元の順序で取得できます。CSVの表題はそれぞれの `metadata.json` にあります。
+
+### 経済センサス産業分類・国民の祝日
+
+[e-Statの経済センサス産業分類](https://www.e-stat.go.jp/classifications/terms/80)と[内閣府の国民の祝日](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)の公開CSVを、neglegere がJSONに変換して提供します。全件索引は `/v1/economic-census-classification.json` と `/v1/national-holidays.json` です。原本の値を使って、`/v1/economic-census-classification/lookup/01.json` のように分類コードで検索できます。祝日の日付は `/v1/national-holidays/lookup/1955%2F1%2F1.json` のように指定します。

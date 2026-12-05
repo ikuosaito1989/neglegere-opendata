@@ -91,6 +91,27 @@ const catalogs = {
     notice: "e-Statの公開CSVを neglegere がJSONに変換して提供しています。",
     example: "-",
   },
+  "economic-census-classification": {
+    ...estatClassification,
+    url: "https://www.e-stat.go.jp/classifications/terms/80",
+    name: "経済センサス産業分類",
+    estatCategory: "80",
+    estatInfo3: "",
+    description: "平成26年経済センサス－基礎調査の分類項目と説明を、原本の分類コードで取得できます。",
+    notice: "e-Statの公開CSVを neglegere がJSONに変換して提供しています。",
+    example: "01",
+  },
+  "national-holidays": {
+    url: "https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html",
+    name: "国民の祝日・休日",
+    publisher: "内閣府",
+    terms: "https://www.cao.go.jp/notice/rule.html",
+    key: "国民の祝日・休日月日",
+    preambleRows: 0,
+    description: "内閣府が公開する国民の祝日・休日を、原本の日付で取得できます。",
+    notice: "内閣府の公開CSVを neglegere がJSONに変換して提供しています。",
+    example: "1955/1/1",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -267,6 +288,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!release) throw new Error("No official final radiation monitoring CSV is available");
       releaseYear = String(release.year);
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
+    } else if (kind === "national-holidays") {
+      const link = html.match(/href="(syukujitsu\.csv)"/)?.[1];
+      if (!link) throw new Error("Could not find the official holiday CSV");
+      inputs = [await downloadCsv(new URL(link, catalog.url).href, work, 0)];
     } else if ("estatCategory" in catalog) {
       const revision = html.match(/var kaiteiCode = "(\d+)";/)?.[1];
       if (!revision) throw new Error("Could not identify the official e-Stat classification revision");
@@ -419,7 +444,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional || traffic || radiation ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, positional || traffic || radiation || kind === "national-holidays" ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true, relax_column_count: catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
