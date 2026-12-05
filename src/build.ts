@@ -1,3 +1,4 @@
+import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
 import { copyFile, readFile, readdir, rm } from "node:fs/promises";
@@ -32,11 +33,19 @@ const postalSource = await buildMunicipalityPages(out, "postal", "v1/town-postal
 const blockSource = await buildMunicipalityPages(out, "rsdtdsp_blk", "v1/address-blocks", prefectureCodes);
 const blockPositionSource = await buildMunicipalityPages(out, "rsdtdsp_blk_pos", "v1/address-blocks-position", prefectureCodes);
 
+const businessSources = [];
+if (process.env.ENABLE_CORPORATIONS !== "0") {
+  businessSources.push(await buildBusinessData(out, "corporations", process.env.CORPORATIONS_ZIP));
+}
+if (process.env.ENABLE_SUBSIDIES === "1" || process.env.GBIZINFO_SUBSIDIES_ZIP) {
+  businessSources.push(await buildBusinessData(out, "subsidies", process.env.GBIZINFO_SUBSIDIES_ZIP));
+}
+
 // Document every upstream column, including additions made by the publisher.
-function sourceSchema(columns: string[]) {
+function sourceSchema(columns: string[], publisher = "デジタル庁") {
   return {
     type: "object",
-    description: "デジタル庁の CSV の1行。すべての列名と値を保持します。空欄は空文字です。",
+    description: publisher + "の CSV の1行。すべての列名と値を保持します。空欄は空文字です。",
     required: columns,
     properties: Object.fromEntries(columns.map(column => [column, { type: "string" }])),
     additionalProperties: false,
@@ -247,6 +256,35 @@ const datasets = [
   },
 ];
 
+const businessDatasets = businessSources.map(({ kind, columns, source }) => {
+  const numberField = kind === "corporations" ? "corporateNumber" : "法人番号";
+  const base = "/v1/" + kind;
+  const model = sourceSchema(columns, source.publisher);
+  const title = source.name + " API";
+  const description = kind === "corporations"
+    ? "国税庁の法人番号・法人名・所在地などを取得できます。"
+    : "経済産業省 Gビズインフォの補助金情報を法人番号で取得できます。";
+  const operation = (summary: string, schema: object, parameters: object[], description?: string) => ({
+    get: {
+      summary, parameters, description,
+      responses: { "200": { description: "公式配布データ", content: { "application/json": { schema } } } },
+    },
+  });
+  const rows = { type: "array", items: model };
+  return {
+    slug: kind, title, description, source,
+    paths: {
+      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/1.json"),
+      [base + "/pages/{page}.json"]: operation("元データをページ単位で取得", rows, [
+        { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
+      ]),
+      [base + "/{" + numberField + "}.json"]: operation("法人番号に一致する行を取得", rows, [
+        { name: numberField, in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{13}$" } },
+      ], `全国索引から取得した行の ${numberField} を指定します。法人番号公表データと補助金情報は同じ13桁の番号で照合できます。`),
+    },
+  };
+});
+
 async function fingerprint(directory: string) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const paths = files.filter(file => file.isFile()).map(file => join(file.parentPath, file.name)).sort();
@@ -333,16 +371,18 @@ await save("index.html", page("オープンデータ API | neglegere", `
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
   <ul class="catalog">
-    ${[...datasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset && !selfHosted ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
+    ${[...datasets, ...businessDatasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset && !selfHosted ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
   </ul>`));
 
-for (const dataset of datasets) {
+for (const dataset of [...datasets, ...businessDatasets]) {
   const base = "apis/" + dataset.slug;
   await save(base + "/index.html", page(dataset.title + " | neglegere", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
-    <p>${traversalExample}</p>
+    ${"source" in dataset
+      ? `<p>出典 <a href="${dataset.source.url}">${dataset.source.publisher}</a>のデータをneglegereが加工。 <a href="${dataset.source.terms}">利用規約</a></p>`
+      : `<p>${traversalExample}</p>`}
     <p><a href="openapi.json">OpenAPI JSON</a></p>
     <div id="swagger-ui"></div>
     <script src="/swagger-ui-bundle.js" defer></script>
@@ -382,7 +422,7 @@ await json("v1/metadata.json", {
   license: "PDL 1.0",
   processedBy: "neglegere",
   processing: "JSON はデジタル庁の元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。",
-  sources,
+  sources: [...sources, ...businessSources.map(dataset => dataset.source)],
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
@@ -392,6 +432,7 @@ await json("v1/metadata.json", {
       ...postalSource.hashes,
       ...blockSource.hashes,
       ...blockPositionSource.hashes,
+      ...businessSources.map(dataset => dataset.hash),
     ]))
     .digest("hex"),
 });

@@ -9,7 +9,7 @@
     "deploy:residences": "node src/deploy-residences.ts residences",
     "deploy:residences-position": "node src/deploy-residences.ts residences-position",
     "check": "tsc --noEmit",
-    "test": "python3 -B -m unittest discover -s tests && node --test tests/pagination.test.mjs",
+    "test": "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",
     "predeploy": "node -e \"if (!require('./dist/v1/metadata.json').buildHash) throw new Error('Run npm run build successfully before deploying')\"",
     "deploy": "wrangler deploy",
     "build:parcels": "node src/build-residences.ts parcels",

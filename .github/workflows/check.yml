@@ -32,6 +32,9 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run ${{ matrix.build }}
+        env:
+          ENABLE_SUBSIDIES: ${{ matrix.build == 'build' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.ENABLE_SUBSIDIES || '0' }}
+          GBIZINFO_API_TOKEN: ${{ matrix.build == 'build' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.GBIZINFO_API_TOKEN || '' }}
       - name: Check API traversal
         if: matrix.build == 'build'
         run: |

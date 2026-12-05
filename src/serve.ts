@@ -1,3 +1,4 @@
+import { loadBusinessData } from "./business-lookup.ts";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -27,8 +28,8 @@ createServer(async (incoming, outgoing) => {
     const request = new Request("http://localhost" + incoming.url, { method: incoming.method });
     const path = new URL(request.url).pathname;
     const response = isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
-      ? await paginateData(request, () => asset(path))
-      : await asset(path);
+      ? await paginateData(request, () => loadBusinessData(path, asset))
+      : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(request.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));
   } catch (error) {

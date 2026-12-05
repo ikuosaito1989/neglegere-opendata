@@ -47,6 +47,9 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run ${{ matrix.build }}
+        env:
+          ENABLE_SUBSIDIES: ${{ matrix.target == 'portal' && vars.ENABLE_SUBSIDIES || '0' }}
+          GBIZINFO_API_TOKEN: ${{ matrix.target == 'portal' && secrets.GBIZINFO_API_TOKEN || '' }}
       - name: Compare verified parcel data with production
         id: parcel_diff
         if: matrix.target == 'parcels' || matrix.target == 'parcels-position'

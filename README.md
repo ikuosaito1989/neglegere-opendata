@@ -104,7 +104,7 @@ docker compose up -d --build
 - API: http://localhost:8080/v1/prefectures.json
 - 出典・更新情報: http://localhost:8080/v1/metadata.json
 
-Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功したファイルを単一のコンテナで配信します。Nginxが公開窓口となり、同じコンテナ内のNode.jsがデータAPIのページ送りを処理します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。住居の2データセットだけで生成物は約16 GiBあり、Dockerのビルドレイヤーや作業領域にも追加容量が必要です。ホスト側で Node.js や Python をインストールする必要はありません。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。
+Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功したファイルを単一のコンテナで配信します。Nginxが公開窓口となり、同じコンテナ内のNode.jsがデータAPIのページ送りを処理します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。住居の2データセットだけで生成物は約16 GiBあり、法人番号の全国版は約4 GiBです。Dockerのビルドレイヤーや作業領域にも追加容量が必要です。ホスト側で Node.js や Python をインストールする必要はありません。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。
 
 ポートを変更する場合は `PORT=8081 docker compose up -d` を実行します。
 
@@ -120,7 +120,7 @@ docker compose up -d
 
 ### ビルドプロファイル
 
-通常の `npm run build` は Cloudflare 用のポータルを生成します。Docker ビルドと同じ構成をホストで生成する場合は `sh docker/build-static.sh` を実行します。全14件を `dist/` にまとめ、SwaggerとAPIを同じホストに向けます。原本との全件照合、APIパス、ページ分割仕様は共通です。住居データの出典・更新情報は `/v1/residences/metadata.json` と `/v1/residences-position/metadata.json` にあります。
+通常の `npm run build` は Cloudflare 用のポータルを生成します。Docker ビルドと同じ構成をホストで生成する場合は `sh docker/build-static.sh` を実行します。有効なデータセットを `dist/` にまとめ、SwaggerとAPIを同じホストに向けます。原本との全件照合、APIパス、ページ分割仕様は共通です。住居データの出典・更新情報は `/v1/residences/metadata.json` と `/v1/residences-position/metadata.json` にあります。
 
 ## Cloudflare Workers Builds
 
@@ -169,3 +169,14 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 | --- | --- | --- |
 | `neglegere-opendata-parcels` | `npm run build:parcels` | `npm run deploy:parcels` |
 | `neglegere-opendata-parcels-position` | `npm run build:parcels-position` | `npm run deploy:parcels-position` |
+
+
+### 法人番号・補助金データ
+
+ポータルのビルドは国税庁の全国版Unicode CSVを取り込みます。法人番号の取り込みを省く場合は `ENABLE_CORPORATIONS=0` を指定します。補助金を有効にするには、Cloudflare Workers Builds と GitHub Actions の両方で `ENABLE_SUBSIDIES=1` を変数に設定し、Gビズインフォのアクセストークンをシークレット `GBIZINFO_API_TOKEN` に登録します。
+
+取得例は `/v1/corporations/1234567890123.json` と `/v1/subsidies/1234567890123.json` です。同じ13桁の法人番号を渡せます。全国の取得索引は `/v1/corporations.json` と `/v1/subsidies.json` にあります。法人番号が空欄の補助金データも全国の取得経路に含めます。法人番号CSVにヘッダーがないため、国税庁のデータ定義にある項目名を使用します。
+
+ローカルで公式ZIPを使う場合は `CORPORATIONS_ZIP` と `GBIZINFO_SUBSIDIES_ZIP` にファイルパスを指定できます。Dockerで有効にする場合は `docker build --build-arg ENABLE_SUBSIDIES=1 --secret id=gbizinfo_token,env=GBIZINFO_API_TOKEN .` を実行します。
+
+出典は[国税庁 法人番号公表サイト](https://www.houjin-bangou.nta.go.jp/download/zenken/)と[経済産業省 Gビズインフォ](https://info.gbiz.go.jp/hojin/DownloadTop)です。neglegereがCSVをJSONへ加工しています。
