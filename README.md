@@ -248,3 +248,5 @@ e-Statの[日本標準商品分類](https://www.e-stat.go.jp/classifications/ter
 ### 新型コロナウイルス感染症の集計
 
 [厚生労働省の新型コロナウイルス感染症オープンデータ](https://www.mhlw.go.jp/stf/covid-19/open-data.html)の公開CSVを neglegere がJSONに変換して提供します。全件索引は新規陽性者数 `/v1/covid-19-confirmed-cases.json`、累積死亡者数 `/v1/covid-19-cumulative-deaths.json`、入院治療等を要する者等の推移 `/v1/covid-19-inpatient-care.json`、重症者数 `/v1/covid-19-severe-cases.json` です。原本の `Date` は、たとえば `/v1/covid-19-confirmed-cases/lookup/2020%2F1%2F16.json` に指定できます。公開CSVの収録は2023年5月までです。
+
+PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons.json`、検査機関の区分別の実施件数は `/v1/covid-19-pcr-test-counts.json` です。これら2件の原本の列名は `日付` です。たとえば `/v1/covid-19-pcr-tested-persons/lookup/2020%2F2%2F5.json` で検索できます。

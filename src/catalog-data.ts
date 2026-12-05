@@ -304,6 +304,22 @@ const catalogs = {
     publishedCsv: "https://covid19.mhlw.go.jp/public/opendata/severe_cases_daily.csv",
     example: "2020/5/9",
   },
+  "covid-19-pcr-tested-persons": {
+    ...covidHistory,
+    name: "新型コロナウイルス感染症のPCR検査実施人数",
+    key: "日付",
+    description: "全国の日別PCR検査実施人数を、原本の日付で取得できます。",
+    publishedCsv: "https://www.mhlw.go.jp/content/001060467.csv",
+    example: "2020/2/5",
+  },
+  "covid-19-pcr-test-counts": {
+    ...covidHistory,
+    name: "新型コロナウイルス感染症のPCR検査実施件数",
+    key: "日付",
+    description: "全国の日別PCR検査実施件数を、検査機関の区分別に原本の日付で取得できます。",
+    publishedCsv: "https://www.mhlw.go.jp/content/pcr_case_daily.csv",
+    example: "2020/2/18",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
