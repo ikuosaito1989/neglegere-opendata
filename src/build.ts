@@ -78,6 +78,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "government-bond-interest-rates"),
   buildCatalogData(out, "covid-19-confirmed-cases"),
   buildCatalogData(out, "covid-19-cumulative-deaths"),
+  buildCatalogData(out, "covid-19-inpatient-care"),
+  buildCatalogData(out, "covid-19-severe-cases"),
   buildCatalogData(out, "product-classification"),
   buildCatalogData(out, "household-income-expenditure-classification"),
   buildCatalogData(out, "traffic-accidents"),

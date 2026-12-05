@@ -290,6 +290,20 @@ const catalogs = {
     publishedCsv: "https://covid19.mhlw.go.jp/public/opendata/deaths_cumulative_daily.csv",
     example: "2020/5/9",
   },
+  "covid-19-inpatient-care": {
+    ...covidHistory,
+    name: "新型コロナウイルス感染症の入院治療等を要する者等の推移",
+    description: "全国・都道府県別の入院治療等を要する者、退院等、確認中の人数を、原本のDateで取得できます。",
+    publishedCsv: "https://covid19.mhlw.go.jp/public/opendata/requiring_inpatient_care_etc_daily.csv",
+    example: "2020/5/9",
+  },
+  "covid-19-severe-cases": {
+    ...covidHistory,
+    name: "新型コロナウイルス感染症の重症者数の推移",
+    description: "全国・都道府県別の重症者数を、原本のDateで取得できます。",
+    publishedCsv: "https://covid19.mhlw.go.jp/public/opendata/severe_cases_daily.csv",
+    example: "2020/5/9",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",

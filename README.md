@@ -245,6 +245,6 @@ e-Statの[日本標準商品分類](https://www.e-stat.go.jp/classifications/ter
 
 [財務省の国債金利情報](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)から、1974年以降の公開CSVを neglegere がJSONに変換して提供します。全件索引は `/v1/government-bond-interest-rates.json` です。原本の `基準日` をそのまま使い、`/v1/government-bond-interest-rates/lookup/S49.9.24.json` のように検索できます。原本の単位はパーセントです。
 
-### 新型コロナウイルス感染症の新規陽性者数・累積死亡者数
+### 新型コロナウイルス感染症の集計
 
-[厚生労働省の新型コロナウイルス感染症オープンデータ](https://www.mhlw.go.jp/stf/covid-19/open-data.html)の公開CSVを neglegere がJSONに変換して提供します。全件索引は `/v1/covid-19-confirmed-cases.json` と `/v1/covid-19-cumulative-deaths.json` です。原本の `Date` は、たとえば `/v1/covid-19-confirmed-cases/lookup/2020%2F1%2F16.json` に指定できます。公開CSVの収録は2023年5月までです。
+[厚生労働省の新型コロナウイルス感染症オープンデータ](https://www.mhlw.go.jp/stf/covid-19/open-data.html)の公開CSVを neglegere がJSONに変換して提供します。全件索引は新規陽性者数 `/v1/covid-19-confirmed-cases.json`、累積死亡者数 `/v1/covid-19-cumulative-deaths.json`、入院治療等を要する者等の推移 `/v1/covid-19-inpatient-care.json`、重症者数 `/v1/covid-19-severe-cases.json` です。原本の `Date` は、たとえば `/v1/covid-19-confirmed-cases/lookup/2020%2F1%2F16.json` に指定できます。公開CSVの収録は2023年5月までです。

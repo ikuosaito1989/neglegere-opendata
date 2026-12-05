@@ -128,7 +128,8 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
             ("weather-3-hour-precipitation", "観測所番号"), ("weather-6-hour-precipitation", "観測所番号"),
             ("weather-12-hour-precipitation", "観測所番号"), ("weather-48-hour-precipitation", "観測所番号"),
             ("weather-72-hour-precipitation", "観測所番号"), ("government-bond-interest-rates", "基準日"),
-            ("covid-19-confirmed-cases", "Date"), ("covid-19-cumulative-deaths", "Date")]
+            ("covid-19-confirmed-cases", "Date"), ("covid-19-cumulative-deaths", "Date"),
+            ("covid-19-inpatient-care", "Date"), ("covid-19-severe-cases", "Date")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
