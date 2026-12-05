@@ -9,7 +9,7 @@ export function catalogBucket(identifier: string) {
 
 export async function loadBusinessData(path: string, load: (path: string) => Promise<Response>) {
   const corporate = /^\/v1\/(corporations)\/(\d{13})\.json$/.exec(path);
-  const catalog = /^\/v1\/(schools|fertilizers)\/lookup\/([^/]+)\.json$/.exec(path);
+  const catalog = /^\/v1\/(schools|fertilizers|medical|pesticides)\/lookup\/([^/]+)\.json$/.exec(path);
   const match = corporate ?? catalog;
   if (!match) return load(path);
   const [, dataset, value] = match;

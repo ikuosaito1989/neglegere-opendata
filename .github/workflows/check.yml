@@ -32,6 +32,8 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run ${{ matrix.build }}
+        env:
+          ENABLE_PESTICIDES: ${{ matrix.build == 'build' && vars.ENABLE_PESTICIDES || '0' }}
       - name: Check API traversal
         if: matrix.build == 'build'
         run: |

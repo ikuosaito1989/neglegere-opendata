@@ -187,3 +187,9 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 | 肥料登録銘柄 | `/v1/fertilizers.json` | `登録番号` | [農林水産省](https://fertilizer-search.maff.go.jp/FertilizerRegistrationSearch) |
 
 全国索引から取得した行の識別子を `/v1/schools/lookup/A101110000012.json` や `/v1/fertilizers/lookup/生第158号.json` に指定します（日本語はURLエンコード）。同じ登録番号に複数行がある場合は原本順で返します。各データセットの `metadata.json` で、公式CSVごとの列名、表題行、全国索引内の行範囲を確認できます。
+
+### 医療機関・薬局情報と農薬登録情報
+
+医療機関・薬局情報の全国索引は `/v1/medical.json` です。厚生労働省の最新版に含まれる施設票、診療科・診療時間票、助産所、薬局のCSVを収録します。取得した行の `ID` を `/v1/medical/lookup/0111010000010.json` のように指定すると、同じIDを持つ全ての行を取得できます。 `/v1/medical/metadata.json` には各CSVの列名と行範囲があります。
+
+農薬登録情報を公開する場合は、[FAMICの再配信条件](https://www.acis.famic.go.jp/ddownload/DLyoushiki.htm) に従って事前に照会し、再配信の可否を確認してください。再配信が可能になったら、Cloudflare Workers Builds と GitHub Actions のビルド変数に `ENABLE_PESTICIDES=1` を設定できます。ローカルのビルドとDockerのビルド引数にも同じ変数を渡せます。データは全国索引 `/v1/pesticides.json` から取得でき、検索には原本の `登録番号` を渡します。

@@ -105,7 +105,11 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
 
-for dataset, key in (("schools", "学校コード"), ("fertilizers", "登録番号")):
+catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID")]
+if any(source["name"] == "農薬登録情報" for source in get("/v1/metadata.json")["sources"]):
+    catalogs.append(("pesticides", "登録番号"))
+
+for dataset, key in catalogs:
     base = "/v1/" + dataset
     definition = get("/apis/" + dataset + "/openapi.json")
     operation = definition["paths"][base + "/lookup/{" + key + "}.json"]["get"]
@@ -117,6 +121,8 @@ for dataset, key in (("schools", "学校コード"), ("fertilizers", "登録番�
     row = next(row for row in page if row[key])
     result = get(base + "/lookup/" + quote(row[key], safe="") + ".json")
     assert row in result and all(match[key] == row[key] for match in result)
+    if dataset == "medical":
+        assert "正式名称" in row and any("診療科目コード" in match for match in result)
     assert result[:sum(match[key] == row[key] for match in page)] == [
         match for match in page if match[key] == row[key]
     ]

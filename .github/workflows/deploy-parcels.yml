@@ -38,6 +38,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          ENABLE_PESTICIDES: ${{ vars.ENABLE_PESTICIDES }}
       - name: Verify both parcel Workers are live
         run: |
           for dataset in parcels parcels-position; do

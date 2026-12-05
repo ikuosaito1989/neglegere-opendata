@@ -5,6 +5,7 @@ COPY package*.json ./
 RUN npm ci
 COPY . .
 ARG ENABLE_CORPORATIONS=1
+ARG ENABLE_PESTICIDES=0
 RUN npm run check && npm test && sh docker/build-static.sh
 
 FROM node:24-bookworm-slim

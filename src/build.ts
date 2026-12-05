@@ -1,4 +1,4 @@
-import { buildCatalogData } from "./catalog-data.ts";
+import { buildCatalogData, pesticideAttribution } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
@@ -42,7 +42,12 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 const catalogSources = await Promise.all([
   buildCatalogData(out, "schools"),
   buildCatalogData(out, "fertilizers"),
+  buildCatalogData(out, "medical"),
 ]);
+
+if (process.env.ENABLE_PESTICIDES === "1") {
+  catalogSources.push(await buildCatalogData(out, "pesticides"));
+}
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[], publisher = "デジタル庁") {
@@ -291,15 +296,13 @@ const businessDatasets = businessSources.map(({ kind, columns, source }) => {
 
 const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const base = "/v1/" + kind;
-  const individual = kind === "schools";
-  const example = individual ? "A101110000012" : "生第158号";
   const models = [...new Map(columns.map(header => [JSON.stringify(header), sourceSchema(header, source.publisher)])).values()];
   const rows = { type: "array", items: models.length === 1 ? models[0] : { oneOf: models } };
   const strings = { type: "array", items: { type: "string" } };
   return {
     slug: kind,
     title: source.name + " API",
-    description: individual ? "全国の学校を学校コードで取得できます。" : "肥料の登録情報を登録番号で取得できます。",
+    description: source.description,
     source,
     paths: {
       [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/1.json"),
@@ -307,11 +310,12 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
         { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ]),
       [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
-        { name: key, in: "path", required: true, schema: { type: "string" }, example },
+        { name: key, in: "path", required: true, schema: { type: "string" }, example: source.example },
       ], `全国索引から取得した行の「${key}」の値を指定します。`),
       [base + "/metadata.json"]: officialDataOperation("公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
+          ...(kind === "pesticides" ? { attribution: { type: "string" } } : {}),
           files: {
             type: "array",
             items: {
@@ -427,13 +431,14 @@ for (const dataset of [...datasets, ...businessDatasets, ...catalogDatasets]) {
     ${"source" in dataset
       ? `<p>出典 <a href="${dataset.source.url}">${dataset.source.publisher}</a>のデータをneglegereが加工。 <a href="${dataset.source.terms}">利用規約</a></p>`
       : `<p>${traversalExample}</p>`}
+    ${dataset.slug === "pesticides" ? `<p>${pesticideAttribution}</p>` : ""}
     <p><a href="openapi.json">OpenAPI JSON</a></p>
     <div id="swagger-ui"></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   await json(base + "/openapi.json", {
     openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + traversalExample },
+    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (dataset.slug === "pesticides" ? pesticideAttribution : traversalExample) },
     servers: [{ url: "/" }],
     paths: withPagination(dataset.paths),
     components: { schemas },
