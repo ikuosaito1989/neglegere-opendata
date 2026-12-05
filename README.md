@@ -228,3 +228,7 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 ### 日本標準職業分類
 
 [e-Statの公式配布元](https://www.e-stat.go.jp/classifications/terms/20)から全分類のCSVを取得します。全国索引は `/v1/occupation-classification.json` です。行の `分類コード` は `/v1/occupation-classification/lookup/011.json` のようにそのまま使えます。原本の表題は `/v1/occupation-classification/metadata.json` にあり、CSVの注記行も元の順序で収録しています。
+
+### 日本標準商品分類・家計調査収支項目分類
+
+e-Statの[日本標準商品分類](https://www.e-stat.go.jp/classifications/terms/30)と[家計調査収支項目分類](https://www.e-stat.go.jp/classifications/terms/70)の公開CSVを、neglegere がJSONに変換して提供します。全件索引は `/v1/product-classification.json` と `/v1/household-income-expenditure-classification.json` です。原本の `分類コード` をそれぞれの `/lookup/{分類コード}.json` に指定すると、同じコードの行を元の順序で取得できます。CSVの表題はそれぞれの `metadata.json` にあります。
