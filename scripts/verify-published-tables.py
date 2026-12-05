@@ -1,0 +1,103 @@
+"""Compare complete published tables with the official CSV and emit a JSON record."""
+import argparse
+import csv
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+import re
+import subprocess
+from tempfile import TemporaryFile
+from urllib.parse import urlparse
+
+ORIGIN = "https://opendata.neglegere.com"
+TABLES = (
+    "annual-balance-of-payments",
+    "annual-balance-of-services",
+    "annual-primary-income-balance",
+    "annual-financial-account",
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def fetch(url):
+    with TemporaryFile() as headers:
+        body = subprocess.check_output([
+            "curl", "--fail", "--silent", "--show-error", "--compressed",
+            "--max-time", "30", "--retry", "2",
+            "--dump-header", f"/dev/fd/{headers.fileno()}", url,
+        ], pass_fds=(headers.fileno(),))
+        headers.seek(0)
+        fields = dict(
+            (key.lower(), value.strip())
+            for key, sep, value in (line.partition(b":") for line in headers.read().splitlines())
+            if sep
+        )
+    return body, fields
+
+
+def document(path):
+    return json.loads(fetch(ORIGIN + path)[0])
+
+
+def verify(slug):
+    base = "/v1/" + slug
+    index = document(base + ".json")
+    [metadata] = document(base + "/metadata.json")["files"]
+    source_url = metadata["url"]
+    parsed = urlparse(source_url)
+    require(parsed.scheme == "https" and parsed.netloc == "www.mof.go.jp", "Unexpected CSV origin")
+    original = fetch(source_url)[0]
+    expected = list(csv.reader(io.StringIO(original.decode("cp932"), newline=""), strict=True))
+    rows = []
+    requests = 0
+    for part in index["parts"]:
+        path = part["path"]
+        require(re.fullmatch(re.escape(base) + r"/pages/[1-9][0-9]*\.json", path), "Unexpected page path")
+        offset = part["start"]
+        end = offset + part["count"]
+        while offset < end:
+            body, fields = fetch(f"{ORIGIN}{path}?limit=100&offset={offset}")
+            batch = json.loads(body)
+            require(isinstance(batch, list) and 0 < len(batch) <= 100, "Unexpected page length")
+            require(len(body) <= 1048576, "Response exceeds 1 MiB")
+            offset += len(batch)
+            require(offset <= end, "Page exceeds the index range")
+            if offset < end:
+                require(fields.get(b"x-next-offset") == str(offset).encode(), "Unexpected pagination offset")
+            else:
+                require(b"x-next-offset" not in fields, "Unexpected extra page")
+            rows.extend(batch)
+            requests += 1
+
+    require(rows == expected, f"{slug}: published cells or row order differ from CSV")
+    require(len(rows) == index["rowCount"] == metadata["count"], f"{slug}: row count differs")
+    return {
+        "slug": slug,
+        "sourceUrl": source_url,
+        "csvSha256": hashlib.sha256(original).hexdigest(),
+        "rowCount": len(rows),
+        "httpPageRequests": requests,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("tables", nargs="*", choices=TABLES)
+    args = parser.parse_args()
+    before = document("/v1/metadata.json")["buildHash"]
+    results = [verify(slug) for slug in (args.tables or TABLES)]
+    require(document("/v1/metadata.json")["buildHash"] == before, "Production build changed during verification")
+    print(json.dumps({
+        "verifiedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "buildHash": before,
+        "tables": results,
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

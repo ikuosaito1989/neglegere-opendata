@@ -527,11 +527,49 @@ function page(title: string, description: string, path: string, content: string,
 
 const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
 
+const verification = JSON.parse(await readFile("site/verification.json", "utf8")) as {
+  verifiedAt: string;
+  buildHash: string;
+  tables: { slug: string; sourceUrl: string; csvSha256: string; rowCount: number; httpPageRequests: number }[];
+};
+const verifiedAt = new Date(verification.verifiedAt);
+const verifiedDate = new Intl.DateTimeFormat("ja-JP", {
+  dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
+}).format(verifiedAt);
+const verificationEntries = verification.tables.flatMap(record => {
+  const dataset = catalogDatasets.find(candidate => candidate.slug === record.slug);
+  const built = catalogSources.find(candidate => candidate.kind === record.slug);
+  if (!dataset || !built || !("tableCsv" in built.source)) return [];
+  const sourceHash = createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
+  const current = record.sourceUrl === built.source.tableCsv && sourceHash === built.hash;
+  return [{ record, dataset, current }];
+});
+
+await save("verification/index.html", page(
+  "データの検証結果 | neglegere",
+  "公式CSVと本番APIを全セル照合した結果、検証日時、確認に使ったコードを公開しています。",
+  "/verification/", `
+  <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
+  <h1>データの検証結果</h1>
+  <p class="intro">公式CSVを独立したパーサーで読み、ビルド時に公開用JSONと照合しています。下記は本番APIにアクセスし、取得索引から全ページを読み直して公式CSVと照合した記録です。</p>
+  <p>実施日時 <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time></p>
+  <p><a href="/verification/result.json">検証記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">検証スクリプト</a></p>
+  <ul class="verification-list">
+    ${verificationEntries.map(({ record, dataset, current }) => `<li id="${dataset.slug}">
+      <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
+      <p>全${record.rowCount.toLocaleString("ja-JP")}行・全セル・行順が一致（データページを${record.httpPageRequests}回取得）</p>
+      <p>${current ? "検証時と現在の公開版で原本CSVのSHA-256が一致" : "原本CSVが更新されたため、以下は過去の公開版の記録です。"}</p>
+      <p><a href="/v1/${dataset.slug}.json">本番APIの取得索引</a> · <a href="${record.sourceUrl}">公式CSV</a></p>
+      <details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>
+    </li>`).join("\n")}
+  </ul>`));
+await copyFile("site/verification.json", join(out, "verification/result.json"));
+
 await save("index.html", page("オープンデータ API | neglegere",
   "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
-  <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
+  <p><a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
   <ul class="catalog">
     ${portalDatasets.map(dataset => `<li><h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
   </ul>`));
@@ -548,7 +586,8 @@ for (const dataset of portalDatasets) {
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
-    <p><a href="openapi.json">OpenAPI JSON</a></p>
+    <p><a href="openapi.json">OpenAPI JSON</a>${verificationEntries.some(entry => entry.dataset.slug === dataset.slug)
+      ? ` · <a href="/verification/#${dataset.slug}">本番APIの検証結果</a>` : ""}</p>
     <div id="swagger-ui"${"binding" in dataset ? " data-dataset-worker" : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));

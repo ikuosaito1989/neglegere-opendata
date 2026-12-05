@@ -83,3 +83,18 @@ footer { border-top: 1px solid var(--rule); padding-block: 1.4rem; color: var(--
   }
   #swagger-ui .curl-command pre code { white-space: pre-wrap !important; }
 }
+
+.verification-list {
+  list-style: none;
+  padding: 0;
+  margin: 2rem 0 0;
+  border-top: 2px solid #171717;
+}
+.verification-list li {
+  padding-block: 1.2rem;
+  border-bottom: 1px solid var(--rule);
+}
+.verification-list h2 { margin: 0; font-size: 1.125rem; }
+.verification-list p { margin: .4rem 0; }
+.verification-list summary { cursor: pointer; }
+.verification-list code { overflow-wrap: anywhere; }

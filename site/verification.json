@@ -1,0 +1,34 @@
+{
+  "verifiedAt": "2026-12-05T23:38:30+00:00",
+  "buildHash": "583161654fde36baa67978bda42781249b5801b321eb008c3533e4dc3ecc0b84",
+  "tables": [
+    {
+      "slug": "annual-balance-of-payments",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-1/6s-1-1.csv",
+      "csvSha256": "cda0dc1f08cb754ede4c486924edb8fc01209e775271349af8c94ec4e086d70f",
+      "rowCount": 127,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "annual-balance-of-services",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-2/6s-2-1.csv",
+      "csvSha256": "796034a6bbc7e831a1dfff9e441bddecfc5edf06c1d2a3850b28d8b65ede4e05",
+      "rowCount": 122,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "annual-primary-income-balance",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-3/6s-3-1.csv",
+      "csvSha256": "7688e2385938ee351314282293ae76550a374f1878954ad6861fc062b6f4a4dc",
+      "rowCount": 124,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "annual-financial-account",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-4/6s-4-1.csv",
+      "csvSha256": "d776da7d9f9e387f934c2a770bfc119d80db097e615f72d9eeae3b4e5a355ed8",
+      "rowCount": 124,
+      "httpPageRequests": 2
+    }
+  ]
+}
