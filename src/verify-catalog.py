@@ -20,6 +20,26 @@ def extract(source, destination):
         print(json.dumps([entry.filename, f"{year:04d}-{month:02d}-{day:02d}"]))
 
 
+def extract_childcare(source, work):
+    files = []
+    with ZipFile(source, metadata_encoding="cp932") as archive:
+        for i, entry in enumerate(archive.infolist()):
+            if entry.is_dir():
+                continue
+            if not entry.filename.lower().endswith(".csv"):
+                raise ValueError(f"Unexpected childcare archive member: {entry.filename}")
+            path = Path(work) / f"source-{i}.csv"
+            with archive.open(entry) as original, path.open("wb") as output:
+                shutil.copyfileobj(original, output)
+            year, month, day, *_ = entry.date_time
+            files.append({"filename": entry.filename, "path": str(path),
+                          "lastModified": f"{year:04d}-{month:02d}-{day:02d}"})
+    if not files:
+        raise ValueError("No CSV files in the childcare release")
+    print(json.dumps(files))
+
+
+
 def verify(root, dataset, key, preamble_rows, page_size, *sources):
     root = Path(root)
 
@@ -28,7 +48,10 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
 
     prefix = f"v1/{dataset}"
     index = read(f"{prefix}.json")
-    metadata = read(f"{prefix}/metadata.json")["files"]
+    metadata = read(f"{prefix}/metadata.json")
+    positional = dataset == "childcare-facilities"
+    schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
+    classifications = {}
     hazard_columns = ["洪水", "崖崩れ、土石流及び地滑り", "高潮", "地震", "津波", "大規模な火事", "内水氾濫", "火山現象"]
     hazards = {column: [] for column in hazard_columns} if dataset == "emergency-evacuation-sites" else {}
     lookup = {}
@@ -36,13 +59,14 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     remaining = iter(index["parts"])
     page = []
     pages = 0
-    for source, file in zip(sources, metadata, strict=True):
-        with open(source, encoding="utf-8-sig", newline="") as original:
+    for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
+        with open(source, encoding="cp932" if positional else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
             columns = next(records)
-            if columns != file["columns"]:
+            expected_columns = schemas[file["schema"]] if positional else file["columns"]
+            if columns != expected_columns or (positional and file["id"] != file_id):
                 raise ValueError("CSV header differs")
             start = count
             if file["start"] != start:
@@ -59,7 +83,15 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                     if len(page) != min(int(page_size), index["rowCount"] - count):
                         raise ValueError(f"Incorrect page size for {path}")
                 actual = page.pop()
-                if list(actual) != columns or list(actual.values()) != values:
+                if positional:
+                    expected = {"file": file_id, "values": values}
+                    if actual != expected:
+                        raise ValueError(f"{path}: row {count + 1} differs from {source}")
+                    row = dict(zip(columns, values, strict=True))
+                    for selection in ([row["施設の所在地 都道府県"], row["施設の所在地 市区町村"]], [row["施設類型"]]):
+                        key_string = json.dumps(selection, ensure_ascii=False, separators=(",", ":"))
+                        classifications.setdefault(key_string, []).append(count)
+                elif list(actual) != columns or list(actual.values()) != values:
                     raise ValueError(f"{path}: row {count + 1} differs from {source}")
                 code = values[key_index]
                 if code:
@@ -92,12 +124,31 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             actual.extend(range(page_start + first, page_start + end))
         if index["hazard"] != column or index["rowCount"] != len(expected) or actual != expected:
             raise ValueError(f"Disaster index differs for {column}")
+    if positional:
+        checked = set()
+        for file in (root / directory / "filters").glob("*.json"):
+            for selection, parts in json.loads(file.read_text(encoding="utf-8")).items():
+                actual = []
+                for part in parts:
+                    page_start, size = starts[part["path"]]
+                    first = part["start"]
+                    end = first + part["count"]
+                    if not 0 <= first < end <= size:
+                        raise ValueError(f"Invalid childcare filter range for {selection}")
+                    actual.extend(range(page_start + first, page_start + end))
+                if selection in checked or str(sum(map(ord, selection)) % 256) != file.stem or actual != classifications[selection]:
+                    raise ValueError(f"Childcare filter differs for {selection}")
+                checked.add(selection)
+        if checked != classifications.keys():
+            raise ValueError("Childcare filter indexes are incomplete")
     print(f"Verified {count:,} {dataset} rows and identifier indexes against the official CSV.")
 
 
 mode, *args = sys.argv[1:]
 if mode == "extract":
     extract(*args)
+elif mode == "extract-childcare":
+    extract_childcare(*args)
 elif mode == "verify":
     verify(*args)
 else:

@@ -1,3 +1,4 @@
+import { childcareCatalog, downloadChildcare } from "./childcare-source.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -8,7 +9,7 @@ import { promisify } from "node:util";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parse } from "csv-parse";
-import { businessPageRows, catalogBucket } from "./business-lookup.ts";
+import { businessPageRows, catalogBucket, childcarePageRows } from "./business-lookup.ts";
 import { json } from "./municipal-data.ts";
 
 const execute = promisify(execFile);
@@ -45,6 +46,27 @@ const catalogs = {
     description: "被災者が一定期間滞在する指定避難所を、共通IDで取得できます。",
     example: "E0110000001111",
     filename: "mergeFromCity_1.csv",
+  },
+  "childcare-facilities": {
+    url: childcareCatalog,
+    name: "ここdeサーチの教育・保育施設",
+    publisher: "福祉医療機構",
+    terms: "https://www.wam.go.jp/content/wamnet/pcpub/jidou/kdmsyspub/public/kd003.html",
+    key: "事業所番号",
+    preambleRows: 0,
+    description: "全国の教育・保育施設を事業所番号、市区町村、施設類型から探せます。",
+    example: "3520251000174",
+    notice: "出典は子ども・子育て支援情報公表システム「ここdeサーチ」です。列名の重複や列順を保持するため、行の values は原本の列順の配列で返します。file は metadata.json 内のファイル番号です。",
+  },
+  "municipal-open-data": {
+    url: "https://www.digital.go.jp/resources/data_local_governments",
+    name: "オープンデータ取組済自治体一覧",
+    publisher: "デジタル庁",
+    terms: "https://www.digital.go.jp/copyright-policy",
+    key: "団体コード",
+    preambleRows: 0,
+    description: "自治体のオープンデータ掲載先や取組情報を団体コードで取得できます。",
+    example: "010006",
   },
   "care-providers": {
     ...careSource,
@@ -123,8 +145,8 @@ async function downloadArchive(url: string, work: string, i: number): Promise<In
   return { url, filename, path, lastModified };
 }
 
-async function* decode(path: string, hash: ReturnType<typeof createHash>) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+async function* decode(path: string, encoding: string, hash: ReturnType<typeof createHash>) {
+  const decoder = new TextDecoder(encoding, { fatal: true });
   for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
     hash.update(chunk);
     yield decoder.decode(chunk, { stream: true });
@@ -134,11 +156,20 @@ async function* decode(path: string, hash: ReturnType<typeof createHash>) {
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
-    if ("filename" in catalog) {
+    const positional = kind === "childcare-facilities";
+    if (positional) {
+      inputs = await downloadChildcare(work);
+    } else if (kind === "municipal-open-data") {
+      const links = [...new Set(Array.from(html.matchAll(/href="(\/assets\/[^"<>]+_lg_list_[^"<>]+\.csv)"/gi), match => match[1]))];
+      if (links.length !== 1) throw new Error("Could not uniquely identify the official full municipality list");
+      const input = await downloadCsv(new URL(links[0], catalog.url).href, work, 0);
+      const date = input.filename.match(/^(\d{4})(\d{2})(\d{2})_/);
+      inputs = [{ ...input, lastModified: date ? date.slice(1).join("-") : input.lastModified }];
+    } else if ("filename" in catalog) {
       const url = new URL("../defaultFtpData/csv/" + catalog.filename, catalog.url).href;
       inputs = [await downloadCsv(url, work, 0)];
     } else if (kind === "care-providers") {
@@ -203,6 +234,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     }
 
     const prefix = `v1/${kind}`;
+    const pageSize = positional ? childcarePageRows : businessPageRows;
     const parts: { path: string; start: number; count: number }[] = [];
     const files: { filename: string; url: string; preamble: string[][]; columns: string[]; start: number; count: number }[] = [];
     const hazards = kind === "emergency-evacuation-sites"
@@ -210,7 +242,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       : [];
     const snapshots: string[] = [];
     const buckets = new Map<number, Map<string, number[]>>();
-    let rows: Record<string, string>[] = [];
+    type Row = Record<string, string> | { file: number; values: string[] };
+    const classifications = new Map<string, typeof parts>();
+    let rows: Row[] = [];
     let rowCount = 0;
     async function flush() {
       const path = `${prefix}/pages/${parts.length + 1}.json`;
@@ -219,7 +253,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       for (const hazard of hazards) {
         let range: (typeof parts)[number] | undefined;
         for (const [start, row] of rows.entries()) {
-          if (row[hazard.column] !== "1") {
+          if ((row as Record<string, string>)[hazard.column] !== "1") {
             range = undefined;
             continue;
           }
@@ -234,15 +268,25 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       rows = [];
     }
     const hashes: string[] = [];
+    const indexClassification = (selection: string[], start: number) => {
+      const key = JSON.stringify(selection);
+      const path = `/${prefix}/pages/${parts.length + 1}.json`;
+      const ranges = classifications.get(key) ?? [];
+      const previous = ranges.at(-1);
+      if (previous?.path === path && previous.start + previous.count === start) previous.count++;
+      else ranges.push({ path, start, count: 1 });
+      classifications.set(key, ranges);
+    };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, hash));
+      const input = Readable.from(decode(path, positional ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
       const preamble: string[][] = [];
       let columns: string[] | undefined;
       let key = -1;
+      let classificationColumns: number[] = [];
       const start = rowCount;
       for await (const record of records) {
         if (preamble.length < catalog.preambleRows) {
@@ -252,12 +296,22 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         if (!columns) {
           columns = record;
           key = columns.indexOf(catalog.key);
-          if (key < 0 || new Set(columns).size !== columns.length || columns.some(column => !column)) {
+          if (key < 0 || (!positional && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
             throw new Error(`Unexpected CSV header: ${filename}`);
+          }
+          if (positional) {
+            classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
+            if (classificationColumns.includes(-1)) throw new Error(`Missing childcare classification columns: ${filename}`);
           }
           continue;
         }
-        const row = Object.fromEntries(columns.map((column, i) => [column, record[i]]));
+        const row = positional ? { file: files.length + 1, values: record }
+          : Object.fromEntries(columns.map((column, i) => [column, record[i]]));
+        if (positional) {
+          const [prefecture, municipality, type] = classificationColumns.map(i => record[i]);
+          indexClassification([prefecture, municipality], rows.length);
+          indexClassification([type], rows.length);
+        }
         if (Buffer.byteLength(JSON.stringify(row)) + 2 > 1024 * 1024) throw new Error("CSV row exceeds API response limit");
         const identifier = record[key];
         if (identifier) {
@@ -270,9 +324,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         }
         rows.push(row);
         rowCount++;
-        if (rows.length === businessPageRows) await flush();
+        if (rows.length === pageSize) await flush();
       }
-      if (!columns || rowCount === start) throw new Error(`Empty CSV: ${filename}`);
+      if (!columns || (!positional && rowCount === start)) throw new Error(`Empty CSV: ${filename}`);
       files.push({ filename, url, preamble, columns, start, count: rowCount - start });
       snapshots.push(path);
       hashes.push(hash.digest("hex"));
@@ -285,14 +339,41 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     for (const [i, { column, ...index }] of hazards.entries()) {
       await json(out, `${prefix}/disasters/${i + 1}.json`, { hazard: column, ...index });
     }
-    await json(out, prefix + "/metadata.json", { files, ...("notice" in catalog ? { notice: catalog.notice } : {}) });
+    const schemaIds = new Map<string, number>();
+    const schemas: { id: number; columns: string[] }[] = [];
+    const descriptions = positional ? files.map(({ columns, ...file }, i) => {
+      const key = JSON.stringify(columns);
+      let schema = schemaIds.get(key);
+      if (schema === undefined) {
+        schema = schemas.length + 1;
+        schemas.push({ id: schema, columns });
+        schemaIds.set(key, schema);
+      }
+      return { ...file, id: i + 1, schema };
+    }) : files;
+    if (positional) {
+      const buckets = new Map<number, Record<string, typeof parts>>();
+      for (const [key, parts] of classifications) {
+        const bucket = catalogBucket(key);
+        const indexes = buckets.get(bucket) ?? {};
+        indexes[key] = parts;
+        buckets.set(bucket, indexes);
+      }
+      for (const [bucket, indexes] of buckets) {
+        await json(out, `internal/business/${kind}/filters/${bucket}.json`, indexes);
+      }
+    }
+    await json(out, prefix + "/metadata.json", {
+      files: descriptions, ...(positional ? { schemas } : {}),
+      ...("notice" in catalog ? { notice: catalog.notice } : {}),
+    });
     const { stdout } = await execute("python3", [
-      "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(businessPageRows), ...snapshots,
+      "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(pageSize), ...snapshots,
     ]);
     console.log(stdout.trim());
     const dates = inputs.map(input => input.lastModified).filter((date): date is string => date !== null);
     return {
-      kind, key: catalog.key, columns: files.map(file => file.columns),
+      kind, key: catalog.key, columns: positional ? [] : files.map(file => file.columns),
       source: { ...catalog, lastModified: dates.sort().at(-1) ?? null },
       hash: createHash("sha256").update(JSON.stringify(hashes)).digest("hex"),
     };

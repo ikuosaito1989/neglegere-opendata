@@ -1,4 +1,5 @@
 export const businessPageRows = 2048;
+export const childcarePageRows = 512;
 export const corporateBucket = (number: string) => number.slice(1, 5);
 
 export function catalogBucket(identifier: string) {
@@ -7,9 +8,30 @@ export function catalogBucket(identifier: string) {
   return sum % 256;
 }
 
+async function loadChildcareFilter(raw: string[], load: (path: string) => Promise<Response>) {
+  let selection: string[];
+  try {
+    selection = raw.map(decodeURIComponent);
+  } catch {
+    return Response.json({ error: "Invalid filter encoding" }, { status: 400 });
+  }
+  const key = JSON.stringify(selection);
+  const index = await load(`/internal/business/childcare-facilities/filters/${catalogBucket(key)}.json`);
+  if (!index.ok && index.status !== 404) return index;
+  const parts = index.ok
+    ? (await index.json() as Record<string, { path: string; start: number; count: number }[]>)[key] ?? []
+    : [];
+  if (index.status === 404) await index.body?.cancel();
+  return Response.json({ rowCount: parts.reduce((total, item) => total + item.count, 0), parts });
+}
+
 export async function loadBusinessData(path: string, load: (path: string) => Promise<Response>) {
+  const municipality = /^\/v1\/childcare-facilities\/municipalities\/([^/]+)\/([^/]+)\.json$/.exec(path);
+  if (municipality) return loadChildcareFilter(municipality.slice(1), load);
+  const type = /^\/v1\/childcare-facilities\/facility-types\/([^/]+)\.json$/.exec(path);
+  if (type) return loadChildcareFilter(type.slice(1), load);
   const corporate = /^\/v1\/(corporations)\/(\d{13})\.json$/.exec(path);
-  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places)\/lookup\/([^/]+)\.json$/.exec(path);
+  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data)\/lookup\/([^/]+)\.json$/.exec(path);
   const match = corporate ?? catalog;
   if (!match) return load(path);
   const [, dataset, value] = match;
@@ -32,17 +54,18 @@ export async function loadBusinessData(path: string, load: (path: string) => Pro
   const entries = await index.json() as Record<string, number[]>;
   const positions = Object.hasOwn(entries, identifier) ? entries[identifier] : [];
   const matches: unknown[] = [];
+  const pageSize = dataset === "childcare-facilities" ? childcarePageRows : businessPageRows;
   let previous = 0;
   let rows: unknown[] = [];
   for (const position of positions) {
-    const page = Math.floor(position / businessPageRows) + 1;
+    const page = Math.floor(position / pageSize) + 1;
     if (previous !== page) {
       const response = await load(`/v1/${dataset}/pages/${page}.json`);
       if (!response.ok) throw new Error("Business lookup points to an unavailable data page");
       rows = await response.json() as unknown[];
       previous = page;
     }
-    matches.push(rows[position % businessPageRows]);
+    matches.push(rows[position % pageSize]);
   }
   return Response.json(matches);
 }

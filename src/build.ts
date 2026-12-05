@@ -47,6 +47,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "designated-shelters"),
   buildCatalogData(out, "care-providers"),
   buildCatalogData(out, "community-gathering-places"),
+  buildCatalogData(out, "childcare-facilities"),
+  buildCatalogData(out, "municipal-open-data"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -307,8 +309,15 @@ const businessDatasets = businessSources.map(({ kind, columns, source }) => {
 const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const base = "/v1/" + kind;
   const models = [...new Map(columns.map(header => [JSON.stringify(header), sourceSchema(header, source.publisher)])).values()];
-  const rows = { type: "array", items: models.length === 1 ? models[0] : { oneOf: models } };
   const strings = { type: "array", items: { type: "string" } };
+  const id = { type: "integer", minimum: 1 };
+  const childcare = kind === "childcare-facilities";
+  const model = childcare ? {
+    type: "object", required: ["file", "values"], additionalProperties: false,
+    properties: { file: id, values: strings },
+  } : models.length === 1 ? models[0] : { oneOf: models };
+  const rows = { type: "array", items: model };
+  const parameter = (name: string, example: string) => ({ name, in: "path", required: true, schema: { type: "string" }, example });
   return {
     slug: kind,
     title: source.name + " API",
@@ -331,16 +340,27 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
           },
         ),
       } : {}),
+      ...(childcare ? {
+        [base + "/municipalities/{施設の所在地 都道府県}/{施設の所在地 市区町村}.json"]: {
+          get: { ...townIndexPath("所在地の都道府県・市区町村別の取得索引", base + "/pages/1.json").get,
+            parameters: [parameter("施設の所在地 都道府県", "山口県"), parameter("施設の所在地 市区町村", "宇部市")] },
+        },
+        [base + "/facility-types/{施設類型}.json"]: townIndexPath("施設類型別の取得索引", base + "/pages/1.json", {
+          name: "施設類型", schema: { type: "string", example: "保育所" },
+        }),
+      } : {}),
       [base + "/metadata.json"]: officialDataOperation("公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
           ...("notice" in source ? { notice: { type: "string" } } : {}),
+          ...(childcare ? { schemas: { type: "array", items: { type: "object", properties: { id, columns: strings } } } } : {}),
           files: {
             type: "array",
             items: {
               type: "object",
               properties: {
-                filename: { type: "string" }, url: { type: "string" }, columns: strings,
+                filename: { type: "string" }, url: { type: "string" },
+                ...(childcare ? { id, schema: id } : { columns: strings }),
                 preamble: { type: "array", items: strings },
                 start: { type: "integer", minimum: 0 }, count: { type: "integer", minimum: 1 },
               },

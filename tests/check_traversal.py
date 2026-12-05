@@ -113,7 +113,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
-            ("care-providers", "No"), ("community-gathering-places", "市区町村コード")]
+            ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -132,6 +132,45 @@ for dataset, key in catalogs:
     assert result[:sum(match[key] == row[key] for match in page)] == [
         match for match in page if match[key] == row[key]
     ]
+
+
+childcare_path = "/v1/childcare-facilities"
+childcare_index = get(childcare_path + ".json")
+childcare_metadata = get(childcare_path + "/metadata.json")
+childcare_headers = {schema["id"]: schema["columns"] for schema in childcare_metadata["schemas"]}
+childcare_files = {file["id"]: file for file in childcare_metadata["files"]}
+assert sum(file["count"] for file in childcare_files.values()) == childcare_index["rowCount"]
+assert sum(part["count"] for part in childcare_index["parts"]) == childcare_index["rowCount"]
+assert any(header.count("備考") > 1 for header in childcare_headers.values())
+
+
+def childcare_value(row, column):
+    header = childcare_headers[childcare_files[row["file"]]["schema"]]
+    assert len(row["values"]) == len(header)
+    return row["values"][header.index(column)]
+
+
+first_part = childcare_index["parts"][0]
+status, body, _ = request(first_part["path"] + "?limit=1")
+assert status == 200
+first_childcare = json.loads(body)[0]
+number = childcare_value(first_childcare, "事業所番号")
+assert first_childcare in get(childcare_path + "/lookup/" + quote(number, safe="") + ".json")
+for segment, columns in (
+    ("municipalities", ["施設の所在地 都道府県", "施設の所在地 市区町村"]),
+    ("facility-types", ["施設類型"]),
+):
+    values = [childcare_value(first_childcare, column) for column in columns]
+    url = childcare_path + "/" + segment + "/" + "/".join(quote(value, safe="") for value in values) + ".json"
+    status, body, _ = request(url + "?limit=1")
+    assert status == 200, url
+    matching = json.loads(body)
+    assert matching["rowCount"] > 0 and matching["parts"], url
+    part = matching["parts"][0]
+    status, body, _ = request(f'{part["path"]}?limit=1&offset={part["start"]}')
+    assert status == 200
+    row = json.loads(body)[0]
+    assert [childcare_value(row, column) for column in columns] == values
 
 
 hazard_base = "/v1/emergency-evacuation-sites"

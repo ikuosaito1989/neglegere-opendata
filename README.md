@@ -208,3 +208,8 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 | 通いの場 | `/v1/community-gathering-places.json` | `市区町村コード` | [厚生労働省](https://www.mhlw.go.jp/stf/kayoinoba_opendata_00002.html) |
 
 取得した行の値は `/v1/care-providers/lookup/0170101950.json`、`/v1/community-gathering-places/lookup/012033.json` のようにそのまま指定できます。元CSVごとの配布URLと行範囲は各データセットの `metadata.json` にあります。出典は厚生労働省「介護サービス情報公表システム」です。
+
+### 教育・保育施設とオープンデータ取組済自治体
+
+- [ここdeサーチの教育・保育施設](https://www.wam.go.jp/kokodesearch/ANN010100E00.do)の全国索引は `/v1/childcare-facilities.json` です。認可・認可外の公式CSVを収録し、各行を `{file, values}` で返します。 `metadata.json` の `files` でファイル番号を引き、その `schema` と同じIDを `schemas` から探すと、重複も含めて原本順の列名を取得できます。 `事業所番号` による検索と、所在地・施設類型別の取得索引はSwaggerに記載しています。
+- [デジタル庁のオープンデータ取組済自治体一覧](https://www.digital.go.jp/resources/data_local_governments)の全国索引は `/v1/municipal-open-data.json` です。行に含まれる `団体コード` は `/v1/municipal-open-data/lookup/010006.json` のようにそのまま検索に使えます。
