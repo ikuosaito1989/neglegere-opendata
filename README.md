@@ -222,3 +222,7 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 ### 公共用水域・周辺土壌と地下水の放射性物質モニタリング
 
 [環境省の公式配布ページ](https://www.env.go.jp/air/rmcm/result/moe_water_ex-results.html)から、公共用水域・周辺土壌と地下水の最新年度の確定値CSVを取り込みます。全国索引は `/v1/surface-water-radiation.json` と `/v1/groundwater-radiation.json` です。行の `No` は、それぞれの `/lookup/{No}.json` に指定できます。収録年度と原本ファイルは各APIの `metadata.json` で確認できます。
+
+### 日本標準職業分類
+
+[e-Statの公式配布元](https://www.e-stat.go.jp/classifications/terms/20)から全分類のCSVを取得します。全国索引は `/v1/occupation-classification.json` です。行の `分類コード` は `/v1/occupation-classification/lookup/011.json` のようにそのまま使えます。原本の表題は `/v1/occupation-classification/metadata.json` にあり、CSVの注記行も元の順序で収録しています。

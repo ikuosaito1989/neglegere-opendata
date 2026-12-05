@@ -55,6 +55,16 @@ const catalogs = {
     description: "地下水の放射性物質モニタリング確定値を、原本のNoで取得できます。",
     radiationColumn: "地下水",
   },
+  "occupation-classification": {
+    url: "https://www.e-stat.go.jp/classifications/terms/20",
+    name: "日本標準職業分類",
+    publisher: "総務省（e-Stat）",
+    terms: "https://www.e-stat.go.jp/terms-of-use",
+    key: "分類コード",
+    preambleRows: 1,
+    description: "日本標準職業分類の項目名・説明・事例・不適合事例を分類コードで取得できます。",
+    example: "011",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -231,6 +241,18 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!release) throw new Error("No official final radiation monitoring CSV is available");
       releaseYear = String(release.year);
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
+    } else if (kind === "occupation-classification") {
+      const revision = html.match(/var kaiteiCode = "(\d+)";/)?.[1];
+      if (!revision) throw new Error("Could not identify the official occupation classification revision");
+      const url = new URL("/term/download", catalog.url);
+      // Use the public 「すべて表示」 CSV export to include every classification level.
+      url.search = new URLSearchParams({
+        bKbn: "20", kaiteiCode: revision, charset: "UTF-8", bom: "1", searchMethod: "keyword",
+        searchWord: "", komokuSearchFlg: "1", info1SearchFlg: "1", info2SearchFlg: "1",
+        info3SearchFlg: "", info4SearchFlg: "", info5SearchFlg: "", info6SearchFlg: "",
+      }).toString();
+      const file = await downloadCsv(url.href, work, 0);
+      inputs = [{ ...file, filename: `occupation-classification-${revision}.csv` }];
     } else if (kind === "isil") {
       const links = Array.from(html.matchAll(/href="(\/file\/library\/isil\/isil_(libraries_public|libraries|museums|archives|deleted)_(\d{8})_J\.csv)"/g));
       const date = links.map(link => link[3]).sort().at(-1);
@@ -372,7 +394,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
       const input = Readable.from(decode(path, positional || traffic || radiation ? "shift_jis" : "utf-8", hash));
-      const parser = parse({ skip_empty_lines: true });
+      const parser = parse({ skip_empty_lines: true, relax_column_count: catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
       const preamble: string[][] = [];
@@ -404,6 +426,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           }
           continue;
         }
+        if (record.length !== columns.length) throw new Error(`Unexpected CSV row width: ${filename}`);
         if (radiation && record[columns.indexOf("年度")] !== releaseYear) {
           throw new Error(`Radiation monitoring CSV year differs from the official listing: ${filename}`);
         }

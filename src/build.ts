@@ -51,6 +51,7 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "childcare-facilities"),
   buildCatalogData(out, "municipal-open-data"),
   buildCatalogData(out, "isil"),
+  buildCatalogData(out, "occupation-classification"),
   buildCatalogData(out, "traffic-accidents"),
   buildCatalogData(out, "surface-water-radiation"),
   buildCatalogData(out, "groundwater-radiation"),

@@ -114,7 +114,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
             ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL"),
-            ("surface-water-radiation", "No"), ("groundwater-radiation", "No")]
+            ("surface-water-radiation", "No"), ("groundwater-radiation", "No"), ("occupation-classification", "分類コード")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -126,7 +126,7 @@ for dataset, key in catalogs:
     metadata = get(base + "/metadata.json")
     assert sum(file["count"] for file in metadata["files"]) == index["rowCount"]
     page = get(index["parts"][0]["path"])
-    row = next(row for row in page if row[key])
+    row = next(row for row in page if row[key].strip())
     result = get(base + "/lookup/" + quote(row[key], safe="") + ".json")
     assert row in result and all(match[key] == row[key] for match in result)
     if dataset.endswith("-radiation"):
