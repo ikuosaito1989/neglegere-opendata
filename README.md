@@ -239,4 +239,8 @@ e-Statの[日本標準商品分類](https://www.e-stat.go.jp/classifications/ter
 
 ### 気象庁の全国気温・風速・降水量・積雪
 
-[気象庁「最新の気象データ」のCSV](https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html)を neglegere がJSONに変換して提供します。全件索引は最高気温 `/v1/weather-maximum-temperature.json`、最低気温 `/v1/weather-minimum-temperature.json`、最大風速 `/v1/weather-maximum-wind.json`、最大瞬間風速 `/v1/weather-maximum-wind-gust.json`、降水量全要素 `/v1/weather-precipitation.json`、日降水量 `/v1/weather-daily-precipitation.json`、降水量の詳細（1・3・6・12・24・48時間） `/v1/weather-{時間数}-hour-precipitation.json`、積雪の深さ `/v1/weather-snow-depth.json`、最深積雪 `/v1/weather-maximum-snow-depth.json`、降雪量（3・6・12・24・48・72時間） `/v1/weather-{時間数}-hour-snowfall.json` です。原本の `観測所番号` を各APIの `/lookup/{観測所番号}.json` に指定できます。各行の現在時刻欄は収録した気象データの時点です。日付を含む列名も原本どおりに収録します。リアルタイムの値は気象庁を参照してください。
+[気象庁「最新の気象データ」のCSV](https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html)を neglegere がJSONに変換して提供します。全件索引は最高気温 `/v1/weather-maximum-temperature.json`、最低気温 `/v1/weather-minimum-temperature.json`、最大風速 `/v1/weather-maximum-wind.json`、最大瞬間風速 `/v1/weather-maximum-wind-gust.json`、降水量全要素 `/v1/weather-precipitation.json`、日降水量 `/v1/weather-daily-precipitation.json`、降水量の詳細（1・3・6・12・24・48・72時間） `/v1/weather-{時間数}-hour-precipitation.json`、積雪の深さ `/v1/weather-snow-depth.json`、最深積雪 `/v1/weather-maximum-snow-depth.json`、降雪量（3・6・12・24・48・72時間） `/v1/weather-{時間数}-hour-snowfall.json` です。原本の `観測所番号` を各APIの `/lookup/{観測所番号}.json` に指定できます。各行の現在時刻欄は収録した気象データの時点です。日付を含む列名も原本どおりに収録します。リアルタイムの値は気象庁を参照してください。
+
+### 国債金利情報
+
+[財務省の国債金利情報](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)から、1974年以降の公開CSVを neglegere がJSONに変換して提供します。全件索引は `/v1/government-bond-interest-rates.json` です。原本の `基準日` をそのまま使い、`/v1/government-bond-interest-rates/lookup/S49.9.24.json` のように検索できます。原本の単位はパーセントです。

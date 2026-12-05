@@ -250,6 +250,23 @@ const catalogs = {
     description: "48時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre48h00_rct.csv",
   },
+  "weather-72-hour-precipitation": {
+    ...jmaObservation,
+    name: "全国の72時間降水量（気象庁）",
+    description: "72時間降水量、観測日の日最大値、観測史上1位の記録を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/pre72h00_rct.csv",
+  },
+  "government-bond-interest-rates": {
+    url: "https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm",
+    name: "国債金利情報（財務省）",
+    publisher: "財務省",
+    terms: "https://www.mof.go.jp/about_mof/notice/index.html",
+    key: "基準日",
+    preambleRows: 1,
+    description: "1974年以降の国債金利を、原本の基準日で取得できます。",
+    notice: "財務省の公開CSVを neglegere がJSONに変換しています。単位はパーセントです。",
+    example: "S49.9.24",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -428,6 +445,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
     } else if ("observationCsv" in catalog) {
       inputs = [await downloadCsv(catalog.observationCsv, work, 0)];
+    } else if (kind === "government-bond-interest-rates") {
+      const link = html.match(/href="(data\/jgbcm_all\.csv)"/)?.[1];
+      if (!link) throw new Error("Could not find the official government bond interest rates CSV");
+      inputs = [await downloadCsv(new URL(link, catalog.url).href, work, 0)];
     } else if (kind === "national-holidays") {
       const link = html.match(/href="(syukujitsu\.csv)"/)?.[1];
       if (!link) throw new Error("Could not find the official holiday CSV");
@@ -584,7 +605,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional || traffic || radiation || kind === "national-holidays" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, positional || traffic || radiation || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true, relax_column_count: catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
