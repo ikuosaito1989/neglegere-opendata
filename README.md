@@ -226,11 +226,3 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 ### 日本標準職業分類
 
 [e-Statの公式配布元](https://www.e-stat.go.jp/classifications/terms/20)から全分類のCSVを取得します。全国索引は `/v1/occupation-classification.json` です。行の `分類コード` は `/v1/occupation-classification/lookup/011.json` のようにそのまま使えます。原本の表題は `/v1/occupation-classification/metadata.json` にあり、CSVの注記行も元の順序で収録しています。
-
-### 福岡市の公衆浴場・旅館業営業許可施設
-
-福岡市公式カタログの[公衆浴場営業許可施設一覧](https://data.bodik.jp/dataset/401307_kousyuyokujo_eigyoukyoka)と[旅館業営業許可施設一覧](https://data.bodik.jp/dataset/401307_ryokangyou_eigyoukyoka)を収録します。全件索引は `/v1/fukuoka-public-baths.json` と `/v1/fukuoka-lodging.json` です。原本の `施設名称` を各APIの `/lookup/{施設名称}.json` に指定すると、一致する全行を取得できます。
-
-### 福岡市の理容所・美容所検査確認済施設
-
-福岡市公式カタログの[理容所検査確認済施設一覧](https://data.bodik.jp/dataset/401307_riyousyo_kensakakuninzumi)と[美容所検査確認済施設一覧](https://data.bodik.jp/dataset/401307_biyousyo_kensakakuninzumi)を収録します。全件索引は `/v1/fukuoka-barbershops.json` と `/v1/fukuoka-beauty-salons.json` です。原本の `施設名称` を各APIの `/lookup/{施設名称}.json` に指定すると、一致する全行を取得できます。

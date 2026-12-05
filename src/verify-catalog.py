@@ -52,10 +52,6 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     positional = dataset == "childcare-facilities"
     traffic = dataset == "traffic-accidents"
     radiation = dataset in ("surface-water-radiation", "groundwater-radiation")
-    fukuoka = dataset in (
-        "fukuoka-public-baths", "fukuoka-lodging", "fukuoka-barbershops", "fukuoka-beauty-salons",
-    )
-    encoding = "cp932" if positional or traffic or radiation or fukuoka else "utf-8-sig"
     schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
     classifications = {}
     hazard_columns = ["洪水", "崖崩れ、土石流及び地滑り", "高潮", "地震", "津波", "大規模な火事", "内水氾濫", "火山現象"]
@@ -66,7 +62,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     page = []
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
-        with open(source, encoding=encoding, newline="") as original:
+        with open(source, encoding="cp932" if positional or traffic or radiation else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")

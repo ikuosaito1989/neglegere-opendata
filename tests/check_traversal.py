@@ -114,9 +114,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
             ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL"),
-            ("surface-water-radiation", "No"), ("groundwater-radiation", "No"), ("occupation-classification", "分類コード"),
-            ("fukuoka-public-baths", "施設名称"), ("fukuoka-lodging", "施設名称"),
-            ("fukuoka-barbershops", "施設名称"), ("fukuoka-beauty-salons", "施設名称")]
+            ("surface-water-radiation", "No"), ("groundwater-radiation", "No"), ("occupation-classification", "分類コード")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -232,5 +230,13 @@ for path, url in cards:
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
     status, _, _ = request(old_url)
     assert status == 404, (old_url, status)
+
+for removed in ("fukuoka-public-baths", "fukuoka-lodging", "fukuoka-barbershops", "fukuoka-beauty-salons"):
+    assert f"/apis/{removed}/".encode() not in homepage
+    for path in (f"/apis/{removed}/", f"/apis/{removed}/openapi.json",
+                 f"/v1/{removed}.json", f"/v1/{removed}/metadata.json", f"/v1/{removed}/pages/1.json"):
+        status, _, _ = request(path)
+        assert status == 404, (path, status)
+
 
 print("Verified original identifiers, related indexes, OpenAPI paths and removed URLs over HTTP.")

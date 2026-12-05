@@ -55,10 +55,6 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "traffic-accidents"),
   buildCatalogData(out, "surface-water-radiation"),
   buildCatalogData(out, "groundwater-radiation"),
-  buildCatalogData(out, "fukuoka-public-baths"),
-  buildCatalogData(out, "fukuoka-lodging"),
-  buildCatalogData(out, "fukuoka-barbershops"),
-  buildCatalogData(out, "fukuoka-beauty-salons"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
