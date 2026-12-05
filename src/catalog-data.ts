@@ -42,6 +42,17 @@ const radiationSource = {
   notice: "最新の確定値CSVを収録しています。Noはこのデータセットの収録年度内の番号です。検出下限値未満などの表記、単位、備考は原本どおりです。",
 };
 
+function fukuokaLicenseSource(dataset: string) {
+  return {
+    url: "https://data.bodik.jp/dataset/" + dataset,
+    publisher: "福岡市",
+    terms: "https://www.opendefinition.org/licenses/cc-by",
+    key: "施設名称",
+    preambleRows: 0,
+    bodikDataset: dataset,
+  };
+}
+
 const catalogs = {
   "surface-water-radiation": {
     ...radiationSource,
@@ -54,6 +65,18 @@ const catalogs = {
     name: "地下水の放射性物質モニタリング確定値",
     description: "地下水の放射性物質モニタリング確定値を、原本のNoで取得できます。",
     radiationColumn: "地下水",
+  },
+  "fukuoka-public-baths": {
+    ...fukuokaLicenseSource("401307_kousyuyokujo_eigyoukyoka"),
+    name: "福岡市 公衆浴場営業許可施設一覧",
+    description: "福岡市の公衆浴場営業許可施設を、原本の施設名称で取得できます。",
+    example: "阿蘇の湯",
+  },
+  "fukuoka-lodging": {
+    ...fukuokaLicenseSource("401307_ryokangyou_eigyoukyoka"),
+    name: "福岡市 旅館業営業許可施設一覧",
+    description: "福岡市の旅館業営業許可施設を、原本の施設名称で取得できます。",
+    example: "旅館　潮騒",
   },
   "occupation-classification": {
     url: "https://www.e-stat.go.jp/classifications/terms/20",
@@ -210,7 +233,7 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog || "bodikDataset" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
@@ -241,6 +264,26 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!release) throw new Error("No official final radiation monitoring CSV is available");
       releaseYear = String(release.year);
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
+    } else if ("bodikDataset" in catalog) {
+      const endpoint = new URL("/api/3/action/package_show", catalog.url);
+      endpoint.searchParams.set("id", catalog.bodikDataset);
+      const { success, result } = await (await checkedFetch(endpoint.href)).json() as {
+        success: boolean;
+        result: {
+          license_id: string;
+          organization: { name: string };
+          resources: { format: string; url: string; last_modified: string | null }[];
+        };
+      };
+      if (!success || result.license_id !== "cc-by" || result.organization.name !== "401307") {
+        throw new Error("Could not confirm the Fukuoka City publisher and redistribution license");
+      }
+      const files = result.resources.filter(resource => resource.format.toLowerCase() === "csv");
+      if (files.length !== 1) throw new Error("Could not identify one official Fukuoka City CSV");
+      const file = files[0];
+      if (new URL(file.url).origin !== endpoint.origin) throw new Error("Unexpected Fukuoka City CSV origin");
+      const input = await downloadCsv(file.url, work, 0);
+      inputs = [{ ...input, lastModified: input.lastModified ?? file.last_modified }];
     } else if (kind === "occupation-classification") {
       const revision = html.match(/var kaiteiCode = "(\d+)";/)?.[1];
       if (!revision) throw new Error("Could not identify the official occupation classification revision");
@@ -393,7 +436,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional || traffic || radiation ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, positional || traffic || radiation || "bodikDataset" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true, relax_column_count: catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;

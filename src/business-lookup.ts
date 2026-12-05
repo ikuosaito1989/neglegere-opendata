@@ -35,7 +35,7 @@ export async function loadBusinessData(path: string, load: (path: string) => Pro
   if (accidentFilter) return loadCatalogFilter("traffic-accidents", accidentFilter.slice(1), load);
   const accident = /^\/v1\/(traffic-accidents)\/lookup\/(\d{2})\/(\d{3})\/(\d{4})\.json$/.exec(path);
   const corporate = /^\/v1\/(corporations)\/(\d{13})\.json$/.exec(path);
-  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data|isil|occupation-classification|surface-water-radiation|groundwater-radiation)\/lookup\/([^/]+)\.json$/.exec(path);
+  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data|isil|occupation-classification|surface-water-radiation|groundwater-radiation|fukuoka-public-baths|fukuoka-lodging)\/lookup\/([^/]+)\.json$/.exec(path);
   const match = corporate ?? catalog ?? accident;
   if (!match) return load(path);
   const [, dataset, value] = match;

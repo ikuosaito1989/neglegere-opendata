@@ -62,7 +62,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     page = []
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
-        with open(source, encoding="cp932" if positional or traffic or radiation else "utf-8-sig", newline="") as original:
+        with open(source, encoding="cp932" if positional or traffic or radiation or dataset in ("fukuoka-public-baths", "fukuoka-lodging") else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
