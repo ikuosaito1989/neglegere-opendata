@@ -1,3 +1,4 @@
+import { accidentKey } from "./business-lookup.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
@@ -49,6 +50,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "community-gathering-places"),
   buildCatalogData(out, "childcare-facilities"),
   buildCatalogData(out, "municipal-open-data"),
+  buildCatalogData(out, "isil"),
+  buildCatalogData(out, "traffic-accidents"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -312,6 +315,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const strings = { type: "array", items: { type: "string" } };
   const id = { type: "integer", minimum: 1 };
   const childcare = kind === "childcare-facilities";
+  const traffic = kind === "traffic-accidents";
   const model = childcare ? {
     type: "object", required: ["file", "values"], additionalProperties: false,
     properties: { file: id, values: strings },
@@ -328,9 +332,24 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
         { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ]),
-      [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
-        { name: key, in: "path", required: true, schema: { type: "string" }, example: source.example },
-      ], `全国索引から取得した行の「${key}」の値を指定します。`),
+      ...(traffic ? {
+        [base + "/lookup/" + accidentKey.map(name => "{" + name + "}").join("/") + ".json"]: officialDataOperation(
+          "同じ事故の本票・補充票・高速票を取得", rows,
+          accidentKey.map((name, i) => parameter(name, ["10", "059", "0001"][i])),
+          "公開年版内で、原本の都道府県コード・警察署等コード・本票番号が一致する行を取得します。",
+        ),
+        [base + "/prefectures/{都道府県コード}.json"]: townIndexPath("都道府県別の取得索引", base + "/pages/1.json", {
+          name: "都道府県コード", schema: { type: "string", example: "10" },
+        }),
+        [base + "/accident-types/{事故類型}.json"]: townIndexPath("事故類型別の取得索引", base + "/pages/1.json", {
+          name: "事故類型", schema: { type: "string", example: "21" },
+          description: "原本に事故類型列がある本票・高速票が対象です。",
+        }),
+      } : {
+        [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
+          parameter(key, source.example),
+        ], `全国索引から取得した行の「${key}」の値を指定します。`),
+      }),
       ...(kind === "emergency-evacuation-sites" ? {
         [base + "/disasters/{disaster}.json"]: townIndexPath(
           "災害種別で絞り込んだ取得索引", base + "/pages/1.json", {
@@ -353,6 +372,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
         type: "object",
         properties: {
           ...("notice" in source ? { notice: { type: "string" } } : {}),
+          ...(traffic ? { year: { type: "string" } } : {}),
           ...(childcare ? { schemas: { type: "array", items: { type: "object", properties: { id, columns: strings } } } } : {}),
           files: {
             type: "array",

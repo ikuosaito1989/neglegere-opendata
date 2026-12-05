@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parse } from "csv-parse";
-import { businessPageRows, catalogBucket, childcarePageRows } from "./business-lookup.ts";
+import { accidentKey, businessPageRows, catalogBucket, childcarePageRows } from "./business-lookup.ts";
 import { json } from "./municipal-data.ts";
 
 const execute = promisify(execFile);
@@ -33,6 +33,28 @@ const careSource = {
 };
 
 const catalogs = {
+  isil: {
+    url: "https://www.ndl.go.jp/library/isil",
+    name: "図書館・博物館等の施設識別子（ISIL）",
+    publisher: "国立国会図書館",
+    terms: "https://www.ndl.go.jp/library/isil",
+    key: "ISIL",
+    preambleRows: 0,
+    description: "図書館・博物館・公文書館などの情報をISILで取得できます。",
+    example: "JP-1000001",
+    notice: "国立国会図書館がパブリックドメインとして公開したデータです。廃止・欠番一覧も含みます。",
+  },
+  "traffic-accidents": {
+    url: "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html",
+    name: "交通事故統計",
+    publisher: "警察庁",
+    terms: "https://www.npa.go.jp/rules/index.html",
+    key: "本票番号",
+    preambleRows: 0,
+    description: "警察庁が公開する最新年の本票・補充票・高速票を取得できます。",
+    example: "0001",
+    notice: "警察庁の公開年版を収録しています。各列のコードの意味は、公式配布元の各種コード表を参照してください。",
+  },
   "emergency-evacuation-sites": {
     ...evacuationSource,
     name: "指定緊急避難場所",
@@ -160,9 +182,35 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
+    let releaseYear: string | undefined;
     const positional = kind === "childcare-facilities";
+    const traffic = kind === "traffic-accidents";
     if (positional) {
       inputs = await downloadChildcare(work);
+    } else if (kind === "isil") {
+      const links = Array.from(html.matchAll(/href="(\/file\/library\/isil\/isil_(libraries_public|libraries|museums|archives|deleted)_(\d{8})_J\.csv)"/g));
+      const date = links.map(link => link[3]).sort().at(-1);
+      const files = [...new Map(links.filter(link => link[3] === date).map(link => [link[2], link[1]])).values()];
+      if (!date || files.length !== 5) throw new Error("Latest ISIL release does not contain all five official lists");
+      inputs = await Promise.all(files.map(async (link, i) => ({
+        ...await downloadCsv(new URL(link, catalog.url).href, work, i),
+        lastModified: date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"),
+      })));
+    } else if (kind === "traffic-accidents") {
+      const years = Array.from(html.matchAll(/href="(?:[^"<>]*\/)?(\d{4})\/opendata_\1\.html"/g), link => link[1]);
+      const year = years.sort().at(-1);
+      if (!year) throw new Error("Could not identify the latest traffic accident release");
+      releaseYear = year;
+      const yearUrl = new URL(`${year}/opendata_${year}.html`, catalog.url);
+      const listing = await (await checkedFetch(yearUrl.href)).text();
+      const links = new Set(Array.from(listing.matchAll(/href="([^"<>]+\/(honhyo|hojuhyo|kosokuhyo)_\d{4}\.csv)"/g), link => link[1]));
+      const inputsByTable = ["honhyo", "hojuhyo", "kosokuhyo"].map(table =>
+        [...links].find(link => link.endsWith(`/${table}_${year}.csv`)));
+      inputs = [];
+      for (const [i, link] of inputsByTable.entries()) {
+        if (!link) throw new Error(`Missing official traffic accident file for ${year}`);
+        inputs.push(await downloadCsv(new URL(link, yearUrl).href, work, i));
+      }
     } else if (kind === "municipal-open-data") {
       const links = [...new Set(Array.from(html.matchAll(/href="(\/assets\/[^"<>]+_lg_list_[^"<>]+\.csv)"/gi), match => match[1]))];
       if (links.length !== 1) throw new Error("Could not uniquely identify the official full municipality list");
@@ -279,7 +327,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, positional || traffic ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
@@ -287,6 +335,8 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       let columns: string[] | undefined;
       let key = -1;
       let classificationColumns: number[] = [];
+      let accidentFields: number[] = [];
+      let accidentType = -1;
       const start = rowCount;
       for await (const record of records) {
         if (preamble.length < catalog.preambleRows) {
@@ -298,6 +348,11 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           key = columns.indexOf(catalog.key);
           if (key < 0 || (!positional && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
             throw new Error(`Unexpected CSV header: ${filename}`);
+          }
+          if (traffic) {
+            accidentFields = accidentKey.map(name => record.indexOf(name));
+            if (accidentFields.includes(-1)) throw new Error(`Missing accident identifier fields: ${filename}`);
+            accidentType = record.indexOf("事故類型");
           }
           if (positional) {
             classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
@@ -313,7 +368,12 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           indexClassification([type], rows.length);
         }
         if (Buffer.byteLength(JSON.stringify(row)) + 2 > 1024 * 1024) throw new Error("CSV row exceeds API response limit");
-        const identifier = record[key];
+        const accident = accidentFields.map(i => record[i]);
+        if (traffic) {
+          indexClassification(["prefectures", accident[0]], rows.length);
+          if (accidentType >= 0) indexClassification(["accident-types", record[accidentType]], rows.length);
+        }
+        const identifier = traffic ? JSON.stringify(accident) : record[key];
         if (identifier) {
           const bucket = catalogBucket(identifier);
           const matches = buckets.get(bucket) ?? new Map<string, number[]>();
@@ -351,7 +411,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       }
       return { ...file, id: i + 1, schema };
     }) : files;
-    if (positional) {
+    if (positional || traffic) {
       const buckets = new Map<number, Record<string, typeof parts>>();
       for (const [key, parts] of classifications) {
         const bucket = catalogBucket(key);
@@ -365,6 +425,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     }
     await json(out, prefix + "/metadata.json", {
       files: descriptions, ...(positional ? { schemas } : {}),
+      ...(releaseYear ? { year: releaseYear } : {}),
       ...("notice" in catalog ? { notice: catalog.notice } : {}),
     });
     const { stdout } = await execute("python3", [

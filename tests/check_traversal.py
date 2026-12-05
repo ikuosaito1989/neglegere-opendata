@@ -113,7 +113,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
-            ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード")]
+            ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -132,6 +132,31 @@ for dataset, key in catalogs:
     assert result[:sum(match[key] == row[key] for match in page)] == [
         match for match in page if match[key] == row[key]
     ]
+
+
+traffic = "/v1/traffic-accidents"
+traffic_index = get(traffic + ".json")
+traffic_metadata = get(traffic + "/metadata.json")
+assert len(traffic_metadata["files"]) == 3
+assert sum(file["count"] for file in traffic_metadata["files"]) == traffic_index["rowCount"]
+assert traffic_metadata["year"].isdigit()
+status, body, _ = request(traffic_index["parts"][0]["path"] + "?limit=1")
+assert status == 200
+traffic_row = json.loads(body)[0]
+traffic_key = ["都道府県コード", "警察署等コード", "本票番号"]
+traffic_spec = get("/apis/traffic-accidents/openapi.json")
+operation = traffic_spec["paths"][traffic + "/lookup/" + "/".join("{" + key + "}" for key in traffic_key) + ".json"]["get"]
+assert [parameter["name"] for parameter in operation["parameters"][:3]] == traffic_key
+rows = get(traffic + "/lookup/" + "/".join(quote(traffic_row[key], safe="") for key in traffic_key) + ".json")
+assert traffic_row in rows and all(all(row[key] == traffic_row[key] for key in traffic_key) for row in rows)
+for filter_path, column in (("prefectures", "都道府県コード"), ("accident-types", "事故類型")):
+    status, body, _ = request(traffic + "/" + filter_path + "/" + quote(traffic_row[column], safe="") + ".json?limit=1")
+    assert status == 200
+    traffic_filter = json.loads(body)
+    assert traffic_filter["rowCount"] >= 1
+    part = traffic_filter["parts"][0]
+    status, body, _ = request(f'{part["path"]}?limit=1&offset={part["start"]}')
+    assert status == 200 and json.loads(body)[0][column] == traffic_row[column]
 
 
 childcare_path = "/v1/childcare-facilities"

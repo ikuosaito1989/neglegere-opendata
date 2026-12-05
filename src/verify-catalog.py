@@ -50,6 +50,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     index = read(f"{prefix}.json")
     metadata = read(f"{prefix}/metadata.json")
     positional = dataset == "childcare-facilities"
+    traffic = dataset == "traffic-accidents"
     schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
     classifications = {}
     hazard_columns = ["洪水", "崖崩れ、土石流及び地滑り", "高潮", "地震", "津波", "大規模な火事", "内水氾濫", "火山現象"]
@@ -60,7 +61,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     page = []
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
-        with open(source, encoding="cp932" if positional else "utf-8-sig", newline="") as original:
+        with open(source, encoding="cp932" if positional or traffic else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
@@ -72,6 +73,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             if file["start"] != start:
                 raise ValueError("CSV file starting row differs")
             key_index = columns.index(key)
+            accident_fields = [columns.index(name) for name in ("都道府県コード", "警察署等コード", "本票番号")] if traffic else []
+            accident_type = columns.index("事故類型") if traffic and "事故類型" in columns else None
             hazard_indices = {column: columns.index(column) for column in hazards}
             for values in records:
                 if not page:
@@ -93,7 +96,17 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                         classifications.setdefault(key_string, []).append(count)
                 elif list(actual) != columns or list(actual.values()) != values:
                     raise ValueError(f"{path}: row {count + 1} differs from {source}")
-                code = values[key_index]
+                if traffic:
+                    accident = [values[i] for i in accident_fields]
+                    selections = [["prefectures", accident[0]]]
+                    if accident_type is not None:
+                        selections.append(["accident-types", values[accident_type]])
+                    for selection in selections:
+                        key_string = json.dumps(selection, ensure_ascii=False, separators=(",", ":"))
+                        classifications.setdefault(key_string, []).append(count)
+                    code = json.dumps(accident, ensure_ascii=False, separators=(",", ":"))
+                else:
+                    code = values[key_index]
                 if code:
                     lookup.setdefault(sum(map(ord, code)) % 256, {}).setdefault(code, []).append(count)
                 for column, field in hazard_indices.items():
@@ -124,7 +137,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             actual.extend(range(page_start + first, page_start + end))
         if index["hazard"] != column or index["rowCount"] != len(expected) or actual != expected:
             raise ValueError(f"Disaster index differs for {column}")
-    if positional:
+    if positional or traffic:
         checked = set()
         for file in (root / directory / "filters").glob("*.json"):
             for selection, parts in json.loads(file.read_text(encoding="utf-8")).items():
@@ -134,13 +147,13 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                     first = part["start"]
                     end = first + part["count"]
                     if not 0 <= first < end <= size:
-                        raise ValueError(f"Invalid childcare filter range for {selection}")
+                        raise ValueError(f"Invalid catalog filter range for {selection}")
                     actual.extend(range(page_start + first, page_start + end))
                 if selection in checked or str(sum(map(ord, selection)) % 256) != file.stem or actual != classifications[selection]:
-                    raise ValueError(f"Childcare filter differs for {selection}")
+                    raise ValueError(f"Catalog filter differs for {selection}")
                 checked.add(selection)
         if checked != classifications.keys():
-            raise ValueError("Childcare filter indexes are incomplete")
+            raise ValueError("Catalog filter indexes are incomplete")
     print(f"Verified {count:,} {dataset} rows and identifier indexes against the official CSV.")
 
 

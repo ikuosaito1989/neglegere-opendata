@@ -1,5 +1,6 @@
 export const businessPageRows = 2048;
 export const childcarePageRows = 512;
+export const accidentKey = ["都道府県コード", "警察署等コード", "本票番号"] as const;
 export const corporateBucket = (number: string) => number.slice(1, 5);
 
 export function catalogBucket(identifier: string) {
@@ -8,7 +9,7 @@ export function catalogBucket(identifier: string) {
   return sum % 256;
 }
 
-async function loadChildcareFilter(raw: string[], load: (path: string) => Promise<Response>) {
+async function loadCatalogFilter(dataset: string, raw: string[], load: (path: string) => Promise<Response>) {
   let selection: string[];
   try {
     selection = raw.map(decodeURIComponent);
@@ -16,7 +17,7 @@ async function loadChildcareFilter(raw: string[], load: (path: string) => Promis
     return Response.json({ error: "Invalid filter encoding" }, { status: 400 });
   }
   const key = JSON.stringify(selection);
-  const index = await load(`/internal/business/childcare-facilities/filters/${catalogBucket(key)}.json`);
+  const index = await load(`/internal/business/${dataset}/filters/${catalogBucket(key)}.json`);
   if (!index.ok && index.status !== 404) return index;
   const parts = index.ok
     ? (await index.json() as Record<string, { path: string; start: number; count: number }[]>)[key] ?? []
@@ -27,17 +28,20 @@ async function loadChildcareFilter(raw: string[], load: (path: string) => Promis
 
 export async function loadBusinessData(path: string, load: (path: string) => Promise<Response>) {
   const municipality = /^\/v1\/childcare-facilities\/municipalities\/([^/]+)\/([^/]+)\.json$/.exec(path);
-  if (municipality) return loadChildcareFilter(municipality.slice(1), load);
+  if (municipality) return loadCatalogFilter("childcare-facilities", municipality.slice(1), load);
   const type = /^\/v1\/childcare-facilities\/facility-types\/([^/]+)\.json$/.exec(path);
-  if (type) return loadChildcareFilter(type.slice(1), load);
+  if (type) return loadCatalogFilter("childcare-facilities", type.slice(1), load);
+  const accidentFilter = /^\/v1\/traffic-accidents\/(prefectures|accident-types)\/(\d+)\.json$/.exec(path);
+  if (accidentFilter) return loadCatalogFilter("traffic-accidents", accidentFilter.slice(1), load);
+  const accident = /^\/v1\/(traffic-accidents)\/lookup\/(\d{2})\/(\d{3})\/(\d{4})\.json$/.exec(path);
   const corporate = /^\/v1\/(corporations)\/(\d{13})\.json$/.exec(path);
-  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data)\/lookup\/([^/]+)\.json$/.exec(path);
-  const match = corporate ?? catalog;
+  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data|isil)\/lookup\/([^/]+)\.json$/.exec(path);
+  const match = corporate ?? catalog ?? accident;
   if (!match) return load(path);
   const [, dataset, value] = match;
   let identifier: string;
   try {
-    identifier = decodeURIComponent(value);
+    identifier = accident ? JSON.stringify(accident.slice(2)) : decodeURIComponent(value);
   } catch {
     return Response.json({ error: "Invalid identifier encoding" }, { status: 400 });
   }
