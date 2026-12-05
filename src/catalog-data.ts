@@ -201,6 +201,19 @@ const catalogs = {
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/snc_rct/alltable/snd72h00_rct.csv",
     example: "11016",
   },
+  "weather-3-hour-snowfall": {
+    ...jmaObservation,
+    name: "全国の3時間降雪量（気象庁）",
+    description: "3時間降雪量と品質情報を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/snc_rct/alltable/snd3h00_rct.csv",
+    example: "11016",
+  },
+  "weather-daily-precipitation": {
+    ...jmaObservation,
+    name: "全国の日降水量（気象庁）",
+    description: "観測日の日降水量、品質情報、月平年値を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/pre_rct/alltable/predaily00_rct.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
