@@ -68,6 +68,15 @@ const covidHistory = {
   notice: "厚生労働省の公開CSVを neglegere がJSONに変換しています。このCSVの収録は2023年5月までです。",
 };
 
+const balanceOfPayments = {
+  url: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bpnet.htm",
+  publisher: "財務省",
+  terms: "https://www.mof.go.jp/about_mof/notice/index.html",
+  key: "",
+  preambleRows: 0,
+  notice: "財務省の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含め、各行を元の順序のセル配列で返します。",
+};
+
 const catalogs = {
   "surface-water-radiation": {
     ...radiationSource,
@@ -338,6 +347,18 @@ const catalogs = {
     publishedCsv: "https://www.mhlw.go.jp/content/life_welfare_small_fund.csv",
     example: "3/25~9/17",
   },
+  "monthly-balance-of-payments": {
+    ...balanceOfPayments,
+    name: "国際収支総括表（月次）",
+    description: "1996年以降の日本の月次国際収支総括表です。取得索引を順にたどると原本の全行を取得できます。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-1/6s-1-4.csv",
+  },
+  "monthly-balance-of-services": {
+    ...balanceOfPayments,
+    name: "サービス収支（月次）",
+    description: "1996年以降の日本の月次サービス収支です。取得索引を順にたどると原本の全行を取得できます。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-2/6s-2-4.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -483,7 +504,7 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
@@ -514,6 +535,8 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!release) throw new Error("No official final radiation monitoring CSV is available");
       releaseYear = String(release.year);
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
+    } else if ("tableCsv" in catalog) {
+      inputs = [await downloadCsv(catalog.tableCsv, work, 0)];
     } else if ("publishedCsv" in catalog) {
       inputs = [await downloadCsv(catalog.publishedCsv, work, 0)];
     } else if ("observationCsv" in catalog) {
@@ -633,6 +656,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     }
 
     const prefix = `v1/${kind}`;
+    const table = "tableCsv" in catalog;
     const pageSize = positional ? childcarePageRows : businessPageRows;
     const parts: { path: string; start: number; count: number }[] = [];
     const files: { filename: string; url: string; preamble: string[][]; columns: string[]; start: number; count: number }[] = [];
@@ -641,7 +665,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       : [];
     const snapshots: string[] = [];
     const buckets = new Map<number, Map<string, number[]>>();
-    type Row = Record<string, string> | { file: number; values: string[] };
+    type Row = string[] | Record<string, string> | { file: number; values: string[] };
     const classifications = new Map<string, typeof parts>();
     let rows: Row[] = [];
     let rowCount = 0;
@@ -678,12 +702,12 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional || traffic || radiation || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
-      const parser = parse({ skip_empty_lines: true, relax_column_count: catalog.preambleRows > 0 });
+      const input = Readable.from(decode(path, table || positional || traffic || radiation || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const parser = parse({ skip_empty_lines: !table, relax_column_count: table || catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
       const preamble: string[][] = [];
-      let columns: string[] | undefined;
+      let columns: string[] | undefined = table ? [] : undefined;
       let key = -1;
       let classificationColumns: number[] = [];
       let accidentFields: number[] = [];
@@ -711,11 +735,11 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           }
           continue;
         }
-        if (record.length !== columns.length) throw new Error(`Unexpected CSV row width: ${filename}`);
+        if (!table && record.length !== columns.length) throw new Error(`Unexpected CSV row width: ${filename}`);
         if (radiation && record[columns.indexOf("年度")] !== releaseYear) {
           throw new Error(`Radiation monitoring CSV year differs from the official listing: ${filename}`);
         }
-        const row = positional ? { file: files.length + 1, values: record }
+        const row = table ? record : positional ? { file: files.length + 1, values: record }
           : Object.fromEntries(columns.map((column, i) => [column, record[i]]));
         if (positional) {
           const [prefecture, municipality, type] = classificationColumns.map(i => record[i]);

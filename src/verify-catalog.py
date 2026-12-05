@@ -52,7 +52,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     positional = dataset == "childcare-facilities"
     traffic = dataset == "traffic-accidents"
     radiation = dataset in ("surface-water-radiation", "groundwater-radiation")
-    cp932 = positional or traffic or radiation or dataset in (
+    table = not key
+    cp932 = table or positional or traffic or radiation or dataset in (
         "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
@@ -76,17 +77,17 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
         with open(source, encoding="cp932" if cp932 else "utf-8-sig", newline="") as original:
-            records = (row for row in csv.reader(original, strict=True) if row)
+            records = (row for row in csv.reader(original, strict=True) if table or row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
-            columns = next(records)
+            columns = [] if table else next(records)
             expected_columns = schemas[file["schema"]] if positional else file["columns"]
             if columns != expected_columns or (positional and file["id"] != file_id):
                 raise ValueError("CSV header differs")
             start = count
             if file["start"] != start:
                 raise ValueError("CSV file starting row differs")
-            key_index = columns.index(key)
+            key_index = None if table else columns.index(key)
             accident_fields = [columns.index(name) for name in ("都道府県コード", "警察署等コード", "本票番号")] if traffic else []
             accident_type = columns.index("事故類型") if traffic and "事故類型" in columns else None
             hazard_indices = {column: columns.index(column) for column in hazards}
@@ -103,7 +104,10 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                     if len(page) != min(int(page_size), index["rowCount"] - count):
                         raise ValueError(f"Incorrect page size for {path}")
                 actual = page.pop()
-                if positional:
+                if table:
+                    if actual != values:
+                        raise ValueError(f"{path}: table row {count + 1} differs from {source}")
+                elif positional:
                     expected = {"file": file_id, "values": values}
                     if actual != expected:
                         raise ValueError(f"{path}: row {count + 1} differs from {source}")
@@ -123,7 +127,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                         classifications.setdefault(key_string, []).append(count)
                     code = json.dumps(accident, ensure_ascii=False, separators=(",", ":"))
                 else:
-                    code = values[key_index]
+                    code = values[key_index] if key_index is not None else ""
                 if code:
                     lookup.setdefault(sum(map(ord, code)) % 256, {}).setdefault(code, []).append(count)
                 for column, field in hazard_indices.items():
@@ -171,7 +175,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                 checked.add(selection)
         if checked != classifications.keys():
             raise ValueError("Catalog filter indexes are incomplete")
-    print(f"Verified {count:,} {dataset} rows and identifier indexes against the official CSV.")
+    indexes = "" if table else " and identifier indexes"
+    print(f"Verified {count:,} {dataset} rows{indexes} against the official CSV.")
 
 
 mode, *args = sys.argv[1:]

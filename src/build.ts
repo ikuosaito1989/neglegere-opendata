@@ -76,6 +76,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "weather-48-hour-precipitation"),
   buildCatalogData(out, "weather-72-hour-precipitation"),
   buildCatalogData(out, "government-bond-interest-rates"),
+  buildCatalogData(out, "monthly-balance-of-payments"),
+  buildCatalogData(out, "monthly-balance-of-services"),
   buildCatalogData(out, "covid-19-confirmed-cases"),
   buildCatalogData(out, "covid-19-cumulative-deaths"),
   buildCatalogData(out, "covid-19-inpatient-care"),
@@ -353,7 +355,8 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const id = { type: "integer", minimum: 1 };
   const childcare = kind === "childcare-facilities";
   const traffic = kind === "traffic-accidents";
-  const model = childcare ? {
+  const table = "tableCsv" in source;
+  const model = table ? strings : childcare ? {
     type: "object", required: ["file", "values"], additionalProperties: false,
     properties: { file: id, values: strings },
   } : models.length === 1 ? models[0] : { oneOf: models };
@@ -369,7 +372,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
         { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ]),
-      ...(traffic ? {
+      ...(table ? {} : traffic ? {
         [base + "/lookup/" + accidentKey.map(name => "{" + name + "}").join("/") + ".json"]: officialDataOperation(
           "同じ事故の本票・補充票・高速票を取得", rows,
           accidentKey.map((name, i) => parameter(name, ["10", "059", "0001"][i])),
@@ -405,7 +408,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
           name: "施設類型", schema: { type: "string", example: "保育所" },
         }),
       } : {}),
-      [base + "/metadata.json"]: officialDataOperation("公式CSVのファイル名と列名を取得", {
+      [base + "/metadata.json"]: officialDataOperation(table ? "公式CSVの配布元と行数を取得" : "公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
           ...("notice" in source ? { notice: { type: "string" } } : {}),

@@ -254,3 +254,7 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons.json`�
 ### 雇用調整助成金・緊急小口資金等の特例貸付
 
 [厚生労働省のオープンデータ](https://www.mhlw.go.jp/stf/covid-19/open-data.html)から、雇用調整助成金と緊急小口資金等の特例貸付の公開CSVを neglegere がJSONに変換して提供します。全件索引は `/v1/employment-adjustment-subsidy.json` と `/v1/emergency-small-loans.json` です。原本の `日付` は期間を示す文字列です。たとえば `/v1/employment-adjustment-subsidy/lookup/4%2F18~4%2F24.json` で検索できます。
+
+### 国際収支総括表・サービス収支（月次）
+
+[財務省「国際収支の推移」](https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bpnet.htm)の月次CSVを neglegere がJSONに変換して提供します。取得索引は `/v1/monthly-balance-of-payments.json` と `/v1/monthly-balance-of-services.json` です。`parts` の順に `path` を取得すると、見出しや注記も含めてCSVの全行を復元できます。各行は原本の列順の文字列配列です。年月の表記が複数行にまたがるため、データは取得索引からページを順にたどって取得します。

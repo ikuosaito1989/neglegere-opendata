@@ -156,6 +156,17 @@ for dataset, key in catalogs:
     ]
 
 
+for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services"):
+    base = "/v1/" + dataset
+    index = get(base + ".json")
+    rows = read_ranges(index["parts"])
+    assert len(rows) == index["rowCount"] == get(base + "/metadata.json")["files"][0]["count"]
+    assert rows and all(isinstance(row, list) and all(isinstance(cell, str) for cell in row) for row in rows)
+    assert rows[0][0].startswith("財務省") and any(not any(row) for row in rows)
+    definition = get("/apis/" + dataset + "/openapi.json")
+    assert base + "/pages/{page}.json" in definition["paths"]
+
+
 traffic = "/v1/traffic-accidents"
 traffic_index = get(traffic + ".json")
 traffic_metadata = get(traffic + "/metadata.json")
