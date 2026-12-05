@@ -12,7 +12,7 @@ def extract(source, destination):
     with ZipFile(source) as archive:
         files = [entry for entry in archive.infolist() if entry.filename.lower().endswith(".csv")]
         if len(files) != 1:
-            raise ValueError("Expected one CSV in the fertilizer archive")
+            raise ValueError("Expected one CSV in the official archive")
         entry = files[0]
         with archive.open(entry) as original, open(destination, "wb") as output:
             shutil.copyfileobj(original, output)
@@ -29,6 +29,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     prefix = f"v1/{dataset}"
     index = read(f"{prefix}.json")
     metadata = read(f"{prefix}/metadata.json")["files"]
+    hazard_columns = ["洪水", "崖崩れ、土石流及び地滑り", "高潮", "地震", "津波", "大規模な火事", "内水氾濫", "火山現象"]
+    hazards = {column: [] for column in hazard_columns} if dataset == "emergency-evacuation-sites" else {}
     lookup = {}
     count = 0
     remaining = iter(index["parts"])
@@ -46,6 +48,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             if file["start"] != start:
                 raise ValueError("CSV file starting row differs")
             key_index = columns.index(key)
+            hazard_indices = {column: columns.index(column) for column in hazards}
             for values in records:
                 if not page:
                     pages += 1
@@ -61,6 +64,9 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                 code = values[key_index]
                 if code:
                     lookup.setdefault(sum(map(ord, code)) % 256, {}).setdefault(code, []).append(count)
+                for column, field in hazard_indices.items():
+                    if values[field] == "1":
+                        hazards[column].append(count)
                 count += 1
             if file["count"] != count - start:
                 raise ValueError("CSV file row count differs")
@@ -72,6 +78,20 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     for bucket, expected in lookup.items():
         if read(f"{directory}/{bucket}.json") != expected:
             raise ValueError(f"Incorrect identifier index in bucket {bucket}")
+    page_size = int(page_size)
+    starts = {part["path"]: (i * page_size, part["count"]) for i, part in enumerate(index["parts"])}
+    for number, (column, expected) in enumerate(hazards.items(), 1):
+        index = read(f"{prefix}/disasters/{number}.json")
+        actual = []
+        for part in index["parts"]:
+            page_start, size = starts[part["path"]]
+            first = part["start"]
+            end = first + part["count"]
+            if not 0 <= first < end <= size:
+                raise ValueError(f"Invalid disaster index range for {column}")
+            actual.extend(range(page_start + first, page_start + end))
+        if index["hazard"] != column or index["rowCount"] != len(expected) or actual != expected:
+            raise ValueError(f"Disaster index differs for {column}")
     print(f"Verified {count:,} {dataset} rows and identifier indexes against the official CSV.")
 
 

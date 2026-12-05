@@ -12,7 +12,33 @@ import { businessPageRows, catalogBucket } from "./business-lookup.ts";
 import { json } from "./municipal-data.ts";
 
 const execute = promisify(execFile);
+const evacuationCatalog = "https://hinanmap.gsi.go.jp/hinanjocp/hinanbasho/koukaidate.html";
+export const evacuationNotice = "市町村長が災害対策基本法に基づいて指定し、各市町村が登録した情報です。未掲載や更新前の情報があるため、最新の状況は市町村に確認してください。指定緊急避難場所は災害の危険から命を守るために災害種別ごとに指定され、指定避難所は被災者が一定期間滞在するための施設です。原本は随時更新されます。";
+export const hazardColumns = ["洪水", "崖崩れ、土石流及び地滑り", "高潮", "地震", "津波", "大規模な火事", "内水氾濫", "火山現象"];
+const evacuationSource = {
+  url: evacuationCatalog,
+  publisher: "国土地理院",
+  terms: "https://hinanmap.gsi.go.jp/index.html",
+  key: "共通ID",
+  preambleRows: 0,
+  notice: evacuationNotice,
+};
+
 const catalogs = {
+  "emergency-evacuation-sites": {
+    ...evacuationSource,
+    name: "指定緊急避難場所",
+    description: "災害の危険から命を守るための避難場所を、共通IDや災害種別で探せます。",
+    example: "E0110000001202",
+    filename: "mergeFromCity_2.csv",
+  },
+  "designated-shelters": {
+    ...evacuationSource,
+    name: "指定避難所",
+    description: "被災者が一定期間滞在する指定避難所を、共通IDで取得できます。",
+    example: "E0110000001111",
+    filename: "mergeFromCity_1.csv",
+  },
   medical: {
     name: "医療機関・薬局情報",
     url: "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/newpage_43373.html",
@@ -76,11 +102,18 @@ async function* decode(path: string, hash: ReturnType<typeof createHash>) {
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
-    if (kind === "schools") {
+    if ("filename" in catalog) {
+      const url = new URL("../defaultFtpData/csv/" + catalog.filename, catalog.url).href;
+      const response = await checkedFetch(url);
+      const path = join(work, catalog.filename);
+      if (!response.body) throw new Error(`Empty download: ${url}`);
+      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path));
+      inputs = [{ url, filename: catalog.filename, path, lastModified: response.headers.get("last-modified") }];
+    } else if (kind === "schools") {
       const current = html.split("過去の学校コード一覧");
       if (current.length < 2) throw new Error("Could not distinguish the current school-code release");
       const links = [...new Set(Array.from(current[0].matchAll(/href="(\/content\/[^"<>]+\.csv)"/gi), match => match[1]))];
@@ -122,6 +155,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     const prefix = `v1/${kind}`;
     const parts: { path: string; start: number; count: number }[] = [];
     const files: { filename: string; url: string; preamble: string[][]; columns: string[]; start: number; count: number }[] = [];
+    const hazards = kind === "emergency-evacuation-sites"
+      ? hazardColumns.map(column => ({ column, parts: [] as typeof parts, rowCount: 0 }))
+      : [];
     const snapshots: string[] = [];
     const buckets = new Map<number, Map<string, number[]>>();
     let rows: Record<string, string>[] = [];
@@ -130,6 +166,21 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       const path = `${prefix}/pages/${parts.length + 1}.json`;
       await json(out, path, rows);
       parts.push({ path: "/" + path, start: 0, count: rows.length });
+      for (const hazard of hazards) {
+        let range: (typeof parts)[number] | undefined;
+        for (const [start, row] of rows.entries()) {
+          if (row[hazard.column] !== "1") {
+            range = undefined;
+            continue;
+          }
+          if (range) range.count++;
+          else {
+            range = { path: "/" + path, start, count: 1 };
+            hazard.parts.push(range);
+          }
+          hazard.rowCount++;
+        }
+      }
       rows = [];
     }
     const hashes: string[] = [];
@@ -181,7 +232,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       await json(out, `internal/business/${kind}/${bucket}.json`, Object.fromEntries(matches));
     }
     await json(out, prefix + ".json", { rowCount, parts });
-    await json(out, prefix + "/metadata.json", { files });
+    for (const [i, { column, ...index }] of hazards.entries()) {
+      await json(out, `${prefix}/disasters/${i + 1}.json`, { hazard: column, ...index });
+    }
+    await json(out, prefix + "/metadata.json", { files, ...("notice" in catalog ? { notice: catalog.notice } : {}) });
     const { stdout } = await execute("python3", [
       "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(businessPageRows), ...snapshots,
     ]);

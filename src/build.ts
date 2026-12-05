@@ -1,4 +1,4 @@
-import { buildCatalogData } from "./catalog-data.ts";
+import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
@@ -43,6 +43,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "schools"),
   buildCatalogData(out, "fertilizers"),
   buildCatalogData(out, "medical"),
+  buildCatalogData(out, "emergency-evacuation-sites"),
+  buildCatalogData(out, "designated-shelters"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -69,7 +71,7 @@ const schemas = {
   AddressBlockPosition: sourceSchema(blockPositionSource.columns),
 };
 
-type PathParameter = { name: string; schema: typeof lgCode };
+type PathParameter = { name: string; schema: object; description?: string };
 function specPath(summary: string, model: keyof typeof schemas, ...parameters: PathParameter[]) {
   return {
     get: {
@@ -308,9 +310,19 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
         { name: key, in: "path", required: true, schema: { type: "string" }, example: source.example },
       ], `全国索引から取得した行の「${key}」の値を指定します。`),
+      ...(kind === "emergency-evacuation-sites" ? {
+        [base + "/disasters/{disaster}.json"]: townIndexPath(
+          "災害種別で絞り込んだ取得索引", base + "/pages/1.json", {
+            name: "disaster",
+            schema: { type: "integer", enum: hazardColumns.map((_, i) => i + 1) },
+            description: hazardColumns.map((column, i) => `${i + 1}＝${column}`).join("、"),
+          },
+        ),
+      } : {}),
       [base + "/metadata.json"]: officialDataOperation("公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
+          ...("notice" in source ? { notice: { type: "string" } } : {}),
           files: {
             type: "array",
             items: {
@@ -426,13 +438,14 @@ for (const dataset of [...datasets, ...businessDatasets, ...catalogDatasets]) {
     ${"source" in dataset
       ? `<p>出典 <a href="${dataset.source.url}">${dataset.source.publisher}</a>のデータをneglegereが加工。 <a href="${dataset.source.terms}">利用規約</a></p>`
       : `<p>${traversalExample}</p>`}
+    ${"source" in dataset && "notice" in dataset.source ? `<p>${dataset.source.notice}</p>` : ""}
     <p><a href="openapi.json">OpenAPI JSON</a></p>
     <div id="swagger-ui"></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   await json(base + "/openapi.json", {
     openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + traversalExample },
+    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + ("source" in dataset && "notice" in dataset.source ? dataset.source.notice : traversalExample) },
     servers: [{ url: "/" }],
     paths: withPagination(dataset.paths),
     components: { schemas },

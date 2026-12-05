@@ -105,7 +105,8 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
 
-catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID")]
+catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
+            ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -124,6 +125,16 @@ for dataset, key in catalogs:
     assert result[:sum(match[key] == row[key] for match in page)] == [
         match for match in page if match[key] == row[key]
     ]
+
+
+hazard_base = "/v1/emergency-evacuation-sites"
+hazard_path = hazard_base + "/disasters/1.json"
+status, body, _ = request(hazard_path + "?limit=5")
+assert status == 200
+flood_index = json.loads(body)
+assert flood_index["hazard"] == "洪水" and flood_index["rowCount"] > 0
+flood_rows = read_ranges(flood_index["parts"])
+assert flood_rows and all(row["洪水"] == "1" for row in flood_rows)
 
 
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):

@@ -191,3 +191,11 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 ### 医療機関・薬局情報
 
 医療機関・薬局情報の全国索引は `/v1/medical.json` です。厚生労働省の最新版に含まれる施設票、診療科・診療時間票、助産所、薬局のCSVを収録します。取得した行の `ID` を `/v1/medical/lookup/0111010000010.json` のように指定すると、同じIDを持つ全ての行を取得できます。 `/v1/medical/metadata.json` には各CSVの列名と行範囲があります。
+
+### 指定緊急避難場所・指定避難所
+
+国土地理院が公開する全国CSVを取り込みます。全国索引は `/v1/emergency-evacuation-sites.json` と `/v1/designated-shelters.json` です。取得した行の `共通ID` を、それぞれの `/lookup/{共通ID}.json` にそのまま指定できます。
+
+指定緊急避難場所の `/v1/emergency-evacuation-sites/disasters/1.json` は、原本で洪水に対応する行の取得索引です。災害種別は各ページのSwaggerで確認できます。
+
+市町村が登録した情報で、未掲載や更新前の場合があります。最新の状況は市町村に確認してください。利用時は[国土地理院の利用上の注意](https://hinanmap.gsi.go.jp/index.html)を確認してください。
