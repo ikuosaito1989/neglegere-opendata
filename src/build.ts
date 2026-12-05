@@ -487,21 +487,19 @@ await save("index.html", page("オープンデータ API | neglegere", `
   </ul>`));
 
 for (const dataset of portalDatasets) {
-  if (selfHosted && "host" in dataset) continue;
+  if (selfHosted && "binding" in dataset) continue;
   const base = "apis/" + dataset.slug;
-  const external = "host" in dataset ? dataset.host : "";
-  const specUrl = external ? `${external}/${base}/openapi.json` : "openapi.json";
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
-  const filesUrl = external ? `${external}/v1/metadata.json`
-    : catalogDatasets.some(entry => entry.slug === dataset.slug) ? `/v1/${dataset.slug}/metadata.json` : "";
+  const filesUrl = "binding" in dataset || catalogDatasets.some(entry => entry.slug === dataset.slug)
+    ? `/v1/${dataset.slug}/metadata.json` : "";
   await save(base + "/index.html", page(dataset.title + " | neglegere", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
-    <p><a href="${specUrl}">OpenAPI JSON</a></p>
-    <div id="swagger-ui"${external ? ` data-spec-url="${specUrl}" data-api-host="${external}"` : ""}></div>
+    <p><a href="openapi.json">OpenAPI JSON</a></p>
+    <div id="swagger-ui"${"binding" in dataset ? " data-dataset-worker" : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   if (!("paths" in dataset)) continue;

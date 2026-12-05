@@ -14,7 +14,7 @@ type Source = { url: string; lastModified: string | null };
 type VerifiedPrefecture = { index: Index; columns: string[]; files: Source[]; hashes: string[] };
 
 const selfHosted = process.env.BUILD_PROFILE === "self-hosted";
-const portal = selfHosted ? "/" : "https://neglegere-opendata.ikuosaito1989.workers.dev/";
+const portal = selfHosted ? "/" : "https://opendata.neglegere.com/";
 const execFileAsync = promisify(execFile);
 const [slug, code, stage, manifest] = process.argv.slice(2);
 const dataset = residenceDatasets.find(candidate => candidate.slug === slug);

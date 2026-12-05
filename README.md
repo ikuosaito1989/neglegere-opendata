@@ -2,19 +2,19 @@
 
 日本の行政マスターデータを、登録や API キーなしで取得できるJSON API です。
 
-- [プレビューと API 一覧](https://neglegere-opendata.ikuosaito1989.workers.dev/)
-- [都道府県 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/prefectures/)
-- [都道府県マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/prefectures-position/)
-- [市区町村 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/cities/)
-- [市区町村マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/cities-position/)
-- [町字 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns/)
-- [町字マスター（フルセット） API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns-fullset/)
-- [町字マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/towns-position/)
-- [ABR町字・郵便番号変換表 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/town-postal-codes/)
-- [住居表示-街区マスター API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/address-blocks/)
-- [住居表示-街区マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata.ikuosaito1989.workers.dev/apis/address-blocks-position/)
-- [住居表示-住居マスター API の Swagger UI](https://neglegere-opendata-residences.ikuosaito1989.workers.dev/apis/residences/)
-- [住居表示-住居マスター位置参照拡張 API の Swagger UI](https://neglegere-opendata-residences-position.ikuosaito1989.workers.dev/apis/residences-position/)
+- [公開 API 一覧](https://opendata.neglegere.com/)
+- [都道府県 API の Swagger UI](https://opendata.neglegere.com/apis/prefectures/)
+- [都道府県マスター位置参照拡張 API の Swagger UI](https://opendata.neglegere.com/apis/prefectures-position/)
+- [市区町村 API の Swagger UI](https://opendata.neglegere.com/apis/cities/)
+- [市区町村マスター位置参照拡張 API の Swagger UI](https://opendata.neglegere.com/apis/cities-position/)
+- [町字 API の Swagger UI](https://opendata.neglegere.com/apis/towns/)
+- [町字マスター（フルセット） API の Swagger UI](https://opendata.neglegere.com/apis/towns-fullset/)
+- [町字マスター位置参照拡張 API の Swagger UI](https://opendata.neglegere.com/apis/towns-position/)
+- [ABR町字・郵便番号変換表 API の Swagger UI](https://opendata.neglegere.com/apis/town-postal-codes/)
+- [住居表示-街区マスター API の Swagger UI](https://opendata.neglegere.com/apis/address-blocks/)
+- [住居表示-街区マスター位置参照拡張 API の Swagger UI](https://opendata.neglegere.com/apis/address-blocks-position/)
+- [住居表示-住居マスター API の Swagger UI](https://opendata.neglegere.com/apis/residences/)
+- [住居表示-住居マスター位置参照拡張 API の Swagger UI](https://opendata.neglegere.com/apis/residences-position/)
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県・市区町村とも元の列名 `lg_code` で返される全国地方公共団体コード（6桁）を URL に使います。
 
@@ -24,18 +24,18 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 | データ | 全件 JSON |
 | --- | --- |
-| 都道府県 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/prefectures.json) |
-| 都道府県マスター位置参照拡張 | [全国の位置参照データ](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/prefectures-position.json) |
-| 市区町村 | [JSON](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/source/cities.json) |
-| 市区町村マスター位置参照拡張 | [全国の位置参照データ](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/cities-position.json) |
-| 町字 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns.json) |
-| 町字マスター（フルセット） | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns-fullset.json) |
-| 町字マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/towns-position.json) |
-| ABR町字・郵便番号変換表 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/town-postal-codes.json) |
-| 住居表示-街区マスター | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/address-blocks.json) |
-| 住居表示-街区マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/address-blocks-position.json) |
-| 住居表示-住居マスター | [全国の取得索引](https://neglegere-opendata-residences.ikuosaito1989.workers.dev/v1/residences.json) |
-| 住居表示-住居マスター位置参照拡張 | [全国の取得索引](https://neglegere-opendata-residences-position.ikuosaito1989.workers.dev/v1/residences-position.json) |
+| 都道府県 | [JSON](https://opendata.neglegere.com/v1/prefectures.json) |
+| 都道府県マスター位置参照拡張 | [全国の位置参照データ](https://opendata.neglegere.com/v1/prefectures-position.json) |
+| 市区町村 | [JSON](https://opendata.neglegere.com/v1/source/cities.json) |
+| 市区町村マスター位置参照拡張 | [全国の位置参照データ](https://opendata.neglegere.com/v1/cities-position.json) |
+| 町字 | [全国の取得索引](https://opendata.neglegere.com/v1/towns.json) |
+| 町字マスター（フルセット） | [全国の取得索引](https://opendata.neglegere.com/v1/towns-fullset.json) |
+| 町字マスター位置参照拡張 | [全国の取得索引](https://opendata.neglegere.com/v1/towns-position.json) |
+| ABR町字・郵便番号変換表 | [全国の取得索引](https://opendata.neglegere.com/v1/town-postal-codes.json) |
+| 住居表示-街区マスター | [全国の取得索引](https://opendata.neglegere.com/v1/address-blocks.json) |
+| 住居表示-街区マスター位置参照拡張 | [全国の取得索引](https://opendata.neglegere.com/v1/address-blocks-position.json) |
+| 住居表示-住居マスター | [全国の取得索引](https://opendata.neglegere.com/v1/residences.json) |
+| 住居表示-住居マスター位置参照拡張 | [全国の取得索引](https://opendata.neglegere.com/v1/residences-position.json) |
 
 一覧・詳細 API も元 CSV の列名と値で返します。コード指定では、有効期間にかかわらず一致するすべての行を配列で返します。原本保持のルールは [AGENTS.md](AGENTS.md) に記載しています。
 
@@ -143,6 +143,8 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ### 住居データの専用Worker
 
+公開APIとSwaggerはすべて `https://opendata.neglegere.com` を使用します。ポータルWorkerは、住居・住居位置参照・地番・地番位置参照の既存APIパスをService Bindingsで対応するWorkerに転送します。各データの更新情報は `/v1/{データ名}/metadata.json` です。
+
 同じリポジトリの `main` を、それぞれの Worker の Builds に接続します。日本全国の2種類を個別に生成し、47都道府県のCSVと全件照合したあとに公開します。
 
 | Worker | ビルドコマンド | デプロイコマンド |
@@ -154,7 +156,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ## データの出典と利用条件
 
-デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・市区町村・町字マスター位置参照拡張、ABR町字・郵便番号変換表、住居表示の街区・住居マスターとその位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://neglegere-opendata.ikuosaito1989.workers.dev/v1/metadata.json)を参照してください。
+デジタル庁の[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/)の都道府県・市区町村・町字マスター、町字マスター（フルセット）、都道府県・市区町村・町字マスター位置参照拡張、ABR町字・郵便番号変換表、住居表示の街区・住居マスターとその位置参照拡張を neglegere が加工して作成しています。全件 JSON にはすべての行とセルを保持し、コード指定では一致する行を元の順序で返します。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://opendata.neglegere.com/v1/metadata.json)を参照してください。
 
 ### ページ容量の計測
 

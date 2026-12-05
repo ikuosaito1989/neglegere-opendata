@@ -46,7 +46,7 @@ jobs:
       - run: npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - run: python3 tests/check_traversal.py https://neglegere-opendata.ikuosaito1989.workers.dev
+      - run: python3 tests/check_traversal.py https://opendata.neglegere.com --gateway
   deploy:
     if: github.ref == 'refs/heads/main' && !inputs.portal_only
     runs-on: ubuntu-latest

@@ -223,8 +223,27 @@ for path, url in cards:
     assert urlparse(url.decode()).scheme == "https", (page_path, url)
     status, html, _ = request(page_path)
     assert status == 200 and b'data-official-source href="' + url + b'"' in html, page_path
-    if b'data-api-host=' not in html:
+    if b'data-dataset-worker' not in html or "--gateway" in sys.argv:
         assert get(page_path + "openapi.json")["externalDocs"]["url"] == url.decode(), page_path
+
+
+if "--gateway" in sys.argv:
+    for slug in ("residences", "residences-position", "parcels", "parcels-position"):
+        base = f"/v1/{slug}"
+        spec = get(f"/apis/{slug}/openapi.json")
+        assert spec["servers"] == [{"url": "/"}] and base + ".json" in spec["paths"]
+        metadata = get(base + "/metadata.json")
+        assert re.fullmatch(r"[0-9a-f]{64}", metadata["dataHash"])
+        status, body, headers = request(base + ".json?limit=1&offset=0")
+        assert status == 200
+        index = json.loads(body)
+        assert index["rowCount"] == metadata["rowCount"] and len(index["parts"]) == 1
+        assert headers[b"x-next-offset"] == b"1"
+        part = index["parts"][0]
+        assert part["path"].startswith(base + "/")
+        status, body, _ = request(f'{part["path"]}?limit=1&offset={part["start"]}')
+        assert status == 200 and len(json.loads(body)) == 1
+
 
 
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
