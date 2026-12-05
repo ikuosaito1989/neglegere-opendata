@@ -32,7 +32,29 @@ const careSource = {
   notice: "厚生労働省「介護サービス情報公表システム」から抽出されたデータを neglegere がJSONに変換して提供しています。",
 };
 
+const radiationSource = {
+  url: "https://www.env.go.jp/air/rmcm/result/moe_water_ex-results.html",
+  publisher: "環境省",
+  terms: "https://www.env.go.jp/kanbo/koho/opendata.html",
+  key: "No",
+  preambleRows: 0,
+  example: "1",
+  notice: "最新の確定値CSVを収録しています。Noはこのデータセットの収録年度内の番号です。検出下限値未満などの表記、単位、備考は原本どおりです。",
+};
+
 const catalogs = {
+  "surface-water-radiation": {
+    ...radiationSource,
+    name: "公共用水域・周辺土壌の放射性物質モニタリング確定値",
+    description: "河川、湖沼、沿岸域の水質や周辺土壌などの測定確定値を、原本のNoで取得できます。",
+    radiationColumn: "公共用水域",
+  },
+  "groundwater-radiation": {
+    ...radiationSource,
+    name: "地下水の放射性物質モニタリング確定値",
+    description: "地下水の放射性物質モニタリング確定値を、原本のNoで取得できます。",
+    radiationColumn: "地下水",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -185,8 +207,30 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     let releaseYear: string | undefined;
     const positional = kind === "childcare-facilities";
     const traffic = kind === "traffic-accidents";
+    const radiation = "radiationColumn" in catalog;
     if (positional) {
       inputs = await downloadChildcare(work);
+    } else if (radiation) {
+      const tables = Array.from(html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi), match => match[0]);
+      const table = tables.find(table => table.includes("確定値") && table.includes("公共用水域") && table.includes("地下水") && /\.csv"/i.test(table));
+      if (!table) throw new Error("Could not locate the official radiation monitoring table");
+      const rows = Array.from(table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), match =>
+        Array.from(match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), cell => cell[1]));
+      const headers = rows[0].map(cell => cell.replace(/<[^>]+>/g, "").trim());
+      const column = headers.indexOf(catalog.radiationColumn);
+      if (column < 0) throw new Error("Missing radiation monitoring data column");
+      const releases = rows.slice(1).flatMap(row => {
+        const label = row[0]?.replace(/<[^>]+>/g, "").trim().normalize("NFKC");
+        const era = label?.match(/^(令和|平成)(元|\d+)年度$/);
+        const link = row[column]?.match(/href="(\/content\/[^"<>]+\.csv)"/i)?.[1];
+        if (!era || !link) return [];
+        const year = (era[1] === "令和" ? 2018 : 1988) + (era[2] === "元" ? 1 : Number(era[2]));
+        return [{ year, link }];
+      });
+      const release = releases.sort((a, b) => b.year - a.year)[0];
+      if (!release) throw new Error("No official final radiation monitoring CSV is available");
+      releaseYear = String(release.year);
+      inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
     } else if (kind === "isil") {
       const links = Array.from(html.matchAll(/href="(\/file\/library\/isil\/isil_(libraries_public|libraries|museums|archives|deleted)_(\d{8})_J\.csv)"/g));
       const date = links.map(link => link[3]).sort().at(-1);
@@ -327,7 +371,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional || traffic ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, positional || traffic || radiation ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
@@ -359,6 +403,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
             if (classificationColumns.includes(-1)) throw new Error(`Missing childcare classification columns: ${filename}`);
           }
           continue;
+        }
+        if (radiation && record[columns.indexOf("年度")] !== releaseYear) {
+          throw new Error(`Radiation monitoring CSV year differs from the official listing: ${filename}`);
         }
         const row = positional ? { file: files.length + 1, values: record }
           : Object.fromEntries(columns.map((column, i) => [column, record[i]]));

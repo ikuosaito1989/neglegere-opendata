@@ -51,6 +51,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     metadata = read(f"{prefix}/metadata.json")
     positional = dataset == "childcare-facilities"
     traffic = dataset == "traffic-accidents"
+    radiation = dataset in ("surface-water-radiation", "groundwater-radiation")
     schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
     classifications = {}
     hazard_columns = ["洪水", "崖崩れ、土石流及び地滑り", "高潮", "地震", "津波", "大規模な火事", "内水氾濫", "火山現象"]
@@ -61,7 +62,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     page = []
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
-        with open(source, encoding="cp932" if positional or traffic else "utf-8-sig", newline="") as original:
+        with open(source, encoding="cp932" if positional or traffic or radiation else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
@@ -76,7 +77,10 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             accident_fields = [columns.index(name) for name in ("都道府県コード", "警察署等コード", "本票番号")] if traffic else []
             accident_type = columns.index("事故類型") if traffic and "事故類型" in columns else None
             hazard_indices = {column: columns.index(column) for column in hazards}
+            year_index = columns.index("年度") if radiation else None
             for values in records:
+                if year_index is not None and values[year_index] != metadata["year"]:
+                    raise ValueError("Radiation monitoring CSV year differs from API metadata")
                 if not page:
                     pages += 1
                     path = f"{prefix}/pages/{pages}.json"

@@ -52,6 +52,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "municipal-open-data"),
   buildCatalogData(out, "isil"),
   buildCatalogData(out, "traffic-accidents"),
+  buildCatalogData(out, "surface-water-radiation"),
+  buildCatalogData(out, "groundwater-radiation"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -372,7 +374,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
         type: "object",
         properties: {
           ...("notice" in source ? { notice: { type: "string" } } : {}),
-          ...(traffic ? { year: { type: "string" } } : {}),
+          ...(traffic || "radiationColumn" in source ? { year: { type: "string" } } : {}),
           ...(childcare ? { schemas: { type: "array", items: { type: "object", properties: { id, columns: strings } } } } : {}),
           files: {
             type: "array",

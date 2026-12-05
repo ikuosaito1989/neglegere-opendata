@@ -218,3 +218,7 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 
 - [国立国会図書館の施設識別子（ISIL）](https://www.ndl.go.jp/library/isil)は、公共図書館、その他の図書館等、博物館、公文書館、廃止・欠番の5つの公式CSVを収録します。全国索引は `/v1/isil.json` で、行の `ISIL` を `/v1/isil/lookup/JP-1000001.json` のように指定できます。
 - [警察庁の交通事故統計](https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html)は、最新公開年の本票・補充票・高速票を収録します。全国索引は `/v1/traffic-accidents.json` です。 `/v1/traffic-accidents/lookup/10/059/0001.json` のように、原本の `都道府県コード`、`警察署等コード`、`本票番号` の順に指定すると関連行を取得できます。都道府県別・事故類型別の索引はSwaggerから利用できます。収録年と原本CSVのURLは `/v1/traffic-accidents/metadata.json` で確認できます。
+
+### 公共用水域・周辺土壌と地下水の放射性物質モニタリング
+
+[環境省の公式配布ページ](https://www.env.go.jp/air/rmcm/result/moe_water_ex-results.html)から、公共用水域・周辺土壌と地下水の最新年度の確定値CSVを取り込みます。全国索引は `/v1/surface-water-radiation.json` と `/v1/groundwater-radiation.json` です。行の `No` は、それぞれの `/lookup/{No}.json` に指定できます。収録年度と原本ファイルは各APIの `metadata.json` で確認できます。

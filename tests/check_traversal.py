@@ -113,7 +113,8 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
-            ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL")]
+            ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL"),
+            ("surface-water-radiation", "No"), ("groundwater-radiation", "No")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -122,11 +123,15 @@ for dataset, key in catalogs:
     assert operation["parameters"][0]["name"] == key
     index = get(base + ".json")
     assert sum(part["count"] for part in index["parts"]) == index["rowCount"]
-    assert sum(file["count"] for file in get(base + "/metadata.json")["files"]) == index["rowCount"]
+    metadata = get(base + "/metadata.json")
+    assert sum(file["count"] for file in metadata["files"]) == index["rowCount"]
     page = get(index["parts"][0]["path"])
     row = next(row for row in page if row[key])
     result = get(base + "/lookup/" + quote(row[key], safe="") + ".json")
     assert row in result and all(match[key] == row[key] for match in result)
+    if dataset.endswith("-radiation"):
+        assert all(match["年度"] == metadata["year"] for match in result)
+        assert all("対象核種" in match and "測定結果単位" in match for match in result)
     if dataset == "medical":
         assert "正式名称" in row and any("診療科目コード" in match for match in result)
     assert result[:sum(match[key] == row[key] for match in page)] == [
