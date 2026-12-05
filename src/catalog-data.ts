@@ -59,6 +59,15 @@ const jmaObservation = {
   notice: "気象庁の公開CSVを neglegere がJSONに変換しています。収録時点は各行の現在時刻欄で確認できます。リアルタイムの値は気象庁を参照してください。CSVの一部の列名は観測日によって変わります。",
 };
 
+const covidHistory = {
+  url: "https://www.mhlw.go.jp/stf/covid-19/open-data.html",
+  publisher: "厚生労働省",
+  terms: "https://www.mhlw.go.jp/chosakuken/index.html",
+  key: "Date",
+  preambleRows: 0,
+  notice: "厚生労働省の公開CSVを neglegere がJSONに変換しています。このCSVの収録は2023年5月までです。",
+};
+
 const catalogs = {
   "surface-water-radiation": {
     ...radiationSource,
@@ -267,6 +276,20 @@ const catalogs = {
     notice: "財務省の公開CSVを neglegere がJSONに変換しています。単位はパーセントです。",
     example: "S49.9.24",
   },
+  "covid-19-confirmed-cases": {
+    ...covidHistory,
+    name: "新型コロナウイルス感染症の新規陽性者数（日別）",
+    description: "全国・都道府県別の新規陽性者数を、原本のDateで取得できます。",
+    publishedCsv: "https://covid19.mhlw.go.jp/public/opendata/newly_confirmed_cases_daily.csv",
+    example: "2020/1/16",
+  },
+  "covid-19-cumulative-deaths": {
+    ...covidHistory,
+    name: "新型コロナウイルス感染症の死亡者数（累積）",
+    description: "全国・都道府県別の累積死亡者数を、原本のDateで取得できます。",
+    publishedCsv: "https://covid19.mhlw.go.jp/public/opendata/deaths_cumulative_daily.csv",
+    example: "2020/5/9",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -412,7 +435,7 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog || "observationCsv" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
@@ -443,6 +466,8 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!release) throw new Error("No official final radiation monitoring CSV is available");
       releaseYear = String(release.year);
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
+    } else if ("publishedCsv" in catalog) {
+      inputs = [await downloadCsv(catalog.publishedCsv, work, 0)];
     } else if ("observationCsv" in catalog) {
       inputs = [await downloadCsv(catalog.observationCsv, work, 0)];
     } else if (kind === "government-bond-interest-rates") {
