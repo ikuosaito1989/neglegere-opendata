@@ -117,7 +117,8 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
             ("surface-water-radiation", "No"), ("groundwater-radiation", "No"), ("occupation-classification", "分類コード"),
             ("product-classification", "分類コード"), ("household-income-expenditure-classification", "分類コード"),
             ("economic-census-classification", "分類コード"), ("national-holidays", "国民の祝日・休日月日"),
-            ("weather-maximum-temperature", "観測所番号"), ("weather-maximum-wind", "観測所番号")]
+            ("weather-maximum-temperature", "観測所番号"), ("weather-maximum-wind", "観測所番号"),
+            ("weather-minimum-temperature", "観測所番号"), ("weather-maximum-wind-gust", "観測所番号")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset

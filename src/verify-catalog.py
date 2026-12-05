@@ -54,6 +54,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     radiation = dataset in ("surface-water-radiation", "groundwater-radiation")
     cp932 = positional or traffic or radiation or dataset in (
         "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
+        "weather-minimum-temperature", "weather-maximum-wind-gust",
     )
     schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
     classifications = {}

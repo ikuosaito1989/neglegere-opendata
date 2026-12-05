@@ -134,6 +134,18 @@ const catalogs = {
     description: "気象庁が発表した全国の最大風速と風向を、原本の観測所番号で取得できます。",
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/wind_rct/alltable/mxwsp00_rct.csv",
   },
+  "weather-minimum-temperature": {
+    ...jmaObservation,
+    name: "全国の最低気温（気象庁）",
+    description: "気象庁が発表した全国の最低気温と観測時刻を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/tem_rct/alltable/mntemsadext00_rct.csv",
+  },
+  "weather-maximum-wind-gust": {
+    ...jmaObservation,
+    name: "全国の最大瞬間風速（気象庁）",
+    description: "気象庁が発表した全国の最大瞬間風速と風向を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/wind_rct/alltable/gust00_rct.csv",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",

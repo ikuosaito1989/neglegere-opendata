@@ -237,6 +237,6 @@ e-Statの[日本標準商品分類](https://www.e-stat.go.jp/classifications/ter
 
 [e-Statの経済センサス産業分類](https://www.e-stat.go.jp/classifications/terms/80)と[内閣府の国民の祝日](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)の公開CSVを、neglegere がJSONに変換して提供します。全件索引は `/v1/economic-census-classification.json` と `/v1/national-holidays.json` です。原本の値を使って、`/v1/economic-census-classification/lookup/01.json` のように分類コードで検索できます。祝日の日付は `/v1/national-holidays/lookup/1955%2F1%2F1.json` のように指定します。
 
-### 気象庁の全国最高気温・最大風速
+### 気象庁の全国気温・風速
 
-[気象庁「最新の気象データ」のCSV](https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html)を neglegere がJSONに変換して提供します。全件索引は `/v1/weather-maximum-temperature.json` と `/v1/weather-maximum-wind.json` です。原本の `観測所番号` を各APIの `/lookup/{観測所番号}.json` に指定できます。各行の現在時刻欄は収録した気象データの時点です。日付を含む列名も原本どおりに収録します。リアルタイムの値は気象庁を参照してください。
+[気象庁「最新の気象データ」のCSV](https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html)を neglegere がJSONに変換して提供します。全件索引は最高気温 `/v1/weather-maximum-temperature.json`、最低気温 `/v1/weather-minimum-temperature.json`、最大風速 `/v1/weather-maximum-wind.json`、最大瞬間風速 `/v1/weather-maximum-wind-gust.json` です。原本の `観測所番号` を各APIの `/lookup/{観測所番号}.json` に指定できます。各行の現在時刻欄は収録した気象データの時点です。日付を含む列名も原本どおりに収録します。リアルタイムの値は気象庁を参照してください。
