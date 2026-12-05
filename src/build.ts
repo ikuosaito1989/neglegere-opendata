@@ -1,3 +1,4 @@
+import { buildCatalogData } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
@@ -37,6 +38,11 @@ const businessSources = [];
 if (process.env.ENABLE_CORPORATIONS !== "0") {
   businessSources.push(await buildBusinessData(out, process.env.CORPORATIONS_ZIP));
 }
+
+const catalogSources = await Promise.all([
+  buildCatalogData(out, "schools"),
+  buildCatalogData(out, "fertilizers"),
+]);
 
 // Document every upstream column, including additions made by the publisher.
 function sourceSchema(columns: string[], publisher = "デジタル庁") {
@@ -253,29 +259,72 @@ const datasets = [
   },
 ];
 
+function officialDataOperation(summary: string, schema: object, parameters: object[] = [], description?: string) {
+  return {
+    get: {
+      summary, parameters, description,
+      responses: { "200": { description: "公式配布データ", content: { "application/json": { schema } } } },
+    },
+  };
+}
+
 const businessDatasets = businessSources.map(({ kind, columns, source }) => {
   const numberField = "corporateNumber";
   const base = "/v1/" + kind;
   const model = sourceSchema(columns, source.publisher);
   const title = source.name + " API";
   const description = "国税庁の法人番号・法人名・所在地などを取得できます。";
-  const operation = (summary: string, schema: object, parameters: object[], description?: string) => ({
-    get: {
-      summary, parameters, description,
-      responses: { "200": { description: "公式配布データ", content: { "application/json": { schema } } } },
-    },
-  });
   const rows = { type: "array", items: model };
   return {
     slug: kind, title, description, source,
     paths: {
       [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/1.json"),
-      [base + "/pages/{page}.json"]: operation("元データをページ単位で取得", rows, [
+      [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
         { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ]),
-      [base + "/{" + numberField + "}.json"]: operation("法人番号に一致する行を取得", rows, [
+      [base + "/{" + numberField + "}.json"]: officialDataOperation("法人番号に一致する行を取得", rows, [
         { name: numberField, in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{13}$" } },
       ], `全国索引から取得した行の ${numberField} を指定します。`),
+    },
+  };
+});
+
+const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
+  const base = "/v1/" + kind;
+  const individual = kind === "schools";
+  const example = individual ? "A101110000012" : "生第158号";
+  const models = [...new Map(columns.map(header => [JSON.stringify(header), sourceSchema(header, source.publisher)])).values()];
+  const rows = { type: "array", items: models.length === 1 ? models[0] : { oneOf: models } };
+  const strings = { type: "array", items: { type: "string" } };
+  return {
+    slug: kind,
+    title: source.name + " API",
+    description: individual ? "全国の学校を学校コードで取得できます。" : "肥料の登録情報を登録番号で取得できます。",
+    source,
+    paths: {
+      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/1.json"),
+      [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
+        { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
+      ]),
+      [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
+        { name: key, in: "path", required: true, schema: { type: "string" }, example },
+      ], `全国索引から取得した行の「${key}」の値を指定します。`),
+      [base + "/metadata.json"]: officialDataOperation("公式CSVのファイル名と列名を取得", {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                filename: { type: "string" }, url: { type: "string" }, columns: strings,
+                preamble: { type: "array", items: strings },
+                start: { type: "integer", minimum: 0 }, count: { type: "integer", minimum: 1 },
+              },
+            },
+          },
+        },
+      }),
     },
   };
 });
@@ -366,10 +415,10 @@ await save("index.html", page("オープンデータ API | neglegere", `
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
   <ul class="catalog">
-    ${[...datasets, ...businessDatasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset && !selfHosted ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
+    ${[...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset && !selfHosted ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
   </ul>`));
 
-for (const dataset of [...datasets, ...businessDatasets]) {
+for (const dataset of [...datasets, ...businessDatasets, ...catalogDatasets]) {
   const base = "apis/" + dataset.slug;
   await save(base + "/index.html", page(dataset.title + " | neglegere", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
@@ -417,7 +466,7 @@ await json("v1/metadata.json", {
   license: "PDL 1.0",
   processedBy: "neglegere",
   processing: "JSON はデジタル庁の元 CSV の列名と値を文字列のまま保持し、コード指定時は一致する全行を元の順序で返す。",
-  sources: [...sources, ...businessSources.map(dataset => dataset.source)],
+  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...catalogSources.map(dataset => dataset.source)],
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
@@ -428,6 +477,7 @@ await json("v1/metadata.json", {
       ...blockSource.hashes,
       ...blockPositionSource.hashes,
       ...businessSources.map(dataset => dataset.hash),
+      ...catalogSources.map(dataset => dataset.hash),
     ]))
     .digest("hex"),
 });

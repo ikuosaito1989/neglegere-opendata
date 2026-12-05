@@ -5,6 +5,7 @@ import subprocess
 import sys
 from functools import cache
 from tempfile import TemporaryFile
+from urllib.parse import quote
 
 
 def request(path):
@@ -102,6 +103,23 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         shard = next(part for part in shards if part["first"] <= post_code <= part["last"])
         matches = read_ranges(get(shard["path"])[post_code])
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
+
+
+for dataset, key in (("schools", "学校コード"), ("fertilizers", "登録番号")):
+    base = "/v1/" + dataset
+    definition = get("/apis/" + dataset + "/openapi.json")
+    operation = definition["paths"][base + "/lookup/{" + key + "}.json"]["get"]
+    assert operation["parameters"][0]["name"] == key
+    index = get(base + ".json")
+    assert sum(part["count"] for part in index["parts"]) == index["rowCount"]
+    assert sum(file["count"] for file in get(base + "/metadata.json")["files"]) == index["rowCount"]
+    page = get(index["parts"][0]["path"])
+    row = next(row for row in page if row[key])
+    result = get(base + "/lookup/" + quote(row[key], safe="") + ".json")
+    assert row in result and all(match[key] == row[key] for match in result)
+    assert result[:sum(match[key] == row[key] for match in page)] == [
+        match for match in page if match[key] == row[key]
+    ]
 
 
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):

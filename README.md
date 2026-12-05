@@ -178,3 +178,12 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 全国の取得索引は `/v1/corporations.json` です。取得した行の `corporateNumber` は、`/v1/corporations/1000012160153.json` のようにそのまま検索に使えます。法人番号CSVにヘッダーがないため、国税庁のデータ定義にある項目名を使用します。
 
 ローカルで公式ZIPを使う場合は `CORPORATIONS_ZIP` にファイルパスを指定できます。
+
+### 学校コード・肥料登録銘柄
+
+| データセット | 全国索引 | 原本の識別子 | 出典 |
+| --- | --- | --- | --- |
+| 学校コード | `/v1/schools.json` | `学校コード` | [文部科学省](https://www.mext.go.jp/b_menu/toukei/mext_01087.html) |
+| 肥料登録銘柄 | `/v1/fertilizers.json` | `登録番号` | [農林水産省](https://fertilizer-search.maff.go.jp/FertilizerRegistrationSearch) |
+
+全国索引から取得した行の識別子を `/v1/schools/lookup/A101110000012.json` や `/v1/fertilizers/lookup/生第158号.json` に指定します（日本語はURLエンコード）。同じ登録番号に複数行がある場合は原本順で返します。各データセットの `metadata.json` で、公式CSVごとの列名、表題行、全国索引内の行範囲を確認できます。
