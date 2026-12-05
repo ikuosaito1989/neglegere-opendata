@@ -39,3 +39,38 @@ footer { border-top: 1px solid #b9cfd3; padding-block: 1.4rem; color: #375767; f
 #swagger-ui { background: white; border: 1px solid #b9cfd3; border-radius: .9rem; margin-top: 1.5rem; }
 #swagger-ui .information-container { display: none; }
 #swagger-ui .scheme-container { box-shadow: none; border-bottom: 1px solid #e3ecee; }
+
+@media (max-width: 640px) {
+  #swagger-ui .wrapper { padding-inline: .5rem; }
+  #swagger-ui .opblock-summary-path-description-wrapper { min-width: 0; }
+  #swagger-ui .opblock-summary-path,
+  #swagger-ui .opblock-summary-description,
+  #swagger-ui .request-url,
+  #swagger-ui th,
+  #swagger-ui td { overflow-wrap: anywhere; }
+
+  #swagger-ui table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  #swagger-ui table tbody tr td:first-of-type { min-width: 0; }
+  #swagger-ui .parameters-col_name { width: 34%; }
+  #swagger-ui .response-col_status { width: 3.5rem; }
+  #swagger-ui .response-col_links {
+    min-width: 0;
+    width: 20%;
+    padding-left: .4rem;
+  }
+  #swagger-ui .opblock-body input,
+  #swagger-ui .opblock-body select,
+  #swagger-ui .opblock-body textarea {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #swagger-ui .opblock-body pre {
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #swagger-ui .curl-command pre code { white-space: pre-wrap !important; }
+}
