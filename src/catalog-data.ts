@@ -24,6 +24,13 @@ const evacuationSource = {
   notice: evacuationNotice,
 };
 
+const careSource = {
+  publisher: "厚生労働省",
+  terms: "https://creativecommons.org/licenses/by/4.0/deed.ja",
+  preambleRows: 0,
+  notice: "厚生労働省「介護サービス情報公表システム」から抽出されたデータを neglegere がJSONに変換して提供しています。",
+};
+
 const catalogs = {
   "emergency-evacuation-sites": {
     ...evacuationSource,
@@ -38,6 +45,22 @@ const catalogs = {
     description: "被災者が一定期間滞在する指定避難所を、共通IDで取得できます。",
     example: "E0110000001111",
     filename: "mergeFromCity_1.csv",
+  },
+  "care-providers": {
+    ...careSource,
+    name: "介護サービス事業所",
+    url: "https://www.mhlw.go.jp/stf/kaigo-kouhyou_opendata.html",
+    key: "No",
+    description: "介護保険事業所番号（原本のNo列）で、公表されている介護サービス事業所の行を取得できます。",
+    example: "0170101950",
+  },
+  "community-gathering-places": {
+    ...careSource,
+    name: "通いの場",
+    url: "https://www.mhlw.go.jp/stf/kayoinoba_opendata_00002.html",
+    key: "市区町村コード",
+    description: "住民が集まる介護予防・交流の場を市区町村コードで取得できます。",
+    example: "012033",
   },
   medical: {
     name: "医療機関・薬局情報",
@@ -79,6 +102,15 @@ async function checkedFetch(url: string) {
 
 type Input = { url: string; filename: string; path: string; lastModified: string | null };
 
+async function downloadCsv(url: string, work: string, i: number): Promise<Input> {
+  const response = await checkedFetch(url);
+  if (!response.body) throw new Error(`Empty download: ${url}`);
+  const path = join(work, `source-${i}.csv`);
+  await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path));
+  const filename = new URL(url).pathname.split("/").at(-1)!;
+  return { url, filename, path, lastModified: response.headers.get("last-modified") };
+}
+
 async function downloadArchive(url: string, work: string, i: number): Promise<Input> {
   const zip = join(work, `source-${i}.zip`);
   const response = await checkedFetch(url);
@@ -108,11 +140,29 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     let inputs: Input[];
     if ("filename" in catalog) {
       const url = new URL("../defaultFtpData/csv/" + catalog.filename, catalog.url).href;
-      const response = await checkedFetch(url);
-      const path = join(work, catalog.filename);
-      if (!response.body) throw new Error(`Empty download: ${url}`);
-      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path));
-      inputs = [{ url, filename: catalog.filename, path, lastModified: response.headers.get("last-modified") }];
+      inputs = [await downloadCsv(url, work, 0)];
+    } else if (kind === "care-providers") {
+      const releases = Array.from(html.matchAll(/href="(\/content\/\d+\/jigyosho_(\d+)_all_(\d{8})\d{6}\.(?:csv|zip))"/g),
+        ([, link, service, date]) => ({ link, service, date }));
+      const latest = releases.map(release => release.date).sort().at(-1);
+      const files = releases.filter(release => release.date === latest);
+      if (!latest || files.length < 2 || new Set(files.map(file => file.service)).size !== files.length) {
+        throw new Error("Could not identify the latest nationwide care-provider files");
+      }
+      inputs = [];
+      for (const [i, { link }] of files.entries()) {
+        const url = new URL(link, catalog.url).href;
+        const input = await (link.endsWith(".zip") ? downloadArchive : downloadCsv)(url, work, i);
+        inputs.push({ ...input, lastModified: latest.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3") });
+      }
+    } else if (kind === "community-gathering-places") {
+      const file = html.match(/href="(\/content\/\d+\/[^"<>]+\.(?:csv|zip))"[^>]*>\s*(\d{4})年([0-9０-９]{1,2})月末/);
+      if (!file) throw new Error("Could not locate the latest nationwide gathering-place file");
+      const [, link, year, month] = file;
+      const url = new URL(link, catalog.url).href;
+      const input = await (link.endsWith(".zip") ? downloadArchive : downloadCsv)(url, work, 0);
+      const lastModified = new Date(Date.UTC(Number(year), Number(month.normalize("NFKC")), 0)).toISOString().slice(0, 10);
+      inputs = [{ ...input, lastModified }];
     } else if (kind === "schools") {
       const current = html.split("過去の学校コード一覧");
       if (current.length < 2) throw new Error("Could not distinguish the current school-code release");

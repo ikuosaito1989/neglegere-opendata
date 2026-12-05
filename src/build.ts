@@ -4,7 +4,7 @@ import { withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
 import { copyFile, readFile, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { buildMunicipalityPages, catalog, download, json as writeJson, postalCatalog, save as writeAsset, terms, verifyFlatData } from "./municipal-data.ts";
+import { buildMunicipalityPages, catalog, download, json as writeJson, postalCatalog, registrySource, save as writeAsset, terms, verifyFlatData } from "./municipal-data.ts";
 import { residenceDatasets } from "./residence-datasets.ts";
 
 const out = process.env.BENCHMARK_OUTPUT ?? "dist";
@@ -45,6 +45,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "medical"),
   buildCatalogData(out, "emergency-evacuation-sites"),
   buildCatalogData(out, "designated-shelters"),
+  buildCatalogData(out, "care-providers"),
+  buildCatalogData(out, "community-gathering-places"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -187,6 +189,7 @@ const cityParameter = { name: "lg_code", schema: {
 const datasets = [
   {
     slug: "prefectures",
+    source: registrySource("都道府県マスター", prefSource.url),
     title: "都道府県 API",
     description: "デジタル庁の都道府県マスターを全件取得したり、コードで調べたりできます。",
     paths: {
@@ -196,6 +199,7 @@ const datasets = [
   },
   {
     slug: "prefectures-position",
+    source: registrySource("都道府県マスター位置参照拡張", prefPositionSource.url),
     title: "都道府県マスター位置参照拡張 API",
     description: "デジタル庁の都道府県の代表点を取得できます。都道府県マスターとは6桁の lg_code で結び付けられます。",
     paths: {
@@ -206,6 +210,7 @@ const datasets = [
   },
   {
     slug: "cities",
+    source: registrySource("市区町村マスター", citySource.url),
     title: "市区町村 API",
     description: "デジタル庁の市区町村マスターを全件取得したり、都道府県別やコードで調べたりできます。",
     paths: {
@@ -216,6 +221,7 @@ const datasets = [
   },
   {
     slug: "cities-position",
+    source: registrySource("市区町村マスター位置参照拡張", cityPositionSource.url),
     title: "市区町村マスター位置参照拡張 API",
     description: "デジタル庁の市区町村・行政区の代表点を取得できます。市区町村マスターとは6桁の lg_code で結び付けられます。",
     paths: {
@@ -226,36 +232,42 @@ const datasets = [
   },
   {
     slug: "towns",
+    source: registrySource("町字マスター", townSource.url),
     title: "町字 API",
     description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
     paths: municipalPaths("/v1/towns", "Town"),
   },
   {
     slug: "towns-fullset",
+    source: registrySource("町字マスター（フルセット）", townFullsetSource.url),
     title: "町字マスター（フルセット） API",
     description: "デジタル庁の町字マスター（フルセット）を取得できます。別名や外字関連の列も含みます。",
     paths: municipalPaths("/v1/towns-fullset", "TownFullset"),
   },
   {
     slug: "towns-position",
+    source: registrySource("町字マスター位置参照拡張"),
     title: "町字マスター位置参照拡張 API",
     description: "デジタル庁の町字の代表点などを取得できます。町字マスターとは lg_code と machiaza_id で結び付けられます。",
     paths: municipalPaths("/v1/towns-position", "TownPosition"),
   },
   {
     slug: "town-postal-codes",
+    source: registrySource("ABR町字・郵便番号変換表", postalCatalog),
     title: "ABR町字・郵便番号変換表 API",
     description: "デジタル庁の町字と郵便番号の対応表を取得できます。町字IDのある行は lg_code と machiaza_id で町字マスターと結び付けられます。",
     paths: municipalPaths("/v1/town-postal-codes", "TownPostalCode", "郵便番号変換表の行をページ単位で取得"),
   },
   {
     slug: "address-blocks",
+    source: registrySource("住居表示-街区マスター"),
     title: "住居表示-街区マスター API",
     description: "デジタル庁の住居表示の街区符号を取得できます。町字マスターとは lg_code と machiaza_id で照合できます。",
     paths: municipalPaths("/v1/address-blocks", "AddressBlock", "街区の行をページ単位で取得", "131016"),
   },
   {
     slug: "address-blocks-position",
+    source: registrySource("住居表示-街区マスター位置参照拡張"),
     title: "住居表示-街区マスター位置参照拡張 API",
     description: "デジタル庁の住居表示の街区の代表点などを取得できます。街区マスターとは lg_code、machiaza_id、blk_id で照合できます。",
     paths: municipalPaths("/v1/address-blocks-position", "AddressBlockPosition", "街区の位置参照データをページ単位で取得", "131016"),
@@ -421,31 +433,39 @@ function page(title: string, content: string, swagger = false) {
 </html>`;
 }
 
+const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
+
 await save("index.html", page("オープンデータ API | neglegere", `
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
   <ul class="catalog">
-    ${[...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets].map(dataset => `<li><a href="${"host" in dataset && !selfHosted ? dataset.host : ""}/apis/${dataset.slug}/"><h2>${dataset.title}</h2><p>${dataset.description}</p><span>API 仕様を開く</span></a></li>`).join("\n")}
+    ${portalDatasets.map(dataset => `<li><h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
   </ul>`));
 
-for (const dataset of [...datasets, ...businessDatasets, ...catalogDatasets]) {
+for (const dataset of portalDatasets) {
+  if (selfHosted && "host" in dataset) continue;
   const base = "apis/" + dataset.slug;
+  const external = "host" in dataset ? dataset.host : "";
+  const specUrl = external ? `${external}/${base}/openapi.json` : "openapi.json";
+  const notice = "notice" in dataset.source ? dataset.source.notice : "";
+  const filesUrl = external ? `${external}/v1/metadata.json`
+    : catalogDatasets.some(entry => entry.slug === dataset.slug) ? `/v1/${dataset.slug}/metadata.json` : "";
   await save(base + "/index.html", page(dataset.title + " | neglegere", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
-    ${"source" in dataset
-      ? `<p>出典 <a href="${dataset.source.url}">${dataset.source.publisher}</a>のデータをneglegereが加工。 <a href="${dataset.source.terms}">利用規約</a></p>`
-      : `<p>${traversalExample}</p>`}
-    ${"source" in dataset && "notice" in dataset.source ? `<p>${dataset.source.notice}</p>` : ""}
-    <p><a href="openapi.json">OpenAPI JSON</a></p>
-    <div id="swagger-ui"></div>
+    <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
+    ${notice ? `<p>${notice}</p>` : ""}
+    <p><a href="${specUrl}">OpenAPI JSON</a></p>
+    <div id="swagger-ui"${external ? ` data-spec-url="${specUrl}" data-api-host="${external}"` : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
+  if (!("paths" in dataset)) continue;
   await json(base + "/openapi.json", {
     openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + ("source" in dataset && "notice" in dataset.source ? dataset.source.notice : traversalExample) },
+    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (notice || traversalExample) },
+    externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
     paths: withPagination(dataset.paths),
     components: { schemas },
@@ -466,10 +486,10 @@ const sources = [
   { name: "市区町村マスター位置参照拡張", url: cityPositionSource.url, lastModified: cityPositionSource.lastModified },
   { name: "町字マスター", url: townSource.url, lastModified: townSource.lastModified },
   { name: "町字マスター（フルセット）", url: townFullsetSource.url, lastModified: townFullsetSource.lastModified },
-  { name: "町字マスター位置参照拡張", url: catalog, lastModified: townPositionSource.lastModified, files: townPositionSource.files },
+  { ...registrySource("町字マスター位置参照拡張"), lastModified: townPositionSource.lastModified, files: townPositionSource.files },
   { name: "ABR町字・郵便番号変換表", url: postalCatalog, lastModified: postalSource.lastModified, files: postalSource.files },
-  { name: "住居表示-街区マスター", url: catalog, lastModified: blockSource.lastModified, files: blockSource.files },
-  { name: "住居表示-街区マスター位置参照拡張", url: catalog, lastModified: blockPositionSource.lastModified, files: blockPositionSource.files },
+  { ...registrySource("住居表示-街区マスター"), lastModified: blockSource.lastModified, files: blockSource.files },
+  { ...registrySource("住居表示-街区マスター位置参照拡張"), lastModified: blockPositionSource.lastModified, files: blockPositionSource.files },
 ];
 await json("v1/metadata.json", {
   publisher: "デジタル庁",

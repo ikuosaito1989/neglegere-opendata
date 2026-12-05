@@ -199,3 +199,12 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 指定緊急避難場所の `/v1/emergency-evacuation-sites/disasters/1.json` は、原本で洪水に対応する行の取得索引です。災害種別は各ページのSwaggerで確認できます。
 
 市町村が登録した情報で、未掲載や更新前の場合があります。最新の状況は市町村に確認してください。利用時は[国土地理院の利用上の注意](https://hinanmap.gsi.go.jp/index.html)を確認してください。
+
+### 介護サービス事業所・通いの場
+
+| データセット | 全国索引 | 検索に使う原本の列 | 公式配布元 |
+| --- | --- | --- | --- |
+| 介護サービス事業所 | `/v1/care-providers.json` | `No`（介護保険事業所番号） | [厚生労働省](https://www.mhlw.go.jp/stf/kaigo-kouhyou_opendata.html) |
+| 通いの場 | `/v1/community-gathering-places.json` | `市区町村コード` | [厚生労働省](https://www.mhlw.go.jp/stf/kayoinoba_opendata_00002.html) |
+
+取得した行の値は `/v1/care-providers/lookup/0170101950.json`、`/v1/community-gathering-places/lookup/012033.json` のようにそのまま指定できます。元CSVごとの配布URLと行範囲は各データセットの `metadata.json` にあります。出典は厚生労働省「介護サービス情報公表システム」です。

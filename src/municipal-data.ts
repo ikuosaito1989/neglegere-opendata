@@ -19,6 +19,10 @@ export const terms = "https://www.digital.go.jp/policies/base_registry_address_t
 const postalItemId = "1098a4f61dab4f52997839d04245132a";
 export const postalCatalog = catalog + "datasets/" + postalItemId;
 
+export function registrySource(name: string, url = new URL("search?q=" + encodeURIComponent(name), catalog).href) {
+  return { name, publisher: "デジタル庁", terms, url };
+}
+
 type RegionalDataset = "town_pos" | "rsdtdsp_blk" | "rsdtdsp_blk_pos" | "rsdtdsp_rsdt" | "rsdtdsp_rsdt_pos";
 type RegistryDataset = "pref" | "pref_pos" | "city" | "city_pos" | "town" | "town_fullset" | RegionalDataset;
 

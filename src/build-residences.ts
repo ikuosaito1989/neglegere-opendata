@@ -130,6 +130,7 @@ if (code || stage) {
   await json(out, "apis/" + slug + "/openapi.json", {
     openapi: "3.0.3",
     info: { title: dataset.title, version: "1.0.0", description: dataset.description },
+    externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
     paths: withPagination({
       ["/" + directory + ".json"]: operation("全国の取得索引", indexDescription, indexSchema),
@@ -147,6 +148,7 @@ if (code || stage) {
 <body><header><div class="shell"><a class="brand" href="${portal}">neglegere <span>opendata</span></a></div></header>
 <main class="shell"><nav aria-label="パンくず"><a href="${portal}">API 一覧</a></nav>
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>
+<p>出典 <a href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
 <p><a href="/${directory}.json">全国の取得索引</a> · <a href="openapi.json">OpenAPI JSON</a></p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
@@ -163,7 +165,7 @@ if (code || stage) {
   await json(out, "v1/metadata.json", {
     publisher: "デジタル庁", catalog, terms, license: parcelKind ? "CC BY 4.0" : "PDL 1.0", processedBy: "neglegere",
     processing: "CSVの列名と値を保持し、市区町村別にJSONへ分割。全国索引では都道府県コード順、各CSV内では元の行順を保持します。",
-    sources: [{ name: dataset.sourceName, url: catalog, lastModified, files }],
+    sources: [{ ...dataset.source, lastModified, files }],
     rowCount, dataHash, prefectureCount: all.length, generatedAt: new Date().toISOString(),
   });
   console.log(`Verified ${rowCount.toLocaleString()} rows from ${all.length} prefectures (${files.length} CSV files), ${assetCount + 1} static assets.`);

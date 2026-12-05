@@ -1,4 +1,6 @@
-export const residenceDatasets = [
+import { registrySource } from "./municipal-data.ts";
+
+const datasets = [
   {
     kind: "rsdtdsp_rsdt",
     slug: "residences",
@@ -32,3 +34,5 @@ export const residenceDatasets = [
     host: "https://neglegere-opendata-parcels-position.ikuosaito1989.workers.dev",
   },
 ] as const;
+
+export const residenceDatasets = datasets.map(dataset => ({ ...dataset, source: registrySource(dataset.sourceName) }));

@@ -1,11 +1,12 @@
 """Follow original identifiers in the generated API over HTTP."""
 
 import json
+import re
 import subprocess
 import sys
 from functools import cache
 from tempfile import TemporaryFile
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 
 def request(path):
@@ -106,7 +107,8 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 
 
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
-            ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID")]
+            ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
+            ("care-providers", "No"), ("community-gathering-places", "市区町村コード")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -135,6 +137,20 @@ flood_index = json.loads(body)
 assert flood_index["hazard"] == "洪水" and flood_index["rowCount"] > 0
 flood_rows = read_ranges(flood_index["parts"])
 assert flood_rows and all(row["洪水"] == "1" for row in flood_rows)
+
+
+status, homepage, _ = request("/")
+assert status == 200
+cards = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)".*?<a class="catalog-source" href="([^"]+)"', homepage)
+pages = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)"', homepage)
+assert pages and len(pages) == len(set(pages)) and pages == [path for path, _ in cards]
+for path, url in cards:
+    page_path = path.decode()
+    assert urlparse(url.decode()).scheme == "https", (page_path, url)
+    status, html, _ = request(page_path)
+    assert status == 200 and b'data-official-source href="' + url + b'"' in html, page_path
+    if b'data-api-host=' not in html:
+        assert get(page_path + "openapi.json")["externalDocs"]["url"] == url.decode(), page_path
 
 
 for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
