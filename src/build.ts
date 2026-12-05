@@ -60,6 +60,8 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "weather-maximum-wind-gust"),
   buildCatalogData(out, "weather-precipitation"),
   buildCatalogData(out, "weather-snow-depth"),
+  buildCatalogData(out, "weather-maximum-snow-depth"),
+  buildCatalogData(out, "weather-24-hour-snowfall"),
   buildCatalogData(out, "product-classification"),
   buildCatalogData(out, "household-income-expenditure-classification"),
   buildCatalogData(out, "traffic-accidents"),

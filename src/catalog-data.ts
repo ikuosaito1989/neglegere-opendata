@@ -159,6 +159,20 @@ const catalogs = {
     observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/snc_rct/alltable/snc00_rct.csv",
     example: "11016",
   },
+  "weather-maximum-snow-depth": {
+    ...jmaObservation,
+    name: "全国の最深積雪（気象庁）",
+    description: "観測日中の積雪の深さの最大値と観測時刻を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/snc_rct/alltable/mxsnc00_rct.csv",
+    example: "11016",
+  },
+  "weather-24-hour-snowfall": {
+    ...jmaObservation,
+    name: "全国の24時間降雪量（気象庁）",
+    description: "24時間降雪量と品質情報を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/snc_rct/alltable/snd24h00_rct.csv",
+    example: "11016",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
