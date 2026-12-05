@@ -150,7 +150,7 @@ if (code || stage) {
 <p><a href="/${directory}.json">全国の取得索引</a> · <a href="openapi.json">OpenAPI JSON</a></p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
-<a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata.json">データの出典と更新情報</a></footer></body></html>`);
+<a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata.json">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer></body></html>`);
   for (const file of ["styles.css", "swagger-init.js", "_headers"]) {
     await copyFile(join("site", file), join(out, file));
   }
