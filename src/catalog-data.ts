@@ -78,6 +78,18 @@ const catalogs = {
     description: "福岡市の旅館業営業許可施設を、原本の施設名称で取得できます。",
     example: "旅館　潮騒",
   },
+  "fukuoka-barbershops": {
+    ...fukuokaLicenseSource("401307_riyousyo_kensakakuninzumi"),
+    name: "福岡市 理容所検査確認済施設一覧",
+    description: "福岡市の理容所検査確認済施設を、原本の施設名称で取得できます。",
+    example: "カットハウスマエダ",
+  },
+  "fukuoka-beauty-salons": {
+    ...fukuokaLicenseSource("401307_biyousyo_kensakakuninzumi"),
+    name: "福岡市 美容所検査確認済施設一覧",
+    description: "福岡市の美容所検査確認済施設を、原本の施設名称で取得できます。",
+    example: "ひめゆり美容室",
+  },
   "occupation-classification": {
     url: "https://www.e-stat.go.jp/classifications/terms/20",
     name: "日本標準職業分類",

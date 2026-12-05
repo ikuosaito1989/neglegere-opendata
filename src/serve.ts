@@ -8,15 +8,15 @@ const root = resolve(process.argv[2] ?? "dist");
 const port = Number(process.argv[3] ?? 8080);
 
 async function asset(path: string) {
-  const file = resolve(root, "." + decodeURIComponent(path));
+  const file = resolve(root, "." + decodeURIComponent(path), ...(path.endsWith("/") ? ["index.html"] : []));
   const local = relative(root, file);
   if (!local || local === ".." || local.startsWith("../") || isAbsolute(local)) {
     return new Response(null, { status: 404 });
   }
   try {
-    return new Response(await readFile(file), {
-      headers: { "Content-Type": path.endsWith(".json") ? "application/json" : "application/octet-stream" },
-    });
+    const contentType = file.endsWith(".html") ? "text/html; charset=utf-8"
+      : file.endsWith(".json") ? "application/json" : "application/octet-stream";
+    return new Response(await readFile(file), { headers: { "Content-Type": contentType } });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Response(null, { status: 404 });
     throw error;
