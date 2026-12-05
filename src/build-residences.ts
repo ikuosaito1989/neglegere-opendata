@@ -1,3 +1,4 @@
+import { socialMetadata } from "./social-metadata.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { discoverParcels, type ParcelSource } from "./parcel-sources.ts";
 import { execFile } from "node:child_process";
@@ -144,7 +145,9 @@ if (code || stage) {
   });
   await save(out, "apis/" + slug + "/index.html", `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${dataset.title} | neglegere</title><link rel="stylesheet" href="/swagger-ui.css"><link rel="stylesheet" href="/styles.css"></head>
+<title>${dataset.title} | neglegere</title>
+${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" + slug + "/")}
+<link rel="stylesheet" href="/swagger-ui.css"><link rel="stylesheet" href="/styles.css"></head>
 <body><header><div class="shell"><a class="brand" href="${portal}">neglegere <span>opendata</span></a></div></header>
 <main class="shell"><nav aria-label="パンくず"><a href="${portal}">API 一覧</a></nav>
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>

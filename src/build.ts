@@ -1,3 +1,4 @@
+import { socialMetadata } from "./social-metadata.ts";
 import { accidentKey } from "./business-lookup.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
@@ -497,13 +498,14 @@ await Promise.all([
   ]),
 ]);
 
-function page(title: string, content: string, swagger = false) {
+function page(title: string, description: string, path: string, content: string, swagger = false) {
   return `<!doctype html>
 <html lang="ja">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title}</title>
+  ${socialMetadata(title, description, path)}
   ${swagger ? '<link rel="stylesheet" href="/swagger-ui.css">' : ""}
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -517,7 +519,8 @@ function page(title: string, content: string, swagger = false) {
 
 const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
 
-await save("index.html", page("オープンデータ API | neglegere", `
+await save("index.html", page("オープンデータ API | neglegere",
+  "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a></p>
@@ -531,7 +534,7 @@ for (const dataset of portalDatasets) {
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
   const filesUrl = "binding" in dataset || catalogDatasets.some(entry => entry.slug === dataset.slug)
     ? `/v1/${dataset.slug}/metadata.json` : "";
-  await save(base + "/index.html", page(dataset.title + " | neglegere", `
+  await save(base + "/index.html", page(dataset.title + " | neglegere", dataset.description, "/" + base + "/", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
@@ -552,7 +555,7 @@ for (const dataset of portalDatasets) {
   });
 }
 
-for (const file of ["styles.css", "swagger-init.js", "_headers"]) {
+for (const file of ["styles.css", "swagger-init.js", "_headers", "ogp.png"]) {
   await copyFile(join("site", file), join(out, file));
 }
 for (const file of ["swagger-ui.css", "swagger-ui-bundle.js", "LICENSE", "NOTICE"]) {
