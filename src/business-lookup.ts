@@ -35,7 +35,7 @@ export async function loadBusinessData(path: string, load: (path: string) => Pro
   if (accidentFilter) return loadCatalogFilter("traffic-accidents", accidentFilter.slice(1), load);
   const accident = /^\/v1\/(traffic-accidents)\/lookup\/(\d{2})\/(\d{3})\/(\d{4})\.json$/.exec(path);
   const corporate = /^\/v1\/(corporations)\/(\d{13})\.json$/.exec(path);
-  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data|isil|occupation-classification|economic-census-classification|national-holidays|weather-maximum-temperature|weather-maximum-wind|weather-minimum-temperature|weather-maximum-wind-gust|weather-precipitation|weather-snow-depth|weather-maximum-snow-depth|weather-24-hour-snowfall|product-classification|household-income-expenditure-classification|surface-water-radiation|groundwater-radiation)\/lookup\/([^/]+)\.json$/.exec(path);
+  const catalog = /^\/v1\/(schools|fertilizers|medical|emergency-evacuation-sites|designated-shelters|care-providers|community-gathering-places|childcare-facilities|municipal-open-data|isil|occupation-classification|economic-census-classification|national-holidays|weather-maximum-temperature|weather-maximum-wind|weather-minimum-temperature|weather-maximum-wind-gust|weather-precipitation|weather-snow-depth|weather-maximum-snow-depth|weather-24-hour-snowfall|weather-6-hour-snowfall|weather-48-hour-snowfall|product-classification|household-income-expenditure-classification|surface-water-radiation|groundwater-radiation)\/lookup\/([^/]+)\.json$/.exec(path);
   const match = corporate ?? catalog ?? accident;
   if (!match) return load(path);
   const [, dataset, value] = match;

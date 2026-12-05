@@ -57,6 +57,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
         "weather-maximum-snow-depth", "weather-24-hour-snowfall",
+        "weather-6-hour-snowfall", "weather-48-hour-snowfall",
     )
     schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
     classifications = {}
