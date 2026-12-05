@@ -139,7 +139,7 @@ Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開�
 
 `main` への push で Cloudflare がデジタル庁のデータを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。
 
-GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、デジタル庁のデータの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。`main` を選んで手動実行することもできます。
+GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、デジタル庁のデータの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。地番2種類は全件照合後に本番のデータハッシュと比較し、内容が変わったWorkerだけを照合済みの生成物で自動デプロイします。`main` を選んで手動実行することもできます。
 
 ### 住居データの専用Worker
 
@@ -150,7 +150,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 | `neglegere-opendata-residences` | `npm run build:residences` | `npm run deploy:residences` |
 | `neglegere-opendata-residences-position` | `npm run build:residences-position` | `npm run deploy:residences-position` |
 
-各ビルドのルートは `/` です。Cloudflare Builds に `NODE_VERSION=24` と `RESIDENCE_BUILD_JOBS=4` を設定できます。GitHub Actions は3つのビルドで全件照合し、生成した更新情報からREADMEを更新します。デプロイはCloudflare側で行います。
+各ビルドのルートは `/` です。Cloudflare Builds に `NODE_VERSION=24` と `RESIDENCE_BUILD_JOBS=4` を設定できます。GitHub Actions はポータル・住居2種類・地番2種類を全件照合し、生成した更新情報からREADMEを更新します。ポータルと住居2種類のデプロイはCloudflare側で行います。
 
 ## データの出典と利用条件
 

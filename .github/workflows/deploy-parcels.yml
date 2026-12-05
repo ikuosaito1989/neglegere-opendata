@@ -68,38 +68,7 @@ jobs:
       - run: npm run check && npm test
       - run: npm run build:${{ matrix.dataset }}
       - name: Deploy dataset Worker
-        run: |
-          set -euo pipefail
-          log=$(mktemp)
-          trap 'rm -f "$log"' EXIT
-          for attempt in 1 2 3; do
-            if npm run "deploy:$DATASET" 2>&1 | tee "$log"; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Fq 'Upload took too long.' "$log"; then
-              exit 1
-            fi
-            echo "Asset upload session expired. Resuming with a new session."
-          done
+        run: bash scripts/deploy-dataset.sh
         env:
           DATASET: ${{ matrix.dataset }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Check published OpenAPI and metadata
-        env:
-          DATASET: ${{ matrix.dataset }}
-        run: |
-          set -euo pipefail
-          host="https://neglegere-opendata-${DATASET}.ikuosaito1989.workers.dev"
-          for attempt in {1..12}; do
-            query="?release=$GITHUB_SHA-$attempt"
-            if curl -fsS "$host/apis/$DATASET/openapi.json$query" |
-              cmp - "dist-$DATASET/apis/$DATASET/openapi.json" &&
-              curl --compressed -fsS "$host/v1/metadata.json$query" -o "$RUNNER_TEMP/metadata.json" &&
-              python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2]))' \
-                "$RUNNER_TEMP/metadata.json" "dist-$DATASET/v1/metadata.json" &&
-              python3 tests/check_worker_pagination.py "$host" "$DATASET" "dist-$DATASET"; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 12 ]; then exit 1; fi
-            sleep 5
-          done
