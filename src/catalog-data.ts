@@ -49,6 +49,16 @@ const estatClassification = {
   preambleRows: 1,
 };
 
+const jmaObservation = {
+  url: "https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html",
+  publisher: "気象庁",
+  terms: "https://www.jma.go.jp/jma/kishou/info/coment.html",
+  key: "観測所番号",
+  preambleRows: 0,
+  example: "11001",
+  notice: "気象庁の公開CSVを neglegere がJSONに変換しています。収録時点は各行の現在時刻欄で確認できます。リアルタイムの値は気象庁を参照してください。CSVの一部の列名は観測日によって変わります。",
+};
+
 const catalogs = {
   "surface-water-radiation": {
     ...radiationSource,
@@ -111,6 +121,18 @@ const catalogs = {
     description: "内閣府が公開する国民の祝日・休日を、原本の日付で取得できます。",
     notice: "内閣府の公開CSVを neglegere がJSONに変換して提供しています。",
     example: "1955/1/1",
+  },
+  "weather-maximum-temperature": {
+    ...jmaObservation,
+    name: "全国の最高気温（気象庁）",
+    description: "気象庁が発表した全国の最高気温と観測時刻を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/tem_rct/alltable/mxtemsadext00_rct.csv",
+  },
+  "weather-maximum-wind": {
+    ...jmaObservation,
+    name: "全国の最大風速（気象庁）",
+    description: "気象庁が発表した全国の最大風速と風向を、原本の観測所番号で取得できます。",
+    observationCsv: "https://www.data.jma.go.jp/stats/data/mdrr/wind_rct/alltable/mxwsp00_rct.csv",
   },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
@@ -257,7 +279,7 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog || "observationCsv" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
@@ -288,6 +310,8 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!release) throw new Error("No official final radiation monitoring CSV is available");
       releaseYear = String(release.year);
       inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
+    } else if ("observationCsv" in catalog) {
+      inputs = [await downloadCsv(catalog.observationCsv, work, 0)];
     } else if (kind === "national-holidays") {
       const link = html.match(/href="(syukujitsu\.csv)"/)?.[1];
       if (!link) throw new Error("Could not find the official holiday CSV");
@@ -444,7 +468,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, positional || traffic || radiation || kind === "national-holidays" ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, positional || traffic || radiation || kind === "national-holidays" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: true, relax_column_count: catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
