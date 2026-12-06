@@ -261,8 +261,12 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 
 [財務省「国際収支の推移」](https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bpnet.htm)の月次・四半期・暦年・年度CSVを neglegere がJSONに変換して提供します。月次の取得索引は国際収支総括表 `/v1/monthly-balance-of-payments`、サービス収支 `/v1/monthly-balance-of-services`、第一次所得収支 `/v1/monthly-primary-income-balance`、金融収支 `/v1/monthly-financial-account` です。四半期の取得索引は国際収支総括表 `/v1/quarterly-balance-of-payments`、サービス収支 `/v1/quarterly-balance-of-services`、第一次所得収支 `/v1/quarterly-primary-income-balance`、金融収支 `/v1/quarterly-financial-account` です。暦年・半期の取得索引は国際収支総括表 `/v1/annual-balance-of-payments`、サービス収支 `/v1/annual-balance-of-services`、第一次所得収支 `/v1/annual-primary-income-balance`、金融収支 `/v1/annual-financial-account` です。年度・半期の取得索引は国際収支総括表 `/v1/fiscal-year-balance-of-payments`、サービス収支 `/v1/fiscal-year-balance-of-services`、第一次所得収支 `/v1/fiscal-year-primary-income-balance`、金融収支 `/v1/fiscal-year-financial-account` です。`parts` の順に `page` を `/v1/{データセット}/pages/{page}` に指定すると、見出しや注記も含めてCSVの全行を復元できます。各行は原本の列順の文字列配列です。年月の表記が複数行にまたがるため、データは取得索引からページを順にたどって取得します。
 
-### 対外・対内直接投資（月次・地域別）
+季節調整済みの国際収支推移は、四半期別の `/v1/quarterly-seasonally-adjusted-balance-of-payments` と月次の `/v1/monthly-seasonally-adjusted-balance-of-payments` から取得できます。
+
+### 対外・対内直接投資
 
 [財務省の対外・対内直接投資の時系列データ](https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bpfdi.htm)を neglegere がJSONに変換して提供します。月次総括の取得索引は対外 `/v1/monthly-outward-direct-investment` と対内 `/v1/monthly-inward-direct-investment`、月次地域別の取得索引は対外 `/v1/monthly-outward-direct-investment-by-region` と対内 `/v1/monthly-inward-direct-investment-by-region` です。各行は、見出し・注記・空欄を含めた原本の列順の文字列配列です。
 
 財務省の直接投資の四半期別データは対外 `/v1/quarterly-outward-direct-investment` と対内 `/v1/quarterly-inward-direct-investment`、暦年別データは対外 `/v1/annual-outward-direct-investment` と対内 `/v1/annual-inward-direct-investment` から取得できます。
+
+年度別データは対外 `/v1/fiscal-year-outward-direct-investment` と対内 `/v1/fiscal-year-inward-direct-investment` から取得できます。

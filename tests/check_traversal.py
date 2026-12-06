@@ -173,7 +173,9 @@ for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
                 "monthly-outward-direct-investment", "monthly-inward-direct-investment",
                 "monthly-outward-direct-investment-by-region", "monthly-inward-direct-investment-by-region",
                 "quarterly-outward-direct-investment", "quarterly-inward-direct-investment",
-                "annual-outward-direct-investment", "annual-inward-direct-investment"):
+                "annual-outward-direct-investment", "annual-inward-direct-investment",
+                "fiscal-year-outward-direct-investment", "fiscal-year-inward-direct-investment",
+                "quarterly-seasonally-adjusted-balance-of-payments", "monthly-seasonally-adjusted-balance-of-payments"):
     base = "/v1/" + dataset
     index = get(base)
     rows = read_ranges(base, index["parts"])

@@ -23,6 +23,10 @@ TABLES = tuple(
     "quarterly-inward-direct-investment",
     "annual-outward-direct-investment",
     "annual-inward-direct-investment",
+    "fiscal-year-outward-direct-investment",
+    "fiscal-year-inward-direct-investment",
+    "quarterly-seasonally-adjusted-balance-of-payments",
+    "monthly-seasonally-adjusted-balance-of-payments",
 )
 
 
