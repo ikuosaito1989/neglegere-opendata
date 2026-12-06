@@ -1,4 +1,4 @@
-import { indexDescription, municipalityRangeFields, rangeFields } from "./api-routes.ts";
+import { assetPath, indexDescription, municipalityRangeFields, rangeFields } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { accidentKey } from "./business-lookup.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
@@ -581,7 +581,7 @@ const verificationEntries = await Promise.all(portalDatasets.map(async dataset =
   const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
   const current = !!record && !!built && "tableCsv" in built.source
     && record.sourceUrl === built.source.tableCsv && sourceHash === built.hash;
-  const index = delegate ? null : JSON.parse(await readFile(join(out, indexPath), "utf8"));
+  const index = delegate ? null : JSON.parse(await readFile(join(out, assetPath(indexPath)), "utf8"));
   const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
   return { dataset, indexPath, delegate, rowCount, record, current };
 }));
