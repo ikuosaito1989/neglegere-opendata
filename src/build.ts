@@ -540,33 +540,51 @@ const verifiedAt = new Date(verification.verifiedAt);
 const verifiedDate = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
 }).format(verifiedAt);
-const verificationEntries = verification.tables.flatMap(record => {
-  const dataset = catalogDatasets.find(candidate => candidate.slug === record.slug);
-  const built = catalogSources.find(candidate => candidate.kind === record.slug);
-  if (!dataset || !built || !("tableCsv" in built.source)) return [];
-  const sourceHash = createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
-  const current = record.sourceUrl === built.source.tableCsv && sourceHash === built.hash;
-  return [{ record, dataset, current }];
-});
+const verificationEntries = await Promise.all(portalDatasets.map(async dataset => {
+  const delegate = "binding" in dataset;
+  const indexPath = dataset.slug === "cities" ? "/v1/source/cities.json" : `/v1/${dataset.slug}.json`;
+  const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
+  const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
+  const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
+  const current = !!record && !!built && "tableCsv" in built.source
+    && record.sourceUrl === built.source.tableCsv && sourceHash === built.hash;
+  const index = delegate ? null : JSON.parse(await readFile(join(out, indexPath), "utf8"));
+  const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
+  return { dataset, indexPath, delegate, rowCount, record, current };
+}));
 
 await save("verification/index.html", page(
   "データの検証結果 | neglegere",
-  "公式CSVと本番APIを全セル照合した結果、検証日時、確認に使ったコードを公開しています。",
+  "全APIの原本照合と、本番APIから全件を取得した検証記録を確認できます。",
   "/verification/", `
   <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
   <h1>データの検証結果</h1>
-  <p class="intro">公式CSVを独立したパーサーで読み、ビルド時に公開用JSONと照合しています。下記は本番APIにアクセスし、取得索引から全ページを読み直して公式CSVと照合した記録です。</p>
-  <p>実施日時 <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time></p>
-  <p><a href="/verification/result.json">検証記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">検証スクリプト</a></p>
+  <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式CSVの照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
+  <p><a href="/verification/coverage.json">全APIの検証状況（JSON）</a> · <a href="/verification/result.json">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
   <ul class="verification-list">
-    ${verificationEntries.map(({ record, dataset, current }) => `<li id="${dataset.slug}">
+    ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate }) => `<li id="${dataset.slug}">
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
-      <p>全${record.rowCount.toLocaleString("ja-JP")}行・全セル・行順が一致（データページを${record.httpPageRequests}回取得）</p>
-      <p>${current ? "検証時と現在の公開版で原本CSVのSHA-256が一致" : "原本CSVが更新されたため、以下は過去の公開版の記録です。"}</p>
-      <p><a href="/v1/${dataset.slug}.json">本番APIの取得索引</a> · <a href="${record.sourceUrl}">公式CSV</a></p>
-      <details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>
+      <p><strong>ビルド時の原本照合</strong> ${delegate
+        ? `配信Workerで照合済み · <a href="/v1/${dataset.slug}/metadata.json">行数・データハッシュ・生成日時</a>`
+        : `照合済み${rowCount === null ? "" : `（${rowCount.toLocaleString("ja-JP")}行）`}`}</p>
+      <p><strong>本番APIからの全件取得・照合</strong> ${record
+        ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
+        : "公開記録なし"}</p>
+      ${record ? `<p>${current ? "検証時と現在の公開版で原本CSVのSHA-256が一致" : "過去の公開版の検証記録です。"}</p>` : ""}
+      <p><a href="${indexPath}">本番APIのデータ・取得索引</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した公式CSV</a>` : ""}</p>
+      ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
     </li>`).join("\n")}
   </ul>`));
+await json("verification/coverage.json", verificationEntries.map(({ dataset, indexPath, delegate, rowCount, record, current }) => ({
+  slug: dataset.slug,
+  sourceUrl: dataset.source.url,
+  indexPath,
+  buildVerification: {
+    rowCount,
+    metadataPath: delegate ? `/v1/${dataset.slug}/metadata.json` : "/v1/metadata.json",
+  },
+  productionVerification: record ? { ...record, verifiedAt: verification.verifiedAt, currentSource: current } : null,
+})));
 await copyFile("site/verification.json", join(out, "verification/result.json"));
 
 await save("index.html", page("オープンデータ API | neglegere",
@@ -590,8 +608,7 @@ for (const dataset of portalDatasets) {
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
-    <p><a href="openapi.json">OpenAPI JSON</a>${verificationEntries.some(entry => entry.dataset.slug === dataset.slug)
-      ? ` · <a href="/verification/#${dataset.slug}">本番APIの検証結果</a>` : ""}</p>
+    <p><a href="openapi.json">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
     <div id="swagger-ui"${"binding" in dataset ? " data-dataset-worker" : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));

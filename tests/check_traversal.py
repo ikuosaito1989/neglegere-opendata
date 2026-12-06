@@ -253,11 +253,29 @@ assert status == 200
 cards = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)".*?<a class="catalog-source" href="([^"]+)"', homepage)
 pages = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)"', homepage)
 assert pages and len(pages) == len(set(pages)) and pages == [path for path, _ in cards]
+coverage = get("/verification/coverage.json")
+assert [entry["slug"] for entry in coverage] == [path.decode().split("/")[2] for path in pages]
+status, verification_html, _ = request("/verification/")
+assert status == 200
+for entry in coverage:
+    slug = entry["slug"]
+    assert f'id="{slug}"'.encode() in verification_html
+    if "--gateway" in sys.argv:
+        status, body, headers = request(entry["indexPath"] + "?limit=1")
+        assert status == 200 and len(body) <= 1048576, slug
+        index = json.loads(body)
+        rows = int(headers[b"x-total-count"]) if isinstance(index, list) else index["rowCount"]
+        expected = entry["buildVerification"]["rowCount"]
+        if expected is None:
+            expected = get(entry["buildVerification"]["metadataPath"])["rowCount"]
+        assert rows == expected, (slug, rows, expected)
 for path, url in cards:
     page_path = path.decode()
     assert urlparse(url.decode()).scheme == "https", (page_path, url)
     status, html, _ = request(page_path)
     assert status == 200 and b'data-official-source href="' + url + b'"' in html, page_path
+    slug = page_path.split("/")[2]
+    assert f'href="/verification/#{slug}"'.encode() in html, page_path
     if b'data-dataset-worker' not in html or "--gateway" in sys.argv:
         assert get(page_path + "openapi.json")["externalDocs"]["url"] == url.decode(), page_path
 

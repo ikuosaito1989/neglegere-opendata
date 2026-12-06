@@ -11,11 +11,10 @@ from tempfile import TemporaryFile
 from urllib.parse import urlparse
 
 ORIGIN = "https://opendata.neglegere.com"
-TABLES = (
-    "annual-balance-of-payments",
-    "annual-balance-of-services",
-    "annual-primary-income-balance",
-    "annual-financial-account",
+TABLES = tuple(
+    f"{period}-{table}"
+    for period in ("monthly", "quarterly", "annual", "fiscal-year")
+    for table in ("balance-of-payments", "balance-of-services", "primary-income-balance", "financial-account")
 )
 
 
