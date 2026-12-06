@@ -1,4 +1,4 @@
-import { assetPath, isCanonicalDataRequest, isInternalPageRoute } from "./api-routes.ts";
+import { assetPath, isCanonicalDataRequest, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
 import { isDataRequest, paginateAssets } from "./api-pagination.ts";
 
 type Env = { ASSETS: { fetch(request: Request): Promise<Response> } };
@@ -6,7 +6,7 @@ type Env = { ASSETS: { fetch(request: Request): Promise<Response> } };
 export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
-    if (isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
+    if (isJsonUrl(url.pathname) || isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
     if (!isDataRequest(url.pathname) || !["GET", "HEAD"].includes(request.method)) {
       return env.ASSETS.fetch(request);
     }

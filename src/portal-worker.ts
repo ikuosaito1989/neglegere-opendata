@@ -1,5 +1,5 @@
 import { loadRelatedRows, type RangePage } from "./row-ranges.ts";
-import { assetPath, canonicalResidenceSpec, isCanonicalDataRequest, isInternalPageRoute } from "./api-routes.ts";
+import { assetPath, canonicalResidenceSpec, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
 import { isDataRequest, paginateAssets, paginateData } from "./api-pagination.ts";
 
@@ -21,21 +21,30 @@ async function datasetSpec(response: Response, sourceUrl: string, slug: string) 
 export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
-    if (isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
-    const spec = /^\/apis\/([^/]+)\/openapi\.json$/.exec(url.pathname);
+    if (isJsonUrl(url.pathname) || isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
+    const spec = /^\/apis\/([^/]+)\/openapi$/.exec(url.pathname);
     const data = /^\/v1\/([^/.]+)(?:\.json$|\/|$)/.exec(url.pathname);
     const dataset = residenceDatasets.find(candidate => candidate.slug === (spec?.[1] ?? data?.[1]));
     if (dataset) {
       const service = env[dataset.binding];
-      if (assetPath(url.pathname) === `/v1/${dataset.slug}/metadata.json`) {
-        url.pathname = "/v1/metadata.json";
-        return service.fetch(new Request(url, request));
-      }
       const pathname = url.pathname;
-      url.pathname = assetPath(pathname);
-      if (spec && request.method === "GET") {
-        return service.fetch(new Request(url, request)).then(response => datasetSpec(response, dataset.source.url, dataset.slug));
+      const fetchWithLegacyFallback = async (path: string) => {
+        const target = new URL(url);
+        target.pathname = path;
+        const response = await service.fetch(new Request(target, request));
+        if (response.status !== 404) return response;
+        await response.body?.cancel();
+        target.pathname = assetPath(path);
+        return service.fetch(new Request(target, request));
+      };
+      if (pathname === `/v1/${dataset.slug}/metadata`) {
+        return fetchWithLegacyFallback("/v1/metadata");
       }
+      if (spec) {
+        const result = fetchWithLegacyFallback(pathname);
+        return request.method === "GET" ? result.then(response => datasetSpec(response, dataset.source.url, dataset.slug)) : result;
+      }
+      url.pathname = assetPath(pathname);
       const base = `/v1/${dataset.slug}`;
       const isIndex = pathname === base || /^\/\d{6}$/.test(pathname.slice(base.length));
       if (isIndex && ["GET", "HEAD"].includes(request.method)) {
@@ -74,7 +83,7 @@ export default {
           return legacy();
         });
       }
-      return service.fetch(new Request(url, request));
+      return new Response(null, { status: 404 });
     }
     if (url.pathname.startsWith("/internal/business/")) return new Response(null, { status: 404 });
     if (!isDataRequest(url.pathname) || !["GET", "HEAD"].includes(request.method)) {
@@ -82,8 +91,6 @@ export default {
     }
     const asset = (path: string) => env.ASSETS.fetch(new Request(new URL(path, url)));
     const path = assetPath(url.pathname);
-    return paginateAssets(request, () => isCanonicalDataRequest(url.pathname)
-      ? loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset))
-      : loadBusinessData(path, asset), asset);
+    return paginateAssets(request, () => loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset)), asset);
   },
 };

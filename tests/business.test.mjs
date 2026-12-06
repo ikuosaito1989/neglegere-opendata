@@ -43,11 +43,13 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
         } },
       });
     }
-    const corporations = await (await get("/v1/corporations.json")).json();
-    const [listed] = await (await get(corporations.parts[0].path)).json();
+    const corporations = await get("/v1/corporations?limit=1");
+    const [listed] = await corporations.json();
     assert.equal(listed.corporateNumber, code);
-    assert.equal(corporations.rowCount, businessPageRows + 1);
-    const lookup = `/v1/corporations/${listed.corporateNumber}.json`;
+    assert.equal(corporations.headers.get("X-Total-Count"), String(businessPageRows + 1));
+    assert.equal((await get("/v1/corporations.json")).status, 404);
+    assert.equal((await get("/v1/corporations/pages/1.json")).status, 404);
+    const lookup = `/v1/corporations/${listed.corporateNumber}`;
     const first = await get(lookup + "?limit=1");
     assert.equal(first.headers.get("X-Next-Offset"), "1");
     assert.deepEqual(await first.json(), [listed]);

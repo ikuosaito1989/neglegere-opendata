@@ -16,10 +16,10 @@
     "run_worker_first": [
       "/v1/*",
       "/internal/business/*",
-      "/apis/residences/openapi.json",
-      "/apis/residences-position/openapi.json",
-      "/apis/parcels/openapi.json",
-      "/apis/parcels-position/openapi.json"
+      "/apis/residences/openapi",
+      "/apis/residences-position/openapi",
+      "/apis/parcels/openapi",
+      "/apis/parcels-position/openapi"
     ]
   }
 }

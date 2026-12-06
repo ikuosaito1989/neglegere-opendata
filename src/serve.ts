@@ -1,5 +1,5 @@
 import { loadRelatedRows } from "./row-ranges.ts";
-import { assetPath, isCanonicalDataRequest, isInternalPageRoute } from "./api-routes.ts";
+import { assetPath, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -31,10 +31,9 @@ createServer(async (incoming, outgoing) => {
     const url = new URL(request.url);
     const path = url.pathname;
     const load = (target: string) => loadBusinessData(target, asset);
-    const response = isInternalPageRoute(path) ? new Response(null, { status: 404 })
+    const response = isJsonUrl(path) || isInternalPageRoute(path) ? new Response(null, { status: 404 })
       : isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
-      ? await paginateAssets(request, () => isCanonicalDataRequest(path)
-        ? loadRelatedRows(assetPath(path), url.searchParams, load) : load(assetPath(path)), asset)
+      ? await paginateAssets(request, () => loadRelatedRows(assetPath(path), url.searchParams, load), asset)
       : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(request.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));

@@ -4,11 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       all_workers:
-        description: Deploy all five Workers
+        description: Deploy all four dataset Workers and optionally the portal
         type: boolean
         default: false
       portal_only:
         description: Deploy just the portal after the four dataset Workers have been verified
+        type: boolean
+        default: false
+      datasets_only:
+        description: Deploy dataset Workers without redeploying the portal
         type: boolean
         default: false
       parcels_only:
@@ -26,7 +30,7 @@ concurrency:
 jobs:
   portal:
     needs: deploy
-    if: github.ref == 'refs/heads/main' && !cancelled() && (inputs.portal_only || needs.deploy.result == 'success')
+    if: github.ref == 'refs/heads/main' && !inputs.datasets_only && !cancelled() && (inputs.portal_only || needs.deploy.result == 'success')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -41,7 +45,9 @@ jobs:
       - name: Verify both parcel Workers are live
         run: |
           for dataset in parcels parcels-position; do
-            curl --retry 5 --retry-all-errors -fsS "https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev/apis/$dataset/openapi.json" -o /dev/null
+            host="https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev"
+            curl -fsS "$host/apis/$dataset/openapi" -o /dev/null ||
+              curl --retry 5 --retry-all-errors -fsS "$host/apis/$dataset/openapi.json" -o /dev/null
           done
       - run: npm run deploy
         env:

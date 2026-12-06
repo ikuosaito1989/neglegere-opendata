@@ -38,5 +38,5 @@ jobs:
           node src/serve.ts dist 8080 &
           server=$!
           trap 'kill "$server"' EXIT
-          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/v1/prefectures.json -o /dev/null
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/v1/prefectures -o /dev/null
           python3 tests/check_traversal.py http://127.0.0.1:8080

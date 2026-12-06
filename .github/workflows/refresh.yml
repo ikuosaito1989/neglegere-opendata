@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           host="https://neglegere-opendata-$DATASET.ikuosaito1989.workers.dev"
           curl --retry 5 --retry-all-errors --max-time 60 --compressed -fsS \
-            "$host/v1/metadata.json?refresh=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/published.json"
+            "$host/v1/metadata?refresh=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/published.json"
           node --input-type=module - "$BUILD_DIRECTORY/v1/metadata.json" "$RUNNER_TEMP/published.json" <<'JS'
           import { appendFileSync, readFileSync } from "node:fs";
           const [verified, published] = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, "utf8")).dataHash);

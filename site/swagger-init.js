@@ -6,4 +6,4 @@ const options = {
   docExpansion: "list",
 };
 
-window.SwaggerUIBundle({ ...options, url: "./openapi.json" });
+window.SwaggerUIBundle({ ...options, url: "./openapi" });

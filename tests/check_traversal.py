@@ -94,7 +94,7 @@ code = chiyoda["lg_code"]
 for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
                 "address-blocks", "address-blocks-position"):
     base = "/v1/" + dataset
-    spec = get("/apis/" + dataset + "/openapi.json")
+    spec = get("/apis/" + dataset + "/openapi")
     assert spec["paths"][base + "/related/{lg_code}"]["get"]["parameters"][0]["name"] == "lg_code"
     rows = get(base + "/" + code)
     source_row = next(row for row in rows if row["machiaza_id"].startswith("0"))
@@ -149,7 +149,7 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
-    definition = get("/apis/" + dataset + "/openapi.json")
+    definition = get("/apis/" + dataset + "/openapi")
     operation = definition["paths"][base + "/lookup/{" + key + "}"]["get"]
     assert operation["parameters"][0]["name"] == key
     page, total = sample(base, 500)
@@ -187,7 +187,7 @@ for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
     assert len(rows) == get(base + "/metadata")["files"][0]["count"]
     assert rows and all(isinstance(row, list) and all(isinstance(cell, str) for cell in row) for row in rows)
     assert rows[0][0].startswith("財務省") and any(not any(row) for row in rows)
-    definition = get("/apis/" + dataset + "/openapi.json")
+    definition = get("/apis/" + dataset + "/openapi")
     assert base in definition["paths"]
 
 
@@ -223,7 +223,7 @@ for dataset in (
     rows = get(base)
     assert len(rows) == get(base + "/metadata")["files"][0]["count"]
     assert rows and all(isinstance(row, list) and all(isinstance(cell, str) for cell in row) for row in rows)
-    assert base in get(f"/apis/{dataset}/openapi.json")["paths"]
+    assert base in get(f"/apis/{dataset}/openapi")["paths"]
 
 
 # Check a nonzero offset independently of the normal response size.
@@ -240,7 +240,7 @@ assert sum(file["count"] for file in traffic_metadata["files"]) == traffic_count
 assert traffic_metadata["year"].isdigit()
 traffic_row = first_traffic[0]
 traffic_key = ["都道府県コード", "警察署等コード", "本票番号"]
-traffic_spec = get("/apis/traffic-accidents/openapi.json")
+traffic_spec = get("/apis/traffic-accidents/openapi")
 operation = traffic_spec["paths"][traffic + "/lookup/" + "/".join("{" + key + "}" for key in traffic_key)]["get"]
 assert [parameter["name"] for parameter in operation["parameters"][:3]] == traffic_key
 rows = get(traffic + "/lookup/" + "/".join(quote(traffic_row[key], safe="") for key in traffic_key))
@@ -293,7 +293,7 @@ assert status == 200
 cards = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)".*?<a class="catalog-source" href="([^"]+)"', homepage)
 pages = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)"', homepage)
 assert pages and len(pages) == len(set(pages)) and pages == [path for path, _ in cards]
-coverage = get("/verification/coverage.json")
+coverage = get("/verification/coverage")
 assert [entry["slug"] for entry in coverage] == [path.decode().split("/")[2] for path in pages]
 status, verification_html, _ = request("/verification/")
 assert status == 200
@@ -317,7 +317,7 @@ for path, url in cards:
     slug = page_path.split("/")[2]
     assert f'href="/verification/#{slug}"'.encode() in html, page_path
     if b'data-dataset-worker' not in html or "--gateway" in sys.argv:
-        spec = get(page_path + "openapi.json")
+        spec = get(page_path + "openapi")
         assert spec["externalDocs"]["url"] == url.decode(), page_path
         assert all(not route.endswith(".json") and "{page}" not in route and "{shard}" not in route for route in spec["paths"]), page_path
 
@@ -325,7 +325,7 @@ for path, url in cards:
 if "--gateway" in sys.argv:
     for slug in ("residences", "residences-position", "parcels", "parcels-position"):
         base = f"/v1/{slug}"
-        spec = get(f"/apis/{slug}/openapi.json")
+        spec = get(f"/apis/{slug}/openapi")
         assert spec["servers"] == [{"url": "/"}] and base in spec["paths"]
         metadata = get(base + "/metadata")
         assert re.fullmatch(r"[0-9a-f]{64}", metadata["dataHash"])
@@ -337,13 +337,18 @@ if "--gateway" in sys.argv:
 
 
 
-for old_url in ("/v1/source/prefectures.json", "/v1/prefectures/14.json", "/v1/prefectures/14/cities.json", "/v1/cities/14100.json"):
+for old_url in (
+    "/v1/prefectures.json", "/v1/annual-eu-trade.json", "/v1/annual-eu-trade/pages/1.json",
+    "/v1/metadata.json", "/apis/prefectures/openapi.json", "/verification/result.json",
+    "/verification/coverage.json", "/v1/source/prefectures.json", "/v1/prefectures/14.json",
+    "/v1/prefectures/14/cities.json", "/v1/cities/14100.json",
+):
     status, _, _ = request(old_url)
     assert status == 404, (old_url, status)
 
 for removed in ("fukuoka-public-baths", "fukuoka-lodging", "fukuoka-barbershops", "fukuoka-beauty-salons"):
     assert f"/apis/{removed}/".encode() not in homepage
-    for path in (f"/apis/{removed}/", f"/apis/{removed}/openapi.json",
+    for path in (f"/apis/{removed}/", f"/apis/{removed}/openapi",
                  f"/v1/{removed}.json", f"/v1/{removed}/metadata.json", f"/v1/{removed}/pages/1.json"):
         status, _, _ = request(path)
         assert status == 404, (path, status)

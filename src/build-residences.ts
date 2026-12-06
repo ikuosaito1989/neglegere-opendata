@@ -117,7 +117,7 @@ if (code || stage) {
       },
     } };
   }
-  await json(out, "apis/" + slug + "/openapi.json", {
+  await json(out, "apis/" + slug + "/openapi", {
     openapi: "3.0.3",
     info: { title: dataset.title, version: "1.0.0", description: dataset.description },
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },
@@ -140,7 +140,7 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
 <main class="shell"><nav aria-label="パンくず"><a href="${portal}">API 一覧</a></nav>
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>
 <p>出典 <a href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
-<p><a href="/${directory}">全国のデータ</a> · <a href="openapi.json">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
+<p><a href="/${directory}">全国のデータ</a> · <a href="openapi">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
 <a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer></body></html>`);

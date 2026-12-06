@@ -562,7 +562,7 @@ await save("verification/index.html", page(
   <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
   <h1>データの検証結果</h1>
   <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式CSVの照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
-  <p><a href="/verification/coverage.json">全APIの検証状況（JSON）</a> · <a href="/verification/result.json">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
+  <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
   <ul class="verification-list">
     ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate }) => `<li id="${dataset.slug}">
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
@@ -577,7 +577,7 @@ await save("verification/index.html", page(
       ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
     </li>`).join("\n")}
   </ul>`));
-await json("verification/coverage.json", verificationEntries.map(({ dataset, indexPath, delegate, rowCount, record, current }) => ({
+await json("verification/coverage", verificationEntries.map(({ dataset, indexPath, delegate, rowCount, record, current }) => ({
   slug: dataset.slug,
   sourceUrl: dataset.source.url,
   indexPath,
@@ -587,7 +587,7 @@ await json("verification/coverage.json", verificationEntries.map(({ dataset, ind
   },
   productionVerification: record ? { ...record, verifiedAt: verification.verifiedAt, currentSource: current } : null,
 })));
-await copyFile("site/verification.json", join(out, "verification/result.json"));
+await copyFile("site/verification.json", join(out, "verification/result"));
 
 await save("index.html", page("オープンデータ API | neglegere",
   "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
@@ -610,12 +610,12 @@ for (const dataset of portalDatasets) {
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
-    <p><a href="openapi.json">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
+    <p><a href="openapi">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
     <div id="swagger-ui"${"binding" in dataset ? " data-dataset-worker" : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   if (!("paths" in dataset)) continue;
-  await json(base + "/openapi.json", {
+  await json(base + "/openapi", {
     openapi: "3.0.3",
     info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (notice || traversalExample) },
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },

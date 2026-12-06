@@ -16,9 +16,9 @@ done
 host="https://neglegere-opendata-${DATASET}.ikuosaito1989.workers.dev"
 for attempt in {1..12}; do
   query="?release=$GITHUB_SHA-$attempt"
-  if curl -fsS "$host/apis/$DATASET/openapi.json$query" |
-    cmp - "dist-$DATASET/apis/$DATASET/openapi.json" &&
-    curl --compressed -fsS "$host/v1/metadata.json$query" -o "$metadata" &&
+  if curl -fsS "$host/apis/$DATASET/openapi$query" |
+    cmp - "dist-$DATASET/apis/$DATASET/openapi" &&
+    curl --compressed -fsS "$host/v1/metadata$query" -o "$metadata" &&
     python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2]))' \
       "$metadata" "dist-$DATASET/v1/metadata.json" &&
     python3 tests/check_worker_pagination.py "$host" "$DATASET" "dist-$DATASET"; then

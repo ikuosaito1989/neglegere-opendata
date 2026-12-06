@@ -2,6 +2,14 @@ export function assetPath(path: string) {
   return path.endsWith(".json") ? path : path + ".json";
 }
 
+export function isJsonUrl(path: string) {
+  try {
+    return /\.json(?:\/|$)/i.test(decodeURIComponent(path));
+  } catch {
+    return true;
+  }
+}
+
 export function apiPath(path: string) {
   return path.replace(/\.json$/, "");
 }

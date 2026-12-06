@@ -35,3 +35,11 @@ for offset in sorted({0, min(1, index["rowCount"] - 1), min(boundary, index["row
     assert fields["x-total-count"] == [str(index["rowCount"])]
     if offset + 1 < index["rowCount"]:
         assert fields["x-next-offset"] == [str(offset + 1)]
+
+
+for path in (f"/v1/{dataset}.json", "/v1/metadata.json", f"/apis/{dataset}/openapi.json"):
+    status = subprocess.check_output([
+        "curl", "--silent", "--show-error", "--max-time", "30",
+        "--output", "/dev/null", "--write-out", "%{http_code}", host + path,
+    ])
+    assert status == b"404", (path, status)
