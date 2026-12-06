@@ -215,6 +215,16 @@ for dataset in (
     "monthly-western-europe-trade",
     "annual-africa-trade",
     "monthly-africa-trade",
+    "annual-central-eastern-europe-russia-trade",
+    "monthly-central-eastern-europe-russia-trade",
+    "annual-middle-east-trade",
+    "monthly-middle-east-trade",
+    "annual-special-area-trade",
+    "monthly-special-area-trade",
+    "annual-eu-trade",
+    "monthly-eu-trade",
+    "annual-asean-trade",
+    "monthly-asean-trade",
 ):
     base = "/v1/" + dataset
     index = get(base)

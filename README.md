@@ -295,7 +295,7 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 - 輸出の貿易取引通貨別比率 `/v1/export-currency-share`
 - 輸入の貿易取引通貨別比率 `/v1/import-currency-share`
 
-相手地域別の輸出入額は、日本全国の税関で集計した貿易統計です。大洋州・北米・中南米・西欧・アフリカの各年別・月別データを公開します。 [税関の公式配布元](https://www.customs.go.jp/toukei/suii/html/time.htm)
+相手地域別の輸出入額は、日本全国の税関で集計した貿易統計です。以下の相手地域の年別・月別データを公開します。 [税関の公式配布元](https://www.customs.go.jp/toukei/suii/html/time.htm)
 
 | 相手地域 | 年別の取得索引 | 月別の取得索引 |
 |---|---|---|
@@ -304,3 +304,8 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 | 中南米 | `/v1/annual-latin-america-trade` | `/v1/monthly-latin-america-trade` |
 | 西欧 | `/v1/annual-western-europe-trade` | `/v1/monthly-western-europe-trade` |
 | アフリカ | `/v1/annual-africa-trade` | `/v1/monthly-africa-trade` |
+| 中東欧・ロシア等 | `/v1/annual-central-eastern-europe-russia-trade` | `/v1/monthly-central-eastern-europe-russia-trade` |
+| 中東 | `/v1/annual-middle-east-trade` | `/v1/monthly-middle-east-trade` |
+| 特殊地域 | `/v1/annual-special-area-trade` | `/v1/monthly-special-area-trade` |
+| EU | `/v1/annual-eu-trade` | `/v1/monthly-eu-trade` |
+| ASEAN | `/v1/annual-asean-trade` | `/v1/monthly-asean-trade` |

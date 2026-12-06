@@ -63,6 +63,16 @@ CUSTOMS_SOURCES = {
     "monthly-western-europe-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma005.csv",
     "annual-africa-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca008.csv",
     "monthly-africa-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma008.csv",
+    "annual-central-eastern-europe-russia-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca006.csv",
+    "monthly-central-eastern-europe-russia-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma006.csv",
+    "annual-middle-east-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca007.csv",
+    "monthly-middle-east-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma007.csv",
+    "annual-special-area-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca009.csv",
+    "monthly-special-area-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma009.csv",
+    "annual-eu-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca010.csv",
+    "monthly-eu-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma010.csv",
+    "annual-asean-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca012.csv",
+    "monthly-asean-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma012.csv",
 }
 
 def require(condition, message):
