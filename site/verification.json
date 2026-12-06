@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-06T07:16:11+00:00",
-  "buildHash": "5d6a85d65bff33454da10db488b20db15a27a9bf362c3afc717038fd61787595",
+  "verifiedAt": "2026-12-06T08:42:39+00:00",
+  "buildHash": "d69a6efd6aaebfb67cf5c201a16b4fe55f06859a2392167897187f6fe7e6917d",
   "tables": [
     {
       "slug": "monthly-balance-of-payments",
@@ -199,6 +199,34 @@
       "httpPageRequests": 4
     },
     {
+      "slug": "weather-period-average-temperature",
+      "sourceUrl": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/tem00.csv",
+      "csvSha256": "36a345eacb12fe6082633bc72577a06008b9c6f29d01fc2d44865b9169369bc6",
+      "rowCount": 914,
+      "httpPageRequests": 10
+    },
+    {
+      "slug": "weather-period-total-precipitation",
+      "sourceUrl": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/pre00.csv",
+      "csvSha256": "57c6be8b50a70e20801134c08199b6e04e30c3bc1fc58e8d6c6c64f7ea3ce8eb",
+      "rowCount": 1284,
+      "httpPageRequests": 13
+    },
+    {
+      "slug": "weather-period-total-sunshine",
+      "sourceUrl": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/sun00.csv",
+      "csvSha256": "23cb8290aff46da72ae90915a6dce160f9ac044703d3f4ef123160e0768d8e50",
+      "rowCount": 841,
+      "httpPageRequests": 9
+    },
+    {
+      "slug": "weather-period-total-snowfall",
+      "sourceUrl": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/snc00.csv",
+      "csvSha256": "6d934a3af12b57897faf36a9cd9db94517a0a04d38a5404ae0588deff504eb8e",
+      "rowCount": 336,
+      "httpPageRequests": 4
+    },
+    {
       "slug": "japan-annual-temperature-anomaly",
       "sourceUrl": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_jpn.csv",
       "csvSha256": "2a93342ee904e37f49512f777424f580f71fe9e557c813da47d1bc9792809477",
@@ -253,6 +281,48 @@
       "csvSha256": "8b48f1d160e412c6dfe5cf52753b606ad1df9128d61a3c83c05b266ce3d8f836",
       "rowCount": 125,
       "httpPageRequests": 2
+    },
+    {
+      "slug": "annual-world-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d41ca.csv",
+      "csvSha256": "1df21a07a58d4a9fa5475add3f94b8c9420e46e52813c36e0113421c66b316c6",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-world-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d41ma.csv",
+      "csvSha256": "e4f9bbd0f21148cdb61953d6a79266694f2f97014e77a95472b2432826427718",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-asia-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca001.csv",
+      "csvSha256": "de1953e6e3a6c505ade05fabc2ef620e68f43c3f5d41f605be3910a5212316a1",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-asia-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma001.csv",
+      "csvSha256": "a4c3056c07b7f534a13c517553b3862ba603fe00eacf0a4e9eed591214812bf4",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "export-currency-share",
+      "sourceUrl": "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_e.csv",
+      "csvSha256": "6d41ecb661baf98889f62ca926b2975e69da8ee7a926d19b07ac60b2a8962438",
+      "rowCount": 332,
+      "httpPageRequests": 4
+    },
+    {
+      "slug": "import-currency-share",
+      "sourceUrl": "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_i.csv",
+      "csvSha256": "5960cc689a2335246131e608323f68ac70e60787f7a7a68a5121f0a625cd1daa",
+      "rowCount": 332,
+      "httpPageRequests": 4
     }
   ]
 }
