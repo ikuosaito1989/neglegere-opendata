@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { paginateData } from "../src/api-pagination.ts";
+import { paginateAssets, paginateData } from "../src/api-pagination.ts";
 
 const request = (query, data, method = "GET") => paginateData(
   new Request("https://example.test/v1/items.json?" + query, { method }),
@@ -33,24 +33,59 @@ test("paginates nested indexes and retains their response shape", async () => {
   assert.equal(await head.text(), "");
 });
 
-test("canonical indexes expose parameters and legacy indexes keep their old shape", async () => {
-  const first = { path: "/v1/towns/011011/2.json", start: 4, count: 6 };
-  const second = { path: "/v1/towns/011011/3.json", start: 0, count: 1 };
-  const index = { rowCount: 7, parts: [first, second] };
-  const response = await paginateData(new Request("https://example.test/v1/towns?limit=1"),
-    async () => Response.json(index));
-  assert.deepEqual(await response.json(), {
-    rowCount: 7,
-    parts: [{ lg_code: "011011", page: 2, start: 4, count: 6 }],
-  });
-  assert.equal(response.headers.get("X-Next-Offset"), "1");
+test("canonical data uses one offset across internal files and preserves legacy indexes", async () => {
+  const path = "https://example.test/v1/towns";
+  const index = { rowCount: 5, parts: [
+    { path: "/v1/towns/011011/2.json", start: 1, count: 2 },
+    { path: "/v1/towns/011011/3.json", start: 0, count: 3 },
+  ] };
+  const files = {
+    "/v1/towns/011011/2.json": ["skip", "a", "b"],
+    "/v1/towns/011011/3.json": ["c", "d", "e"],
+  };
+  const load = async () => Response.json(index);
+  const seen = [];
+  const asset = async url => {
+    seen.push(url);
+    return Response.json(files[url]);
+  };
+  const first = await paginateAssets(new Request(path + "?limit=2&offset=1"), load, asset);
+  assert.deepEqual(await first.json(), ["b", "c"]);
+  assert.equal(first.headers.get("X-Total-Count"), "5");
+  assert.equal(first.headers.get("X-Next-Offset"), "3");
+  assert.deepEqual(seen, Object.keys(files));
 
-  const legacy = await paginateData(new Request("https://example.test/v1/towns.json"),
-    async () => Response.json(index));
+  seen.length = 0;
+  const last = await paginateAssets(new Request(path + "?offset=3"), load, asset);
+  assert.deepEqual(await last.json(), ["d", "e"]);
+  assert.equal(last.headers.get("X-Next-Offset"), null);
+  assert.deepEqual(seen, ["/v1/towns/011011/3.json"]);
+
+  const legacy = await paginateAssets(new Request(path + ".json"), load, asset);
   assert.deepEqual(await legacy.json(), index);
+});
 
-  const originalRows = [first];
-  const data = await paginateData(new Request("https://example.test/v1/towns/011011/2"),
-    async () => Response.json(originalRows));
-  assert.deepEqual(await data.json(), originalRows);
+test("delegated row retrieval can continue through a paginated legacy index", async () => {
+  const portal = (await import("../src/portal-worker.ts")).default;
+  const parts = [
+    { path: "/v1/parcels/011011/1.json", start: 0, count: 2 },
+    { path: "/v1/parcels/011011/2.json", start: 0, count: 3 },
+  ];
+  const files = [["a", "b"], ["c", "d", "e"]];
+  const env = { PARCELS: { async fetch(request) {
+    const url = new URL(request.url);
+    const offset = Number(url.searchParams.get("offset"));
+    const limit = Number(url.searchParams.get("limit"));
+    if (url.pathname === "/v1/parcels") return Response.json({ rowCount: 5, parts });
+    if (url.pathname === "/v1/parcels.json") {
+      const headers = offset === 0 ? { "X-Next-Offset": "1" } : {};
+      return Response.json({ rowCount: 5, parts: parts.slice(offset, offset + 1) }, { headers });
+    }
+    const file = files[parts.findIndex(part => part.path === url.pathname)];
+    return Response.json(file.slice(offset, offset + limit));
+  } } };
+  const response = await portal.fetch(new Request("https://example.test/v1/parcels?limit=2&offset=2"), env);
+  assert.deepEqual(await response.json(), ["c", "d"]);
+  assert.equal(response.headers.get("X-Total-Count"), "5");
+  assert.equal(response.headers.get("X-Next-Offset"), "4");
 });

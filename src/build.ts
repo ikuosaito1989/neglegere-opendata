@@ -1,4 +1,4 @@
-import { assetPath, indexDescription, municipalityRangeFields, rangeFields } from "./api-routes.ts";
+import { assetPath } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { accidentKey } from "./business-lookup.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
@@ -200,87 +200,22 @@ function specPath(summary: string, model: keyof typeof schemas, ...parameters: P
   };
 }
 
-function townIndexPath(summary: string, pageRoute: string, parameter?: PathParameter) {
-  const fields = pageRoute.includes("{lg_code}") ? municipalityRangeFields : rangeFields;
-  return {
-    get: {
-      summary,
-      ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
-      description: indexDescription(pageRoute),
-      responses: {
-        "200": {
-          description: "行数と取得順序",
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: ["rowCount", "parts"],
-                properties: {
-                  rowCount: { type: "integer", description: "対象の総行数（見出しを除く）" },
-                  parts: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      required: Object.keys(fields),
-                      properties: fields,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  };
-}
-
 const traversalExample = "都道府県一覧 /v1/prefectures の lg_code 140007 → /v1/prefectures/140007 と /v1/prefectures/140007/cities → 市区町村一覧の lg_code 141003 → /v1/cities/141003。";
 
-const ranges = { type: "array", items: {
-  type: "object", required: Object.keys(municipalityRangeFields),
-  properties: municipalityRangeFields,
-} };
-const rangesByIdentifier = { type: "object", additionalProperties: ranges };
-const lookupInstructions = "各配列の順に lg_code と page を市区町村別のページ取得APIに渡し、0始まりの start から count 件を読み取ります。キーがなければ該当行はありません。";
-function lookupPath(summary: string, description: string, schema: object, parameter?: PathParameter) {
-  return { get: { summary, description,
-    ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
-    responses: {
-      "200": { description: "原本の行を指す取得索引", content: { "application/json": { schema } } },
-      ...(parameter && { "404": { description: "指定された索引がありません" } }),
-    },
-  } };
-}
-
-function municipalPaths(base: string, model: keyof typeof schemas, pageSummary = "町字の行をページ単位で取得", codeExample = lgCode.example) {
-  const pageRoute = base + "/{lg_code}/{page}";
+function municipalPaths(base: string, model: keyof typeof schemas, codeExample = lgCode.example) {
   const municipality = { name: "lg_code", schema: { ...lgCode, example: codeExample } };
-  const block = model === "AddressBlock" || model === "AddressBlockPosition";
-  const related = base + "/related";
-  const postalPaths = model === "TownPostalCode" ? {
-    [related + "/post-code.json"]: lookupPath("郵便番号の逆引き索引",
-      "元データの post_code を文字列のまま、first と last の範囲に含む項目の shard を取得範囲APIに渡します。空文字もそのまま指定できます。",
-      { type: "object", properties: { shards: { type: "array", items: {
-        type: "object", properties: { first: { type: "string" }, last: { type: "string" }, shard: { type: "integer", minimum: 1 } },
-      } } } }),
-    [related + "/post-code/{shard}.json"]: lookupPath("郵便番号に対応する取得範囲",
-      "逆引き索引の shard を指定し、元の post_code（例 1000001）に対応する配列を参照します。" + lookupInstructions,
-      rangesByIdentifier, { name: "shard", schema: { ...textField("逆引き索引の shard", "1"), pattern: "^[1-9][0-9]*$" } }),
-  } : {};
+  const rows = { type: "array", items: { $ref: "#/components/schemas/" + model } };
+  const query = (name: string, required: boolean) => ({ name, in: "query", required, schema: { type: "string" } });
   return {
-    ...postalPaths,
-    [related + "/{lg_code}.json"]: lookupPath("原本の識別子で関連行を探す",
-      "市区町村一覧または元の行から取得した lg_code を指定し、machiaza_id オブジェクトのキーに元の machiaza_id を使います。"
-      + (block ? '街区を絞る場合は blk_id[machiaza_id][blk_id] を参照します。' : "")
-      + lookupInstructions,
-      { type: "object", properties: {
-        machiaza_id: rangesByIdentifier, ...(block && { blk_id: { type: "object", additionalProperties: rangesByIdentifier } }),
-      } }, municipality),
-    [base + ".json"]: townIndexPath("全国の取得索引", pageRoute),
-    [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", pageRoute, municipality),
-    [base + "/{lg_code}/{page}.json"]: specPath(pageSummary, model, municipality,
-      { name: "page", schema: { ...textField("最新の索引に含まれる page。分割の変更により収録範囲が変わる場合があります。", "1"), pattern: "^[1-9][0-9]*$" } }),
+    [base]: officialDataOperation("全国の行を取得", rows),
+    [base + "/{lg_code}"]: officialDataOperation("市区町村別の行を取得", rows, [{ ...municipality, in: "path", required: true }]),
+    [base + "/related/{lg_code}"]: officialDataOperation("町字コードで関連行を取得", rows, [
+      { ...municipality, in: "path", required: true }, query("machiaza_id", true),
+      ...((model === "AddressBlock" || model === "AddressBlockPosition") ? [query("blk_id", false)] : []),
+    ]),
+    ...(model === "TownPostalCode" ? {
+      [base + "/related/post-code"]: officialDataOperation("郵便番号から関連行を取得", rows, [query("post_code", true)]),
+    } : {}),
   };
 }
 
@@ -341,7 +276,7 @@ const datasets = [
     slug: "towns",
     source: registrySource("町字マスター", townSource.url),
     title: "町字 API",
-    description: "デジタル庁の町字マスターを、全国の索引や6桁の全国地方公共団体コードで取得できます。",
+    description: "デジタル庁の町字マスターを、全国分または6桁の全国地方公共団体コードで取得できます。",
     paths: municipalPaths("/v1/towns", "Town"),
   },
   {
@@ -363,21 +298,21 @@ const datasets = [
     source: registrySource("ABR町字・郵便番号変換表", postalCatalog),
     title: "ABR町字・郵便番号変換表 API",
     description: "デジタル庁の町字と郵便番号の対応表を取得できます。町字IDのある行は lg_code と machiaza_id で町字マスターと結び付けられます。",
-    paths: municipalPaths("/v1/town-postal-codes", "TownPostalCode", "郵便番号変換表の行をページ単位で取得"),
+    paths: municipalPaths("/v1/town-postal-codes", "TownPostalCode"),
   },
   {
     slug: "address-blocks",
     source: registrySource("住居表示-街区マスター"),
     title: "住居表示-街区マスター API",
     description: "デジタル庁の住居表示の街区符号を取得できます。町字マスターとは lg_code と machiaza_id で照合できます。",
-    paths: municipalPaths("/v1/address-blocks", "AddressBlock", "街区の行をページ単位で取得", "131016"),
+    paths: municipalPaths("/v1/address-blocks", "AddressBlock", "131016"),
   },
   {
     slug: "address-blocks-position",
     source: registrySource("住居表示-街区マスター位置参照拡張"),
     title: "住居表示-街区マスター位置参照拡張 API",
     description: "デジタル庁の住居表示の街区の代表点などを取得できます。街区マスターとは lg_code、machiaza_id、blk_id で照合できます。",
-    paths: municipalPaths("/v1/address-blocks-position", "AddressBlockPosition", "街区の位置参照データをページ単位で取得", "131016"),
+    paths: municipalPaths("/v1/address-blocks-position", "AddressBlockPosition", "131016"),
   },
 ];
 
@@ -400,13 +335,10 @@ const businessDatasets = businessSources.map(({ kind, columns, source }) => {
   return {
     slug: kind, title, description, source,
     paths: {
-      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/{page}"),
-      [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
-        { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
-      ]),
+      [base]: officialDataOperation("データを取得", rows),
       [base + "/{" + numberField + "}.json"]: officialDataOperation("法人番号に一致する行を取得", rows, [
         { name: numberField, in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{13}$" } },
-      ], `全国索引から取得した行の ${numberField} を指定します。`),
+      ], `一覧から取得した行の ${numberField} を指定します。`),
     },
   };
 });
@@ -431,45 +363,35 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
     description: source.description,
     source,
     paths: {
-      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/{page}"),
-      [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
-        { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
-      ]),
+      [base]: officialDataOperation("データを取得", rows),
       ...(table ? {} : traffic ? {
         [base + "/lookup/" + accidentKey.map(name => "{" + name + "}").join("/") + ".json"]: officialDataOperation(
           "同じ事故の本票・補充票・高速票を取得", rows,
           accidentKey.map((name, i) => parameter(name, ["10", "059", "0001"][i])),
           "公開年版内で、原本の都道府県コード・警察署等コード・本票番号が一致する行を取得します。",
         ),
-        [base + "/prefectures/{都道府県コード}.json"]: townIndexPath("都道府県別の取得索引", base + "/pages/{page}", {
-          name: "都道府県コード", schema: { type: "string", example: "10" },
-        }),
-        [base + "/accident-types/{事故類型}.json"]: townIndexPath("事故類型別の取得索引", base + "/pages/{page}", {
-          name: "事故類型", schema: { type: "string", example: "21" },
-          description: "原本に事故類型列がある本票・高速票が対象です。",
-        }),
+        [base + "/prefectures/{都道府県コード}.json"]: officialDataOperation("都道府県別の行を取得", rows, [parameter("都道府県コード", "10")]),
+        [base + "/accident-types/{事故類型}.json"]: officialDataOperation("事故類型別の行を取得", rows, [parameter("事故類型", "21")], "原本に事故類型列がある本票・高速票が対象です。"),
       } : {
         [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
           parameter(key, source.example),
-        ], `全国索引から取得した行の「${key}」の値を指定します。`),
+        ], `一覧から取得した行の「${key}」の値を指定します。`),
       }),
       ...(kind === "emergency-evacuation-sites" ? {
-        [base + "/disasters/{disaster}.json"]: townIndexPath(
-          "災害種別で絞り込んだ取得索引", base + "/pages/{page}", {
+        [base + "/disasters/{disaster}.json"]: officialDataOperation(
+          "災害種別別の行を取得", rows, [{
+            in: "path", required: true,
             name: "disaster",
             schema: { type: "integer", enum: hazardColumns.map((_, i) => i + 1) },
             description: hazardColumns.map((column, i) => `${i + 1}＝${column}`).join("、"),
-          },
+          }],
         ),
       } : {}),
       ...(childcare ? {
-        [base + "/municipalities/{施設の所在地 都道府県}/{施設の所在地 市区町村}.json"]: {
-          get: { ...townIndexPath("所在地の都道府県・市区町村別の取得索引", base + "/pages/{page}").get,
-            parameters: [parameter("施設の所在地 都道府県", "山口県"), parameter("施設の所在地 市区町村", "宇部市")] },
-        },
-        [base + "/facility-types/{施設類型}.json"]: townIndexPath("施設類型別の取得索引", base + "/pages/{page}", {
-          name: "施設類型", schema: { type: "string", example: "保育所" },
-        }),
+        [base + "/municipalities/{施設の所在地 都道府県}/{施設の所在地 市区町村}.json"]: officialDataOperation("所在地の都道府県・市区町村別の行を取得", rows, [
+          parameter("施設の所在地 都道府県", "山口県"), parameter("施設の所在地 市区町村", "宇部市"),
+        ]),
+        [base + "/facility-types/{施設類型}.json"]: officialDataOperation("施設類型別の行を取得", rows, [parameter("施設類型", "保育所")]),
       } : {}),
       [base + "/metadata.json"]: officialDataOperation(table ? "公式CSVの配布元と行数を取得" : "公式CSVのファイル名と列名を取得", {
         type: "object",
@@ -651,7 +573,7 @@ await save("verification/index.html", page(
         ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
         : "公開記録なし"}</p>
       ${record ? `<p>${current ? "検証時と現在の公開版で原本CSVのSHA-256が一致" : "過去の公開版の検証記録です。"}</p>` : ""}
-      <p><a href="${indexPath}">本番APIのデータ・取得索引</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した公式CSV</a>` : ""}</p>
+      <p><a href="${indexPath}">本番APIのデータ</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した公式CSV</a>` : ""}</p>
       ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
     </li>`).join("\n")}
   </ul>`));

@@ -1,4 +1,5 @@
-import { indexIdentifiers, isCanonicalDataRequest } from "./api-routes.ts";
+import { collectRows, type Range, type RangePage } from "./row-ranges.ts";
+import { isCanonicalDataRequest } from "./api-routes.ts";
 
 const maxBytes = 1024 * 1024;
 const maxLimit = 500;
@@ -74,7 +75,14 @@ function error(message: string, status: number) {
   });
 }
 
-export async function paginateData(request: Request, load: () => Promise<Response>) {
+export async function paginateData(
+  request: Request,
+  load: () => Promise<Response>,
+  ranges?: {
+    index?: (offset: number) => Promise<RangePage>;
+    rows: (range: Range, start: number, count: number) => Promise<unknown[]>;
+  },
+) {
   const query = new URL(request.url).searchParams;
   const limit = integer(query, "limit", defaultLimit);
   const offset = integer(query, "offset", 0);
@@ -82,13 +90,27 @@ export async function paginateData(request: Request, load: () => Promise<Respons
     return error("limit must be 1–500 and offset must be a non-negative safe integer", 400);
   }
 
-  const source = await load();
-  if (!source.ok) return error(source.status === 404 ? "Data file not found" : "Data file unavailable", source.status);
-  const document = await source.json() as Json[] | JsonObject;
-  const { total, serialize } = select(!Array.isArray(document) && isCanonicalDataRequest(new URL(request.url).pathname)
-    ? indexIdentifiers(document) as JsonObject : document, offset, limit);
+  let selection;
+  try {
+    const source = await load();
+    if (source.status === 400) return error((await source.json() as { error: string }).error, 400);
+    if (!source.ok) return error(source.status === 404 ? "Data file not found" : "Data file unavailable", source.status);
+    const document = await source.json() as Json[] | JsonObject;
+    const index = !Array.isArray(document) && Array.isArray(document.parts) && typeof document.rowCount === "number";
+    if (ranges && index) {
+      const { rows, total } = await collectRows(document as unknown as RangePage, offset, limit, ranges.rows, ranges.index);
+      selection = { total, available: rows.length, serialize: (count: number) => JSON.stringify(rows.slice(0, count)) };
+    } else {
+      const selected = select(document, offset, limit);
+      selection = { ...selected, available: Math.min(limit, Math.max(0, selected.total - offset)) };
+    }
+  } catch (cause) {
+    console.error(cause);
+    return error("Data file unavailable", 502);
+  }
+  const { total, serialize } = selection;
   let low = 0;
-  let high = Math.min(limit, Math.max(0, total - offset));
+  let high = selection.available;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
     if (encoder.encode(serialize(middle)).length <= maxBytes) low = middle;
@@ -109,4 +131,21 @@ export async function paginateData(request: Request, load: () => Promise<Respons
   });
   if (offset < total - low) headers.set("X-Next-Offset", String(offset + low));
   return new Response(request.method === "HEAD" ? null : body, { headers });
+}
+
+
+export function paginateAssets(request: Request, load: () => Promise<Response>, asset: (path: string) => Promise<Response>) {
+  let previousPath: string | undefined;
+  let rows: unknown[] = [];
+  return paginateData(request, load, isCanonicalDataRequest(new URL(request.url).pathname) ? {
+    async rows({ path }, start, count) {
+      if (path !== previousPath) {
+        const response = await asset(path);
+        if (!response.ok) throw new Error("Missing indexed data asset");
+        rows = await response.json() as unknown[];
+        previousPath = path;
+      }
+      return rows.slice(start, start + count);
+    },
+  } : undefined);
 }

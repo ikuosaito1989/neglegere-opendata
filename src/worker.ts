@@ -1,16 +1,23 @@
-import { assetPath } from "./api-routes.ts";
-import { isDataRequest, paginateData } from "./api-pagination.ts";
+import { assetPath, isCanonicalDataRequest, isInternalPageRoute } from "./api-routes.ts";
+import { isDataRequest, paginateAssets } from "./api-pagination.ts";
 
 type Env = { ASSETS: { fetch(request: Request): Promise<Response> } };
 
 export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
+    if (isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
     if (!isDataRequest(url.pathname) || !["GET", "HEAD"].includes(request.method)) {
       return env.ASSETS.fetch(request);
     }
     url.search = "";
     url.pathname = assetPath(url.pathname);
-    return paginateData(request, () => env.ASSETS.fetch(new Request(url.href)));
+    const asset = (path: string) => env.ASSETS.fetch(new Request(new URL(path, url)));
+    return paginateAssets(request, () => asset(url.pathname), asset).then(response => {
+      if (!isCanonicalDataRequest(new URL(request.url).pathname)) return response;
+      const headers = new Headers(response.headers);
+      headers.set("X-Row-Offset", "global");
+      return new Response(response.body, { status: response.status, headers });
+    });
   },
 };

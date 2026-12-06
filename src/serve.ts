@@ -1,9 +1,10 @@
-import { assetPath } from "./api-routes.ts";
+import { loadRelatedRows } from "./row-ranges.ts";
+import { assetPath, isCanonicalDataRequest, isInternalPageRoute } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
-import { isDataRequest, paginateData } from "./api-pagination.ts";
+import { isDataRequest, paginateAssets } from "./api-pagination.ts";
 
 const root = resolve(process.argv[2] ?? "dist");
 const port = Number(process.argv[3] ?? 8080);
@@ -27,9 +28,13 @@ async function asset(path: string) {
 createServer(async (incoming, outgoing) => {
   try {
     const request = new Request("http://localhost" + incoming.url, { method: incoming.method });
-    const path = new URL(request.url).pathname;
-    const response = isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
-      ? await paginateData(request, () => loadBusinessData(assetPath(path), asset))
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const load = (target: string) => loadBusinessData(target, asset);
+    const response = isInternalPageRoute(path) ? new Response(null, { status: 404 })
+      : isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
+      ? await paginateAssets(request, () => isCanonicalDataRequest(path)
+        ? loadRelatedRows(assetPath(path), url.searchParams, load) : load(assetPath(path)), asset)
       : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(request.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));

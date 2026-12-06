@@ -1,4 +1,3 @@
-import { indexDescription, municipalityRangeFields } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { withPagination } from "./pagination-openapi.ts";
 import { discoverParcels, type ParcelSource } from "./parcel-sources.ts";
@@ -107,19 +106,8 @@ if (code || stage) {
   await json(out, directory + ".json", { rowCount, parts });
 
   const codeParam = { description: "市区町村一覧の lg_code（6桁）をそのまま指定します。", name: "lg_code", in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{6}$", example: "131016" } };
-  const pageParam = { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1, example: 1 } };
-  const indexSchema = {
-    type: "object",
-    required: ["rowCount", "parts"],
-    properties: {
-      rowCount: { type: "integer" },
-      parts: { type: "array", items: {
-        type: "object", required: Object.keys(municipalityRangeFields),
-        properties: municipalityRangeFields,
-      } },
-    },
-  };
-  const pageInstructions = indexDescription("/" + directory + "/{lg_code}/{page}");
+  const rows = { type: "array", items: { $ref: "#/components/schemas/Residence" } };
+  const rowDescription = "元CSVの列と値を保持した行を、原本の順序で返します。";
   function operation(summary: string, description: string, schema: object, parameters: object[] = []) {
     return { get: {
       summary, description, parameters,
@@ -135,9 +123,8 @@ if (code || stage) {
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
     paths: withPagination({
-      ["/" + directory + ".json"]: operation("全国の取得索引", pageInstructions, indexSchema),
-      ["/" + directory + "/{lg_code}.json"]: operation("市区町村別の取得索引", pageInstructions, indexSchema, [codeParam]),
-      ["/" + directory + "/{lg_code}/{page}.json"]: operation("住居データをページ単位で取得", "元CSVの列と値を保持した行の配列を返します。非圧縮のJSONは最大1 MiBです。page は最新の索引から取得してください。", { type: "array", items: { $ref: "#/components/schemas/Residence" } }, [codeParam, pageParam]),
+      ["/" + directory]: operation("全国の行を取得", rowDescription, rows),
+      ["/" + directory + "/{lg_code}"]: operation("市区町村別の行を取得", rowDescription, rows, [codeParam]),
     }),
     components: { schemas: { Residence: {
       type: "object", required: columns, additionalProperties: false,
@@ -153,7 +140,7 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
 <main class="shell"><nav aria-label="パンくず"><a href="${portal}">API 一覧</a></nav>
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>
 <p>出典 <a href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
-<p><a href="/${directory}">全国の取得索引</a> · <a href="openapi.json">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
+<p><a href="/${directory}">全国のデータ</a> · <a href="openapi.json">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
 <a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer></body></html>`);

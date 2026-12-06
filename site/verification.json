@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-06T09:04:01+00:00",
-  "buildHash": "a3376971a89eae1484d1a73500b55ef1e969b15a8191700f6e66c1d6666506c8",
+  "verifiedAt": "2026-12-06T09:51:59+00:00",
+  "buildHash": "72276a33e2e3ab15106e71836256df67113acf96da1c70199f77f7b5be0e79b3",
   "tables": [
     {
       "slug": "monthly-balance-of-payments",
@@ -391,6 +391,76 @@
       "slug": "monthly-africa-trade",
       "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma008.csv",
       "csvSha256": "859199f50b6c486d9cdbcce81cdd053f25d110c494f81237fe316c637baf3fb7",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-central-eastern-europe-russia-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca006.csv",
+      "csvSha256": "8f42ccc139d69b4c360287399dbaa18ed05e6649a3f49cd033cc9eab37f8c76d",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-central-eastern-europe-russia-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma006.csv",
+      "csvSha256": "31cb7d00691a9e5adf0b7a6e1b9da4767b992accf32687c65aa7e5f5f22cbd68",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-middle-east-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca007.csv",
+      "csvSha256": "67174127e919b9481c6ac4efbfc7730d79c091cf051d841876c8bc9c1e920876",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-middle-east-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma007.csv",
+      "csvSha256": "1e7e68a05df62f184decdd331bcb002355e8f321c961e30bf33d68a415727281",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-special-area-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca009.csv",
+      "csvSha256": "60f56bd492e7dcc1494fc7d77ab14f734e99e36115e06f81c3e596b3a044e395",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-special-area-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma009.csv",
+      "csvSha256": "7b3f8f883f56bc0839036830cea8219f4d6a3930254faeed6a01bdb87ca11464",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-eu-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca010.csv",
+      "csvSha256": "b6d35d690c3fa67274881daa210b140fa8ce93362f2adaa968401ee06e01c101",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-eu-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma010.csv",
+      "csvSha256": "96292ff6a1bc8e65a9181e23718708ce45cdff3ebffbb336110f7a86f285deb0",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-asean-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca012.csv",
+      "csvSha256": "c4f876d8076b5746a45c7d3b16ff293d6bb34a7d7863f18b6459ee46200a0459",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-asean-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma012.csv",
+      "csvSha256": "7808ed5b335f18f8efc970ffff0ed1bc4842adffd7e32e1d4a59eb902be01ff9",
       "rowCount": 580,
       "httpPageRequests": 6
     }

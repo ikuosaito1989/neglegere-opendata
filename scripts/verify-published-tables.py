@@ -102,7 +102,6 @@ def document(path):
 
 def verify(slug):
     base = "/v1/" + slug
-    index = document(base)
     [metadata] = document(base + "/metadata")["files"]
     source_url = metadata["url"]
     parsed = urlparse(source_url)
@@ -120,28 +119,22 @@ def verify(slug):
         expected = [dict(zip(header, record, strict=True)) for record in records]
     rows = []
     requests = 0
-    for part in index["parts"]:
-        page = part["page"]
-        require(type(page) is int and page > 0 and "path" not in part, "Unexpected page identifier")
-        path = f"{base}/pages/{page}"
-        offset = part["start"]
-        end = offset + part["count"]
-        while offset < end:
-            body, fields = fetch(f"{ORIGIN}{path}?limit=100&offset={offset}")
-            batch = json.loads(body)
-            require(isinstance(batch, list) and 0 < len(batch) <= 100, "Unexpected page length")
-            require(len(body) <= 1048576, "Response exceeds 1 MiB")
-            offset += len(batch)
-            require(offset <= end, "Page exceeds the index range")
-            if offset < end:
-                require(fields.get(b"x-next-offset") == str(offset).encode(), "Unexpected pagination offset")
-            else:
-                require(b"x-next-offset" not in fields, "Unexpected extra page")
-            rows.extend(batch)
-            requests += 1
+    offset = 0
+    while True:
+        body, fields = fetch(f"{ORIGIN}{base}?limit=100&offset={offset}")
+        batch = json.loads(body)
+        require(isinstance(batch, list) and len(batch) <= 100, "Unexpected row batch")
+        require(len(body) <= 1048576, "Response exceeds 1 MiB")
+        require(fields.get(b"x-total-count") == str(len(expected)).encode(), "Unexpected row count")
+        rows.extend(batch)
+        requests += 1
+        offset += len(batch)
+        if b"x-next-offset" not in fields:
+            break
+        require(batch and fields[b"x-next-offset"] == str(offset).encode(), "Unexpected pagination offset")
 
     require(rows == expected, f"{slug}: published cells or row order differ from CSV")
-    require(len(rows) == index["rowCount"] == metadata["count"], f"{slug}: row count differs")
+    require(len(rows) == metadata["count"], f"{slug}: row count differs")
     return {
         "slug": slug,
         "sourceUrl": source_url,

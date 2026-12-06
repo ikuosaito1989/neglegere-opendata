@@ -1,4 +1,4 @@
-"""Compare deployed pages with the local, verified JSON used by the release."""
+"""Compare a delegated dataset's public row offsets against verified assets."""
 
 import json
 from pathlib import Path
@@ -9,21 +9,29 @@ import sys
 host, dataset, directory = sys.argv[1:]
 root = Path(directory)
 index = json.loads((root / "v1" / f"{dataset}.json").read_text())
-sample = next(part for part in index["parts"] if part["count"] >= 2)
-path = sample["path"]
-source = json.loads((root / path.lstrip("/")).read_text())
+boundary = index["parts"][0]["count"]
 
-for offset in (0, 1):
+for offset in sorted({0, min(1, index["rowCount"] - 1), min(boundary, index["rowCount"] - 1)}):
+    within = offset
+    for part in index["parts"]:
+        if within < part["count"]:
+            source = json.loads((root / part["path"].lstrip("/")).read_text())
+            expected = [source[part["start"] + within]]
+            break
+        within -= part["count"]
+    else:
+        raise AssertionError(f"Missing row at offset {offset}")
+
     result = subprocess.check_output([
         "curl", "--fail", "--silent", "--show-error", "--compressed", "--retry", "5",
         "--retry-all-errors", "--max-time", "30", "--write-out", "\\n%{header_json}",
-        f"{host}{path}?limit=1&offset={offset}",
+        f"{host}/v1/{dataset}?limit=1&offset={offset}",
     ])
     body, _, headers = result.partition(b"\n")
     fields = json.loads(headers)
     assert len(body) <= 1048576
-    assert json.loads(body) == source[offset:offset + 1]
+    assert json.loads(body) == expected
     assert fields["x-returned-count"] == ["1"]
-    assert fields["x-total-count"] == [str(len(source))]
-    if offset + 1 < len(source):
+    assert fields["x-total-count"] == [str(index["rowCount"])]
+    if offset + 1 < index["rowCount"]:
         assert fields["x-next-offset"] == [str(offset + 1)]

@@ -1,6 +1,7 @@
-import { assetPath, canonicalIndexResponse, canonicalResidenceSpec } from "./api-routes.ts";
+import { loadRelatedRows, type RangePage } from "./row-ranges.ts";
+import { assetPath, canonicalResidenceSpec, isCanonicalDataRequest, isInternalPageRoute } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
-import { isDataRequest, paginateData } from "./api-pagination.ts";
+import { isDataRequest, paginateAssets, paginateData } from "./api-pagination.ts";
 
 import { residenceDatasets } from "./residence-datasets.ts";
 
@@ -20,6 +21,7 @@ async function datasetSpec(response: Response, sourceUrl: string, slug: string) 
 export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
+    if (isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
     const spec = /^\/apis\/([^/]+)\/openapi\.json$/.exec(url.pathname);
     const data = /^\/v1\/([^/.]+)(?:\.json$|\/|$)/.exec(url.pathname);
     const dataset = residenceDatasets.find(candidate => candidate.slug === (spec?.[1] ?? data?.[1]));
@@ -31,19 +33,57 @@ export default {
       }
       const pathname = url.pathname;
       url.pathname = assetPath(pathname);
-      const result = service.fetch(new Request(url, request));
       if (spec && request.method === "GET") {
-        return result.then(response => datasetSpec(response, dataset.source.url, dataset.slug));
+        return service.fetch(new Request(url, request)).then(response => datasetSpec(response, dataset.source.url, dataset.slug));
       }
       const base = `/v1/${dataset.slug}`;
       const isIndex = pathname === base || /^\/\d{6}$/.test(pathname.slice(base.length));
-      return isIndex ? result.then(response => canonicalIndexResponse(request, response)) : result;
+      if (isIndex && ["GET", "HEAD"].includes(request.method)) {
+        const fetchRange = (path: string, offset: number, limit: number) => {
+          const target = new URL(path, url);
+          target.searchParams.set("offset", String(offset));
+          target.searchParams.set("limit", String(limit));
+          return service.fetch(new Request(target));
+        };
+        const readIndex = async (offset: number) => {
+          const response = await fetchRange(url.pathname, offset, 500);
+          if (!response.ok) return response;
+          const index = await response.json() as RangePage;
+          const next = response.headers.get("X-Next-Offset");
+          if (next !== null) {
+            index.next = Number(next);
+            if (!Number.isSafeInteger(index.next) || index.next <= offset) throw new Error("Invalid index offset");
+          }
+          return Response.json(index);
+        };
+        const legacy = () => paginateData(request, () => readIndex(0), {
+          async index(next) {
+            const response = await readIndex(next);
+            if (!response.ok) throw new Error("Missing index range");
+            return await response.json() as RangePage;
+          },
+          async rows(range, start, count) {
+            const response = await fetchRange(range.path, start, count);
+            if (!response.ok) throw new Error("Missing indexed data asset");
+            return await response.json() as unknown[];
+          },
+        });
+        return service.fetch(request).then(async response => {
+          if (response.headers.get("X-Row-Offset") === "global") return response;
+          await response.body?.cancel();
+          return legacy();
+        });
+      }
+      return service.fetch(new Request(url, request));
     }
     if (url.pathname.startsWith("/internal/business/")) return new Response(null, { status: 404 });
     if (!isDataRequest(url.pathname) || !["GET", "HEAD"].includes(request.method)) {
       return env.ASSETS.fetch(request);
     }
-    url.search = "";
-    return paginateData(request, () => loadBusinessData(assetPath(url.pathname), path => env.ASSETS.fetch(new Request(new URL(path, url)))));
+    const asset = (path: string) => env.ASSETS.fetch(new Request(new URL(path, url)));
+    const path = assetPath(url.pathname);
+    return paginateAssets(request, () => isCanonicalDataRequest(url.pathname)
+      ? loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset))
+      : loadBusinessData(path, asset), asset);
   },
 };
