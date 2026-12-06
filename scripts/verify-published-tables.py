@@ -30,6 +30,14 @@ TABLES = tuple(
 )
 
 
+JMA_SOURCES = {
+    "japan-annual-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_jpn.csv",
+    "global-annual-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_wld.csv",
+    "japan-monthly-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_jpn.csv",
+    "global-monthly-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_wld.csv",
+}
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -61,9 +69,16 @@ def verify(slug):
     [metadata] = document(base + "/metadata")["files"]
     source_url = metadata["url"]
     parsed = urlparse(source_url)
-    require(parsed.scheme == "https" and parsed.netloc == "www.mof.go.jp", "Unexpected CSV origin")
+    if slug in JMA_SOURCES:
+        require(source_url == JMA_SOURCES[slug], "Unexpected JMA CSV URL")
+    else:
+        require(parsed.scheme == "https" and parsed.netloc == "www.mof.go.jp", "Unexpected CSV origin")
     original = fetch(source_url)[0]
     expected = list(csv.reader(io.StringIO(original.decode("cp932"), newline=""), strict=True))
+    if slug in JMA_SOURCES:
+        header, *records = expected
+        require(metadata["columns"] == header, "CSV columns differ")
+        expected = [dict(zip(header, record, strict=True)) for record in records]
     rows = []
     requests = 0
     for part in index["parts"]:
@@ -99,10 +114,11 @@ def verify(slug):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tables", nargs="*", choices=TABLES)
+    datasets = TABLES + tuple(JMA_SOURCES)
+    parser.add_argument("tables", nargs="*", choices=datasets)
     args = parser.parse_args()
     before = document("/v1/metadata")["buildHash"]
-    results = [verify(slug) for slug in (args.tables or TABLES)]
+    results = [verify(slug) for slug in (args.tables or datasets)]
     require(document("/v1/metadata")["buildHash"] == before, "Production build changed during verification")
     print(json.dumps({
         "verifiedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),

@@ -137,7 +137,11 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
             ("covid-19-confirmed-cases", "Date"), ("covid-19-cumulative-deaths", "Date"),
             ("covid-19-inpatient-care", "Date"), ("covid-19-severe-cases", "Date"),
             ("covid-19-pcr-tested-persons", "日付"), ("covid-19-pcr-test-counts", "日付"),
-            ("employment-adjustment-subsidy", "日付"), ("emergency-small-loans", "日付")]
+            ("employment-adjustment-subsidy", "日付"), ("emergency-small-loans", "日付"),
+            ("japan-annual-temperature-anomaly", "年"),
+            ("global-annual-temperature-anomaly", "年"),
+            ("japan-monthly-temperature-anomaly", "年"),
+            ("global-monthly-temperature-anomaly", "年")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset

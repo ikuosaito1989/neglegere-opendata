@@ -106,6 +106,10 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "fiscal-year-inward-direct-investment"),
   buildCatalogData(out, "quarterly-seasonally-adjusted-balance-of-payments"),
   buildCatalogData(out, "monthly-seasonally-adjusted-balance-of-payments"),
+  buildCatalogData(out, "japan-annual-temperature-anomaly"),
+  buildCatalogData(out, "global-annual-temperature-anomaly"),
+  buildCatalogData(out, "japan-monthly-temperature-anomaly"),
+  buildCatalogData(out, "global-monthly-temperature-anomaly"),
   buildCatalogData(out, "covid-19-confirmed-cases"),
   buildCatalogData(out, "covid-19-cumulative-deaths"),
   buildCatalogData(out, "covid-19-inpatient-care"),
@@ -587,8 +591,9 @@ const verificationEntries = await Promise.all(portalDatasets.map(async dataset =
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
   const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
-  const current = !!record && !!built && "tableCsv" in built.source
-    && record.sourceUrl === built.source.tableCsv && sourceHash === built.hash;
+  const csvUrl = built && ("tableCsv" in built.source ? built.source.tableCsv
+    : "observationCsv" in built.source ? built.source.observationCsv : undefined);
+  const current = !!record && !!built && record.sourceUrl === csvUrl && sourceHash === built.hash;
   const index = delegate ? null : JSON.parse(await readFile(join(out, assetPath(indexPath)), "utf8"));
   const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
   return { dataset, indexPath, delegate, rowCount, record, current };

@@ -270,3 +270,7 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 財務省の直接投資の四半期別データは対外 `/v1/quarterly-outward-direct-investment` と対内 `/v1/quarterly-inward-direct-investment`、暦年別データは対外 `/v1/annual-outward-direct-investment` と対内 `/v1/annual-inward-direct-investment` から取得できます。
 
 年度別データは対外 `/v1/fiscal-year-outward-direct-investment` と対内 `/v1/fiscal-year-inward-direct-investment` から取得できます。
+
+### 平均気温偏差
+
+気象庁の日本・世界の平均気温偏差を、年別（`/v1/japan-annual-temperature-anomaly`、`/v1/global-annual-temperature-anomaly`）と月別（`/v1/japan-monthly-temperature-anomaly`、`/v1/global-monthly-temperature-anomaly`）で公開します。基準値は1991〜2020年の平均です。各データセットの `/lookup/{年}` にCSVの年を指定できます。
