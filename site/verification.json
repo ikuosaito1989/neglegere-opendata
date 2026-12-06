@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-06T03:03:09+00:00",
-  "buildHash": "8b92ce63c6436a19e29835b362a14aa5b0a184348c0d312399bae9de864f0fb7",
+  "verifiedAt": "2026-12-06T03:56:23+00:00",
+  "buildHash": "e6e85adbdb5fb0690deae60ae9da59aa839b30cbc67d1f7bfb1dc8a61c03569c",
   "tables": [
     {
       "slug": "monthly-balance-of-payments",
@@ -169,6 +169,34 @@
       "csvSha256": "24af4fc408b17c4bcbcba8346bd1179298376473bc882a967ad359187b5a9173",
       "rowCount": 58,
       "httpPageRequests": 1
+    },
+    {
+      "slug": "fiscal-year-outward-direct-investment",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpfdi/fdi/6d-0-2.csv",
+      "csvSha256": "c438f663bf0c4af38b07441b077a149eed9ae8c962aee1f559c19e349c856994",
+      "rowCount": 58,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "fiscal-year-inward-direct-investment",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpfdi/fdi/6d-1-2.csv",
+      "csvSha256": "f8a1f3d45654f4582cea5b78b83270b3b659802f259e760538ffa2e169c77fcc",
+      "rowCount": 58,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "quarterly-seasonally-adjusted-balance-of-payments",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-a/6s-a-1.csv",
+      "csvSha256": "ce332f45e3d1805929de3c52414cc21711f5c0026f519509b96d9790a1705287",
+      "rowCount": 154,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "monthly-seasonally-adjusted-balance-of-payments",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-a/6s-a-2.csv",
+      "csvSha256": "260a4dabfb8935e9b220bf4d974f316305e7221d440ca598d17faf3f9cfc5b84",
+      "rowCount": 400,
+      "httpPageRequests": 4
     }
   ]
 }
