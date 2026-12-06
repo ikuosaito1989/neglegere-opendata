@@ -35,6 +35,10 @@ JMA_SOURCES = {
     "global-annual-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_wld.csv",
     "japan-monthly-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_jpn.csv",
     "global-monthly-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_wld.csv",
+    "japan-seasonal-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/ssn_jpn.csv",
+    "global-seasonal-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/ssn_wld.csv",
+    "japan-annual-precipitation-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_jpn_r.csv",
+    "global-annual-precipitation-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_wld_r.csv",
 }
 
 

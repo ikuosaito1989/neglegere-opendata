@@ -274,3 +274,5 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 ### 平均気温偏差
 
 気象庁の日本・世界の平均気温偏差を、年別（`/v1/japan-annual-temperature-anomaly`、`/v1/global-annual-temperature-anomaly`）と月別（`/v1/japan-monthly-temperature-anomaly`、`/v1/global-monthly-temperature-anomaly`）で公開します。基準値は1991〜2020年の平均です。各データセットの `/lookup/{年}` にCSVの年を指定できます。
+
+季節平均気温偏差は日本 `/v1/japan-seasonal-temperature-anomaly` と世界 `/v1/global-seasonal-temperature-anomaly`、年平均降水量偏差は日本 `/v1/japan-annual-precipitation-anomaly` と世界 `/v1/global-annual-precipitation-anomaly` で取得できます。各データセットの `/lookup/{年}` に原本の年を指定できます。

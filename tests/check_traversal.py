@@ -141,7 +141,11 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
             ("japan-annual-temperature-anomaly", "年"),
             ("global-annual-temperature-anomaly", "年"),
             ("japan-monthly-temperature-anomaly", "年"),
-            ("global-monthly-temperature-anomaly", "年")]
+            ("global-monthly-temperature-anomaly", "年"),
+            ("japan-seasonal-temperature-anomaly", "年"),
+            ("global-seasonal-temperature-anomaly", "年"),
+            ("japan-annual-precipitation-anomaly", "年"),
+            ("global-annual-precipitation-anomaly", "年")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset

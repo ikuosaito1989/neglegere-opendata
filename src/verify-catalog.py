@@ -69,6 +69,10 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
         "global-annual-temperature-anomaly",
         "japan-monthly-temperature-anomaly",
         "global-monthly-temperature-anomaly",
+        "japan-seasonal-temperature-anomaly",
+        "global-seasonal-temperature-anomaly",
+        "japan-annual-precipitation-anomaly",
+        "global-annual-precipitation-anomaly",
     )
     schemas = {schema["id"]: schema["columns"] for schema in metadata.get("schemas", [])}
     classifications = {}
