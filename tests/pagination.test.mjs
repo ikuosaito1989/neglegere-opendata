@@ -32,3 +32,25 @@ test("paginates nested indexes and retains their response shape", async () => {
   assert.equal(head.headers.get("X-Next-Offset"), "1");
   assert.equal(await head.text(), "");
 });
+
+test("canonical indexes expose parameters and legacy indexes keep their old shape", async () => {
+  const first = { path: "/v1/towns/011011/2.json", start: 4, count: 6 };
+  const second = { path: "/v1/towns/011011/3.json", start: 0, count: 1 };
+  const index = { rowCount: 7, parts: [first, second] };
+  const response = await paginateData(new Request("https://example.test/v1/towns?limit=1"),
+    async () => Response.json(index));
+  assert.deepEqual(await response.json(), {
+    rowCount: 7,
+    parts: [{ lg_code: "011011", page: 2, start: 4, count: 6 }],
+  });
+  assert.equal(response.headers.get("X-Next-Offset"), "1");
+
+  const legacy = await paginateData(new Request("https://example.test/v1/towns.json"),
+    async () => Response.json(index));
+  assert.deepEqual(await legacy.json(), index);
+
+  const originalRows = [first];
+  const data = await paginateData(new Request("https://example.test/v1/towns/011011/2"),
+    async () => Response.json(originalRows));
+  assert.deepEqual(await data.json(), originalRows);
+});

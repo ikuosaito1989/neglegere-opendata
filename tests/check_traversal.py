@@ -68,46 +68,52 @@ def get(path):
         offset = next_offset
 
 
-def read_ranges(parts):
+def detail_path(base, part):
+    assert "path" not in part and isinstance(part["page"], int) and part["page"] > 0, part
+    route = part.get("lg_code", "pages")
+    return f"{base}/{route}/{part['page']}"
+
+
+def read_ranges(base, parts):
     return [
         row for part in parts
-        for row in get(part["path"])[part["start"]:part["start"] + part["count"]]
+        for row in get(detail_path(base, part))[part["start"]:part["start"] + part["count"]]
     ]
 
 
-prefecture = next(row for row in get("/v1/prefectures.json") if row["lg_code"] == "140007")
+prefecture = next(row for row in get("/v1/prefectures") if row["lg_code"] == "140007")
 pref_url = "/v1/prefectures/" + prefecture["lg_code"]
-assert prefecture in get(pref_url + ".json")
-cities = get(pref_url + "/cities.json")
+assert prefecture in get(pref_url)
+cities = get(pref_url + "/cities")
 
 yokohama = next(row for row in cities if row["lg_code"] == "141003")
-assert yokohama in get("/v1/cities/" + yokohama["lg_code"] + ".json")
+assert yokohama in get("/v1/cities/" + yokohama["lg_code"])
 
-assert get("/v1/cities-position/" + yokohama["lg_code"] + ".json")
+assert get("/v1/cities-position/" + yokohama["lg_code"])
 
-chiyoda = next(row for row in get("/v1/source/cities.json") if row["lg_code"] == "131016")
+chiyoda = next(row for row in get("/v1/source/cities") if row["lg_code"] == "131016")
 code = chiyoda["lg_code"]
 for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
                 "address-blocks", "address-blocks-position"):
     base = "/v1/" + dataset
     spec = get("/apis/" + dataset + "/openapi.json")
-    assert spec["paths"][base + "/related/{lg_code}.json"]["get"]["parameters"][0]["name"] == "lg_code"
-    rows = read_ranges(get(base + "/" + code + ".json")["parts"])
+    assert spec["paths"][base + "/related/{lg_code}"]["get"]["parameters"][0]["name"] == "lg_code"
+    rows = read_ranges(base, get(base + "/" + code)["parts"])
     source_row = next(row for row in rows if row["machiaza_id"].startswith("0"))
     town_id = source_row["machiaza_id"]
-    related = get(base + "/related/" + source_row["lg_code"] + ".json")
+    related = get(base + "/related/" + source_row["lg_code"])
     matching = [row for row in rows if row["machiaza_id"] == town_id]
-    assert matching == read_ranges(related["machiaza_id"][town_id])
+    assert matching == read_ranges(base, related["machiaza_id"][town_id])
     if dataset in ("address-blocks", "address-blocks-position"):
         block_id = source_row["blk_id"]
         assert [row for row in matching if row["blk_id"] == block_id] == read_ranges(
-            related["blk_id"][town_id][block_id]
+            base, related["blk_id"][town_id][block_id]
         )
     if dataset == "town-postal-codes":
         post_code = source_row["post_code"]
-        shards = get(base + "/related/post-code.json")["shards"]
+        shards = get(base + "/related/post-code")["shards"]
         shard = next(part for part in shards if part["first"] <= post_code <= part["last"])
-        matches = read_ranges(get(shard["path"])[post_code])
+        matches = read_ranges(base, get(f'{base}/related/post-code/{shard["shard"]}')[post_code])
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
 
@@ -136,15 +142,15 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
 for dataset, key in catalogs:
     base = "/v1/" + dataset
     definition = get("/apis/" + dataset + "/openapi.json")
-    operation = definition["paths"][base + "/lookup/{" + key + "}.json"]["get"]
+    operation = definition["paths"][base + "/lookup/{" + key + "}"]["get"]
     assert operation["parameters"][0]["name"] == key
-    index = get(base + ".json")
+    index = get(base)
     assert sum(part["count"] for part in index["parts"]) == index["rowCount"]
-    metadata = get(base + "/metadata.json")
+    metadata = get(base + "/metadata")
     assert sum(file["count"] for file in metadata["files"]) == index["rowCount"]
-    page = get(index["parts"][0]["path"])
+    page = get(detail_path(base, index["parts"][0]))
     row = next(row for row in page if row[key].strip())
-    result = get(base + "/lookup/" + quote(row[key], safe="") + ".json")
+    result = get(base + "/lookup/" + quote(row[key], safe=""))
     assert row in result and all(match[key] == row[key] for match in result)
     if dataset.endswith("-radiation"):
         assert all(match["年度"] == metadata["year"] for match in result)
@@ -167,43 +173,43 @@ for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
                 "monthly-outward-direct-investment", "monthly-inward-direct-investment",
                 "monthly-outward-direct-investment-by-region", "monthly-inward-direct-investment-by-region"):
     base = "/v1/" + dataset
-    index = get(base + ".json")
-    rows = read_ranges(index["parts"])
-    assert len(rows) == index["rowCount"] == get(base + "/metadata.json")["files"][0]["count"]
+    index = get(base)
+    rows = read_ranges(base, index["parts"])
+    assert len(rows) == index["rowCount"] == get(base + "/metadata")["files"][0]["count"]
     assert rows and all(isinstance(row, list) and all(isinstance(cell, str) for cell in row) for row in rows)
     assert rows[0][0].startswith("財務省") and any(not any(row) for row in rows)
     definition = get("/apis/" + dataset + "/openapi.json")
-    assert base + "/pages/{page}.json" in definition["paths"]
+    assert base + "/pages/{page}" in definition["paths"]
 
 
 traffic = "/v1/traffic-accidents"
-traffic_index = get(traffic + ".json")
-traffic_metadata = get(traffic + "/metadata.json")
+traffic_index = get(traffic)
+traffic_metadata = get(traffic + "/metadata")
 assert len(traffic_metadata["files"]) == 3
 assert sum(file["count"] for file in traffic_metadata["files"]) == traffic_index["rowCount"]
 assert traffic_metadata["year"].isdigit()
-status, body, _ = request(traffic_index["parts"][0]["path"] + "?limit=1")
+status, body, _ = request(detail_path(traffic, traffic_index["parts"][0]) + "?limit=1")
 assert status == 200
 traffic_row = json.loads(body)[0]
 traffic_key = ["都道府県コード", "警察署等コード", "本票番号"]
 traffic_spec = get("/apis/traffic-accidents/openapi.json")
-operation = traffic_spec["paths"][traffic + "/lookup/" + "/".join("{" + key + "}" for key in traffic_key) + ".json"]["get"]
+operation = traffic_spec["paths"][traffic + "/lookup/" + "/".join("{" + key + "}" for key in traffic_key)]["get"]
 assert [parameter["name"] for parameter in operation["parameters"][:3]] == traffic_key
-rows = get(traffic + "/lookup/" + "/".join(quote(traffic_row[key], safe="") for key in traffic_key) + ".json")
+rows = get(traffic + "/lookup/" + "/".join(quote(traffic_row[key], safe="") for key in traffic_key))
 assert traffic_row in rows and all(all(row[key] == traffic_row[key] for key in traffic_key) for row in rows)
 for filter_path, column in (("prefectures", "都道府県コード"), ("accident-types", "事故類型")):
-    status, body, _ = request(traffic + "/" + filter_path + "/" + quote(traffic_row[column], safe="") + ".json?limit=1")
+    status, body, _ = request(traffic + "/" + filter_path + "/" + quote(traffic_row[column], safe="") + "?limit=1")
     assert status == 200
     traffic_filter = json.loads(body)
     assert traffic_filter["rowCount"] >= 1
     part = traffic_filter["parts"][0]
-    status, body, _ = request(f'{part["path"]}?limit=1&offset={part["start"]}')
+    status, body, _ = request(f'{detail_path(traffic, part)}?limit=1&offset={part["start"]}')
     assert status == 200 and json.loads(body)[0][column] == traffic_row[column]
 
 
 childcare_path = "/v1/childcare-facilities"
-childcare_index = get(childcare_path + ".json")
-childcare_metadata = get(childcare_path + "/metadata.json")
+childcare_index = get(childcare_path)
+childcare_metadata = get(childcare_path + "/metadata")
 childcare_headers = {schema["id"]: schema["columns"] for schema in childcare_metadata["schemas"]}
 childcare_files = {file["id"]: file for file in childcare_metadata["files"]}
 assert sum(file["count"] for file in childcare_files.values()) == childcare_index["rowCount"]
@@ -218,35 +224,35 @@ def childcare_value(row, column):
 
 
 first_part = childcare_index["parts"][0]
-status, body, _ = request(first_part["path"] + "?limit=1")
+status, body, _ = request(detail_path(childcare_path, first_part) + "?limit=1")
 assert status == 200
 first_childcare = json.loads(body)[0]
 number = childcare_value(first_childcare, "事業所番号")
-assert first_childcare in get(childcare_path + "/lookup/" + quote(number, safe="") + ".json")
+assert first_childcare in get(childcare_path + "/lookup/" + quote(number, safe=""))
 for segment, columns in (
     ("municipalities", ["施設の所在地 都道府県", "施設の所在地 市区町村"]),
     ("facility-types", ["施設類型"]),
 ):
     values = [childcare_value(first_childcare, column) for column in columns]
-    url = childcare_path + "/" + segment + "/" + "/".join(quote(value, safe="") for value in values) + ".json"
+    url = childcare_path + "/" + segment + "/" + "/".join(quote(value, safe="") for value in values)
     status, body, _ = request(url + "?limit=1")
     assert status == 200, url
     matching = json.loads(body)
     assert matching["rowCount"] > 0 and matching["parts"], url
     part = matching["parts"][0]
-    status, body, _ = request(f'{part["path"]}?limit=1&offset={part["start"]}')
+    status, body, _ = request(f'{detail_path(childcare_path, part)}?limit=1&offset={part["start"]}')
     assert status == 200
     row = json.loads(body)[0]
     assert [childcare_value(row, column) for column in columns] == values
 
 
 hazard_base = "/v1/emergency-evacuation-sites"
-hazard_path = hazard_base + "/disasters/1.json"
+hazard_path = hazard_base + "/disasters/1"
 status, body, _ = request(hazard_path + "?limit=5")
 assert status == 200
 flood_index = json.loads(body)
 assert flood_index["hazard"] == "洪水" and flood_index["rowCount"] > 0
-flood_rows = read_ranges(flood_index["parts"])
+flood_rows = read_ranges(hazard_base, flood_index["parts"])
 assert flood_rows and all(row["洪水"] == "1" for row in flood_rows)
 
 
@@ -271,6 +277,12 @@ for entry in coverage:
         if expected is None:
             expected = get(entry["buildVerification"]["metadataPath"])["rowCount"]
         assert rows == expected, (slug, rows, expected)
+        if isinstance(index, dict):
+            part = index["parts"][0]
+            detail_status, detail_body, _ = request(
+                f'{detail_path("/v1/" + slug, part)}?limit=1&offset={part["start"]}'
+            )
+            assert detail_status == 200 and len(json.loads(detail_body)) == 1, slug
 for path, url in cards:
     page_path = path.decode()
     assert urlparse(url.decode()).scheme == "https", (page_path, url)
@@ -279,24 +291,26 @@ for path, url in cards:
     slug = page_path.split("/")[2]
     assert f'href="/verification/#{slug}"'.encode() in html, page_path
     if b'data-dataset-worker' not in html or "--gateway" in sys.argv:
-        assert get(page_path + "openapi.json")["externalDocs"]["url"] == url.decode(), page_path
+        spec = get(page_path + "openapi.json")
+        assert spec["externalDocs"]["url"] == url.decode(), page_path
+        assert all(not route.endswith(".json") for route in spec["paths"]), page_path
 
 
 if "--gateway" in sys.argv:
     for slug in ("residences", "residences-position", "parcels", "parcels-position"):
         base = f"/v1/{slug}"
         spec = get(f"/apis/{slug}/openapi.json")
-        assert spec["servers"] == [{"url": "/"}] and base + ".json" in spec["paths"]
-        metadata = get(base + "/metadata.json")
+        assert spec["servers"] == [{"url": "/"}] and base in spec["paths"]
+        metadata = get(base + "/metadata")
         assert re.fullmatch(r"[0-9a-f]{64}", metadata["dataHash"])
-        status, body, headers = request(base + ".json?limit=1&offset=0")
+        status, body, headers = request(base + "?limit=1&offset=0")
         assert status == 200
         index = json.loads(body)
         assert index["rowCount"] == metadata["rowCount"] and len(index["parts"]) == 1
         assert headers[b"x-next-offset"] == b"1"
         part = index["parts"][0]
-        assert part["path"].startswith(base + "/")
-        status, body, _ = request(f'{part["path"]}?limit=1&offset={part["start"]}')
+        assert "lg_code" in part
+        status, body, _ = request(f'{detail_path(base, part)}?limit=1&offset={part["start"]}')
         assert status == 200 and len(json.loads(body)) == 1
 
 

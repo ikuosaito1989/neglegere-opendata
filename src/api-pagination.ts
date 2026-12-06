@@ -1,3 +1,5 @@
+import { indexIdentifiers, isCanonicalDataRequest } from "./api-routes.ts";
+
 const maxBytes = 1024 * 1024;
 const maxLimit = 500;
 const defaultLimit = 100;
@@ -8,7 +10,7 @@ type JsonObject = { [key: string]: Json };
 type Entry = { path: string[]; value: Json };
 
 export function isDataRequest(path: string) {
-  return path.startsWith("/v1/") && path.endsWith(".json");
+  return (path.startsWith("/v1/") && path.endsWith(".json")) || isCanonicalDataRequest(path);
 }
 
 function integer(query: URLSearchParams, name: string, fallback: number) {
@@ -83,7 +85,8 @@ export async function paginateData(request: Request, load: () => Promise<Respons
   const source = await load();
   if (!source.ok) return error(source.status === 404 ? "Data file not found" : "Data file unavailable", source.status);
   const document = await source.json() as Json[] | JsonObject;
-  const { total, serialize } = select(document, offset, limit);
+  const { total, serialize } = select(!Array.isArray(document) && isCanonicalDataRequest(new URL(request.url).pathname)
+    ? indexIdentifiers(document) as JsonObject : document, offset, limit);
   let low = 0;
   let high = Math.min(limit, Math.max(0, total - offset));
   while (low < high) {

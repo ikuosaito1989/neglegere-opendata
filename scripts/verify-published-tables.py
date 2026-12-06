@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 import hashlib
 import io
 import json
-import re
 import subprocess
 from tempfile import TemporaryFile
 from urllib.parse import urlparse
@@ -50,8 +49,8 @@ def document(path):
 
 def verify(slug):
     base = "/v1/" + slug
-    index = document(base + ".json")
-    [metadata] = document(base + "/metadata.json")["files"]
+    index = document(base)
+    [metadata] = document(base + "/metadata")["files"]
     source_url = metadata["url"]
     parsed = urlparse(source_url)
     require(parsed.scheme == "https" and parsed.netloc == "www.mof.go.jp", "Unexpected CSV origin")
@@ -60,8 +59,9 @@ def verify(slug):
     rows = []
     requests = 0
     for part in index["parts"]:
-        path = part["path"]
-        require(re.fullmatch(re.escape(base) + r"/pages/[1-9][0-9]*\.json", path), "Unexpected page path")
+        page = part["page"]
+        require(type(page) is int and page > 0 and "path" not in part, "Unexpected page identifier")
+        path = f"{base}/pages/{page}"
         offset = part["start"]
         end = offset + part["count"]
         while offset < end:
@@ -93,9 +93,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tables", nargs="*", choices=TABLES)
     args = parser.parse_args()
-    before = document("/v1/metadata.json")["buildHash"]
+    before = document("/v1/metadata")["buildHash"]
     results = [verify(slug) for slug in (args.tables or TABLES)]
-    require(document("/v1/metadata.json")["buildHash"] == before, "Production build changed during verification")
+    require(document("/v1/metadata")["buildHash"] == before, "Production build changed during verification")
     print(json.dumps({
         "verifiedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "buildHash": before,

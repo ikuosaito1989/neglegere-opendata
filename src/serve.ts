@@ -1,3 +1,4 @@
+import { assetPath } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -28,7 +29,7 @@ createServer(async (incoming, outgoing) => {
     const request = new Request("http://localhost" + incoming.url, { method: incoming.method });
     const path = new URL(request.url).pathname;
     const response = isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
-      ? await paginateData(request, () => loadBusinessData(path, asset))
+      ? await paginateData(request, () => loadBusinessData(assetPath(path), asset))
       : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(request.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));

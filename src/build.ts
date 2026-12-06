@@ -1,3 +1,4 @@
+import { indexDescription, municipalityRangeFields, rangeFields } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { accidentKey } from "./business-lookup.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
@@ -153,12 +154,13 @@ function specPath(summary: string, model: keyof typeof schemas, ...parameters: P
   };
 }
 
-function townIndexPath(summary: string, examplePath: string, parameter?: PathParameter) {
+function townIndexPath(summary: string, pageRoute: string, parameter?: PathParameter) {
+  const fields = pageRoute.includes("{lg_code}") ? municipalityRangeFields : rangeFields;
   return {
     get: {
       summary,
       ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
-      description: "parts の順に各 path の JSON を取得し、start（0始まり）から count 件を連結すると、対象の行を元 CSV の順序で取得できます。",
+      description: indexDescription(pageRoute),
       responses: {
         "200": {
           description: "行数と取得順序",
@@ -173,12 +175,8 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
                     type: "array",
                     items: {
                       type: "object",
-                      required: ["path", "start", "count"],
-                      properties: {
-                        path: { type: "string", example: examplePath },
-                        start: { type: "integer", minimum: 0 },
-                        count: { type: "integer", minimum: 1 },
-                      },
+                      required: Object.keys(fields),
+                      properties: fields,
                     },
                   },
                 },
@@ -191,14 +189,14 @@ function townIndexPath(summary: string, examplePath: string, parameter?: PathPar
   };
 }
 
-const traversalExample = "都道府県一覧 /v1/prefectures.json の lg_code 140007 → /v1/prefectures/140007.json と /v1/prefectures/140007/cities.json → 市区町村一覧の lg_code 141003 → /v1/cities/141003.json。";
+const traversalExample = "都道府県一覧 /v1/prefectures の lg_code 140007 → /v1/prefectures/140007 と /v1/prefectures/140007/cities → 市区町村一覧の lg_code 141003 → /v1/cities/141003。";
 
 const ranges = { type: "array", items: {
-  type: "object", required: ["path", "start", "count"],
-  properties: { path: { type: "string" }, start: { type: "integer", minimum: 0 }, count: { type: "integer", minimum: 1 } },
+  type: "object", required: Object.keys(municipalityRangeFields),
+  properties: municipalityRangeFields,
 } };
 const rangesByIdentifier = { type: "object", additionalProperties: ranges };
-const lookupInstructions = "各配列の順に path の JSON を取得し、0始まりの start から count 件を読み取ります。キーがなければ該当行はありません。";
+const lookupInstructions = "各配列の順に lg_code と page を市区町村別のページ取得APIに渡し、0始まりの start から count 件を読み取ります。キーがなければ該当行はありません。";
 function lookupPath(summary: string, description: string, schema: object, parameter?: PathParameter) {
   return { get: { summary, description,
     ...(parameter && { parameters: [{ ...parameter, in: "path", required: true }] }),
@@ -210,19 +208,19 @@ function lookupPath(summary: string, description: string, schema: object, parame
 }
 
 function municipalPaths(base: string, model: keyof typeof schemas, pageSummary = "町字の行をページ単位で取得", codeExample = lgCode.example) {
-  const example = base + "/" + codeExample + "/1.json";
+  const pageRoute = base + "/{lg_code}/{page}";
   const municipality = { name: "lg_code", schema: { ...lgCode, example: codeExample } };
   const block = model === "AddressBlock" || model === "AddressBlockPosition";
   const related = base + "/related";
   const postalPaths = model === "TownPostalCode" ? {
     [related + "/post-code.json"]: lookupPath("郵便番号の逆引き索引",
-      "元データの post_code を文字列のまま、first と last の範囲に含む shard の path を開きます。空文字もそのまま指定できます。",
+      "元データの post_code を文字列のまま、first と last の範囲に含む項目の shard を取得範囲APIに渡します。空文字もそのまま指定できます。",
       { type: "object", properties: { shards: { type: "array", items: {
-        type: "object", properties: { first: { type: "string" }, last: { type: "string" }, path: { type: "string" } },
+        type: "object", properties: { first: { type: "string" }, last: { type: "string" }, shard: { type: "integer", minimum: 1 } },
       } } } }),
     [related + "/post-code/{shard}.json"]: lookupPath("郵便番号に対応する取得範囲",
-      "逆引き索引の path を開き、元の post_code（例 1000001）に対応する配列を参照します。" + lookupInstructions,
-      rangesByIdentifier, { name: "shard", schema: { ...textField("逆引き索引の path に含まれる番号", "1"), pattern: "^[1-9][0-9]*$" } }),
+      "逆引き索引の shard を指定し、元の post_code（例 1000001）に対応する配列を参照します。" + lookupInstructions,
+      rangesByIdentifier, { name: "shard", schema: { ...textField("逆引き索引の shard", "1"), pattern: "^[1-9][0-9]*$" } }),
   } : {};
   return {
     ...postalPaths,
@@ -233,10 +231,10 @@ function municipalPaths(base: string, model: keyof typeof schemas, pageSummary =
       { type: "object", properties: {
         machiaza_id: rangesByIdentifier, ...(block && { blk_id: { type: "object", additionalProperties: rangesByIdentifier } }),
       } }, municipality),
-    [base + ".json"]: townIndexPath("全国の取得索引", example),
-    [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", example, municipality),
+    [base + ".json"]: townIndexPath("全国の取得索引", pageRoute),
+    [base + "/{lg_code}.json"]: townIndexPath("市区町村別の取得索引", pageRoute, municipality),
     [base + "/{lg_code}/{page}.json"]: specPath(pageSummary, model, municipality,
-      { name: "page", schema: { ...textField("最新の索引の path に含まれるページ番号。分割の変更により収録範囲が変わる場合があります。", "1"), pattern: "^[1-9][0-9]*$" } }),
+      { name: "page", schema: { ...textField("最新の索引に含まれる page。分割の変更により収録範囲が変わる場合があります。", "1"), pattern: "^[1-9][0-9]*$" } }),
   };
 }
 
@@ -356,7 +354,7 @@ const businessDatasets = businessSources.map(({ kind, columns, source }) => {
   return {
     slug: kind, title, description, source,
     paths: {
-      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/1.json"),
+      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/{page}"),
       [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
         { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ]),
@@ -387,7 +385,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
     description: source.description,
     source,
     paths: {
-      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/1.json"),
+      [base + ".json"]: townIndexPath("全国の取得索引", base + "/pages/{page}"),
       [base + "/pages/{page}.json"]: officialDataOperation("元データをページ単位で取得", rows, [
         { name: "page", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ]),
@@ -397,10 +395,10 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
           accidentKey.map((name, i) => parameter(name, ["10", "059", "0001"][i])),
           "公開年版内で、原本の都道府県コード・警察署等コード・本票番号が一致する行を取得します。",
         ),
-        [base + "/prefectures/{都道府県コード}.json"]: townIndexPath("都道府県別の取得索引", base + "/pages/1.json", {
+        [base + "/prefectures/{都道府県コード}.json"]: townIndexPath("都道府県別の取得索引", base + "/pages/{page}", {
           name: "都道府県コード", schema: { type: "string", example: "10" },
         }),
-        [base + "/accident-types/{事故類型}.json"]: townIndexPath("事故類型別の取得索引", base + "/pages/1.json", {
+        [base + "/accident-types/{事故類型}.json"]: townIndexPath("事故類型別の取得索引", base + "/pages/{page}", {
           name: "事故類型", schema: { type: "string", example: "21" },
           description: "原本に事故類型列がある本票・高速票が対象です。",
         }),
@@ -411,7 +409,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       }),
       ...(kind === "emergency-evacuation-sites" ? {
         [base + "/disasters/{disaster}.json"]: townIndexPath(
-          "災害種別で絞り込んだ取得索引", base + "/pages/1.json", {
+          "災害種別で絞り込んだ取得索引", base + "/pages/{page}", {
             name: "disaster",
             schema: { type: "integer", enum: hazardColumns.map((_, i) => i + 1) },
             description: hazardColumns.map((column, i) => `${i + 1}＝${column}`).join("、"),
@@ -420,10 +418,10 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       } : {}),
       ...(childcare ? {
         [base + "/municipalities/{施設の所在地 都道府県}/{施設の所在地 市区町村}.json"]: {
-          get: { ...townIndexPath("所在地の都道府県・市区町村別の取得索引", base + "/pages/1.json").get,
+          get: { ...townIndexPath("所在地の都道府県・市区町村別の取得索引", base + "/pages/{page}").get,
             parameters: [parameter("施設の所在地 都道府県", "山口県"), parameter("施設の所在地 市区町村", "宇部市")] },
         },
-        [base + "/facility-types/{施設類型}.json"]: townIndexPath("施設類型別の取得索引", base + "/pages/1.json", {
+        [base + "/facility-types/{施設類型}.json"]: townIndexPath("施設類型別の取得索引", base + "/pages/{page}", {
           name: "施設類型", schema: { type: "string", example: "保育所" },
         }),
       } : {}),
@@ -530,7 +528,7 @@ function page(title: string, description: string, path: string, content: string,
 <body>
   <header><div class="shell"><a class="brand" href="/">neglegere <span>opendata</span></a></div></header>
   <main class="shell">${content}</main>
-  <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。 <a href="/terms/">利用規約</a> · <a href="/privacy/">プライバシーポリシー</a> · <a href="${contactUrl}">お問い合わせフォーム</a> · <a href="/v1/metadata.json">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer>
+  <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。 <a href="/terms/">利用規約</a> · <a href="/privacy/">プライバシーポリシー</a> · <a href="${contactUrl}">お問い合わせフォーム</a> · <a href="/v1/metadata">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer>
 </body>
 </html>`;
 }
@@ -577,7 +575,7 @@ const verifiedDate = new Intl.DateTimeFormat("ja-JP", {
 }).format(verifiedAt);
 const verificationEntries = await Promise.all(portalDatasets.map(async dataset => {
   const delegate = "binding" in dataset;
-  const indexPath = dataset.slug === "cities" ? "/v1/source/cities.json" : `/v1/${dataset.slug}.json`;
+  const indexPath = dataset.slug === "cities" ? "/v1/source/cities" : `/v1/${dataset.slug}`;
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
   const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
@@ -600,7 +598,7 @@ await save("verification/index.html", page(
     ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate }) => `<li id="${dataset.slug}">
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
       <p><strong>ビルド時の原本照合</strong> ${delegate
-        ? `配信Workerで照合済み · <a href="/v1/${dataset.slug}/metadata.json">行数・データハッシュ・生成日時</a>`
+        ? `配信Workerで照合済み · <a href="/v1/${dataset.slug}/metadata">行数・データハッシュ・生成日時</a>`
         : `照合済み${rowCount === null ? "" : `（${rowCount.toLocaleString("ja-JP")}行）`}`}</p>
       <p><strong>本番APIからの全件取得・照合</strong> ${record
         ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
@@ -616,7 +614,7 @@ await json("verification/coverage.json", verificationEntries.map(({ dataset, ind
   indexPath,
   buildVerification: {
     rowCount,
-    metadataPath: delegate ? `/v1/${dataset.slug}/metadata.json` : "/v1/metadata.json",
+    metadataPath: delegate ? `/v1/${dataset.slug}/metadata` : "/v1/metadata",
   },
   productionVerification: record ? { ...record, verifiedAt: verification.verifiedAt, currentSource: current } : null,
 })));
@@ -636,7 +634,7 @@ for (const dataset of portalDatasets) {
   const base = "apis/" + dataset.slug;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
   const filesUrl = "binding" in dataset || catalogDatasets.some(entry => entry.slug === dataset.slug)
-    ? `/v1/${dataset.slug}/metadata.json` : "";
+    ? `/v1/${dataset.slug}/metadata` : "";
   await save(base + "/index.html", page(dataset.title + " | neglegere", dataset.description, "/" + base + "/", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>

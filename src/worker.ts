@@ -1,3 +1,4 @@
+import { assetPath } from "./api-routes.ts";
 import { isDataRequest, paginateData } from "./api-pagination.ts";
 
 type Env = { ASSETS: { fetch(request: Request): Promise<Response> } };
@@ -9,6 +10,7 @@ export default {
       return env.ASSETS.fetch(request);
     }
     url.search = "";
+    url.pathname = assetPath(url.pathname);
     return paginateData(request, () => env.ASSETS.fetch(new Request(url.href)));
   },
 };

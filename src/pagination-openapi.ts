@@ -1,3 +1,5 @@
+import { apiPath } from "./api-routes.ts";
+
 const parameters = [
   {
     name: "limit", in: "query",
@@ -12,7 +14,7 @@ const parameters = [
 ];
 
 export function withPagination(paths: object) {
-  return Object.fromEntries(Object.entries(paths).map(([path, { get }]) => [path, {
+  return Object.fromEntries(Object.entries(paths).map(([path, { get }]) => [apiPath(path), {
     get: {
       ...get,
       parameters: [...(get.parameters ?? []), ...parameters],
