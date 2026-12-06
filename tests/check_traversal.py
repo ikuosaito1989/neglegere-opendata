@@ -163,7 +163,9 @@ for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
                 "annual-balance-of-payments", "annual-balance-of-services",
                 "annual-primary-income-balance", "annual-financial-account",
                 "fiscal-year-balance-of-payments", "fiscal-year-balance-of-services",
-                "fiscal-year-primary-income-balance", "fiscal-year-financial-account"):
+                "fiscal-year-primary-income-balance", "fiscal-year-financial-account",
+                "monthly-outward-direct-investment", "monthly-inward-direct-investment",
+                "monthly-outward-direct-investment-by-region", "monthly-inward-direct-investment-by-region"):
     base = "/v1/" + dataset
     index = get(base + ".json")
     rows = read_ranges(index["parts"])
