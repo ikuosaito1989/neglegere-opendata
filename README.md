@@ -294,3 +294,13 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 - アジアとの輸出入額（月別） `/v1/monthly-asia-trade`
 - 輸出の貿易取引通貨別比率 `/v1/export-currency-share`
 - 輸入の貿易取引通貨別比率 `/v1/import-currency-share`
+
+相手地域別の輸出入額は、日本全国の税関で集計した貿易統計です。大洋州・北米・中南米・西欧・アフリカの各年別・月別データを公開します。 [税関の公式配布元](https://www.customs.go.jp/toukei/suii/html/time.htm)
+
+| 相手地域 | 年別の取得索引 | 月別の取得索引 |
+|---|---|---|
+| 大洋州 | `/v1/annual-oceania-trade` | `/v1/monthly-oceania-trade` |
+| 北米 | `/v1/annual-north-america-trade` | `/v1/monthly-north-america-trade` |
+| 中南米 | `/v1/annual-latin-america-trade` | `/v1/monthly-latin-america-trade` |
+| 西欧 | `/v1/annual-western-europe-trade` | `/v1/monthly-western-europe-trade` |
+| アフリカ | `/v1/annual-africa-trade` | `/v1/monthly-africa-trade` |

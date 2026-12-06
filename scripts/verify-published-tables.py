@@ -53,6 +53,16 @@ CUSTOMS_SOURCES = {
     "monthly-asia-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma001.csv",
     "export-currency-share": "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_e.csv",
     "import-currency-share": "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_i.csv",
+    "annual-oceania-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca002.csv",
+    "monthly-oceania-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma002.csv",
+    "annual-north-america-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca003.csv",
+    "monthly-north-america-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma003.csv",
+    "annual-latin-america-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca004.csv",
+    "monthly-latin-america-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma004.csv",
+    "annual-western-europe-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca005.csv",
+    "monthly-western-europe-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma005.csv",
+    "annual-africa-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca008.csv",
+    "monthly-africa-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma008.csv",
 }
 
 def require(condition, message):

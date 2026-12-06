@@ -77,6 +77,15 @@ const balanceOfPayments = {
   notice: "財務省の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含め、各行を元の順序のセル配列で返します。",
 };
 
+const customsTradeSeries = {
+  url: "https://www.customs.go.jp/toukei/suii/html/time.htm",
+  publisher: "財務省税関",
+  terms: "https://www.customs.go.jp/kyotsu/rules.htm",
+  key: "",
+  preambleRows: 0,
+  notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+};
+
 const catalogs = {
   "surface-water-radiation": {
     ...radiationSource,
@@ -716,6 +725,66 @@ const catalogs = {
     description: "財務省税関が公表する輸入の貿易取引通貨別比率の時系列です。",
     notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
     tableCsv: "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_i.csv",
+  },
+  "annual-oceania-trade": {
+    ...customsTradeSeries,
+    name: "大洋州との輸出入額（年別）",
+    description: "日本全国の税関で集計した大洋州との輸出入額（年別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ca002.csv",
+  },
+  "monthly-oceania-trade": {
+    ...customsTradeSeries,
+    name: "大洋州との輸出入額（月別）",
+    description: "日本全国の税関で集計した大洋州との輸出入額（月別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma002.csv",
+  },
+  "annual-north-america-trade": {
+    ...customsTradeSeries,
+    name: "北米との輸出入額（年別）",
+    description: "日本全国の税関で集計した北米との輸出入額（年別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ca003.csv",
+  },
+  "monthly-north-america-trade": {
+    ...customsTradeSeries,
+    name: "北米との輸出入額（月別）",
+    description: "日本全国の税関で集計した北米との輸出入額（月別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma003.csv",
+  },
+  "annual-latin-america-trade": {
+    ...customsTradeSeries,
+    name: "中南米との輸出入額（年別）",
+    description: "日本全国の税関で集計した中南米との輸出入額（年別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ca004.csv",
+  },
+  "monthly-latin-america-trade": {
+    ...customsTradeSeries,
+    name: "中南米との輸出入額（月別）",
+    description: "日本全国の税関で集計した中南米との輸出入額（月別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma004.csv",
+  },
+  "annual-western-europe-trade": {
+    ...customsTradeSeries,
+    name: "西欧との輸出入額（年別）",
+    description: "日本全国の税関で集計した西欧との輸出入額（年別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ca005.csv",
+  },
+  "monthly-western-europe-trade": {
+    ...customsTradeSeries,
+    name: "西欧との輸出入額（月別）",
+    description: "日本全国の税関で集計した西欧との輸出入額（月別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma005.csv",
+  },
+  "annual-africa-trade": {
+    ...customsTradeSeries,
+    name: "アフリカとの輸出入額（年別）",
+    description: "日本全国の税関で集計したアフリカとの輸出入額（年別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ca008.csv",
+  },
+  "monthly-africa-trade": {
+    ...customsTradeSeries,
+    name: "アフリカとの輸出入額（月別）",
+    description: "日本全国の税関で集計したアフリカとの輸出入額（月別）の時系列です。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma008.csv",
   },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
