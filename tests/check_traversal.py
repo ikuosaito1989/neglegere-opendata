@@ -158,6 +158,11 @@ for dataset, key in catalogs:
     row = next(row for row in page if row[key].strip())
     result = get(base + "/lookup/" + quote(row[key], safe=""))
     assert row in result and all(match[key] == row[key] for match in result)
+    query_path = base + "/lookup"
+    query_operation = definition["paths"][query_path]["get"]
+    assert query_operation["parameters"][0]["name"] == key
+    assert get(query_path + "?" + urlencode({key: row[key]})) == result
+    assert request(query_path)[0] == 400
     if dataset.endswith("-radiation"):
         assert all(match["年度"] == metadata["year"] for match in result)
         assert all("対象核種" in match and "測定結果単位" in match for match in result)
@@ -254,8 +259,14 @@ def childcare_value(row, column):
 
 
 first_childcare = first_childcare[0]
-number = childcare_value(first_childcare, "事業所番号")
-assert first_childcare in get(childcare_path + "/lookup/" + quote(number, safe=""))
+number = first_childcare["事業所番号"]
+assert number == childcare_value(first_childcare, "事業所番号")
+detail = get(childcare_path + "/lookup?" + urlencode({"事業所番号": number}))
+assert detail == get(childcare_path + "/lookup/" + quote(number, safe=""))
+assert any(row == {**first_childcare, "columns": childcare_headers[childcare_files[row["file"]]["schema"]]} for row in detail)
+for row in detail:
+    assert row["columns"] == childcare_headers[childcare_files[row["file"]]["schema"]]
+    assert row["事業所番号"] == row["values"][row["columns"].index("事業所番号")] == number
 for segment, columns in (
     ("municipalities", ["施設の所在地 都道府県", "施設の所在地 市区町村"]),
     ("facility-types", ["施設類型"]),

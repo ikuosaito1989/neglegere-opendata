@@ -113,7 +113,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                     if actual != values:
                         raise ValueError(f"{path}: table row {count + 1} differs from {source}")
                 elif positional:
-                    expected = {"file": file_id, "values": values}
+                    expected = {"file": file_id, "事業所番号": values[key_index], "values": values}
                     if actual != expected:
                         raise ValueError(f"{path}: row {count + 1} differs from {source}")
                     row = dict(zip(columns, values, strict=True))
@@ -123,7 +123,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                 elif list(actual) != columns or list(actual.values()) != values:
                     raise ValueError(f"{path}: row {count + 1} differs from {source}")
                 code = values[key_index] if key_index is not None else ""
-                if code:
+                if key_index is not None:
                     lookup.setdefault(sum(map(ord, code)) % 256, {}).setdefault(code, []).append(count)
                 for column, field in hazard_indices.items():
                     if values[field] == "1":

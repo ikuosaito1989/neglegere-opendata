@@ -347,10 +347,17 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const childcare = kind === "childcare-facilities";
   const table = "tableCsv" in source;
   const model = table ? strings : childcare ? {
-    type: "object", required: ["file", "values"], additionalProperties: false,
-    properties: { file: id, values: strings },
+    type: "object", required: ["file", "事業所番号", "values"], additionalProperties: false,
+    properties: { file: id, 事業所番号: { type: "string" }, values: strings },
   } : models.length === 1 ? models[0] : { oneOf: models };
   const rows = { type: "array", items: model };
+  const detailRows = childcare ? {
+    type: "array", items: {
+      type: "object", additionalProperties: false,
+      required: ["file", "事業所番号", "columns", "values"],
+      properties: { file: id, 事業所番号: { type: "string" }, columns: strings, values: strings },
+    },
+  } : rows;
   const parameter = (name: string, example: string) => ({ name, in: "path", required: true, schema: { type: "string" }, example });
   return {
     slug: kind,
@@ -360,9 +367,12 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
     paths: {
       [base]: officialDataOperation("データを取得", rows),
       ...(table ? {} : {
-        [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
+        [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", detailRows, [
           parameter(key, source.example),
         ], `一覧から取得した行の「${key}」の値を指定します。`),
+        [base + "/lookup"]: officialDataOperation(key + "に一致する行を取得", detailRows, [
+          { ...parameter(key, source.example), in: "query", allowEmptyValue: true },
+        ], `一覧の「${key}」をそのまま指定します。空文字列も指定でき、該当行の全列を原本順に返します。`),
       }),
       ...(kind === "emergency-evacuation-sites" ? {
         [base + "/disasters/{disaster}.json"]: officialDataOperation(
@@ -383,6 +393,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base + "/metadata.json"]: officialDataOperation(table ? "公式CSVの配布元と行数を取得" : "公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
+          ...(key ? { lookupKey: { type: "string" } } : {}),
           ...("notice" in source ? { notice: { type: "string" } } : {}),
           ...(childcare ? { schemas: { type: "array", items: { type: "object", properties: { id, columns: strings } } } } : {}),
           files: {

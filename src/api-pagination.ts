@@ -137,7 +137,10 @@ export async function paginateData(
 export function paginateAssets(request: Request, load: () => Promise<Response>, asset: (path: string) => Promise<Response>) {
   let previousPath: string | undefined;
   let rows: unknown[] = [];
-  return paginateData(request, load, isCanonicalDataRequest(new URL(request.url).pathname) ? {
+  const pathname = new URL(request.url).pathname;
+  const childcareDetail = /^\/v1\/childcare-facilities\/lookup(?:\/[^/]+)?$/.test(pathname);
+  let childcareColumns: Map<number, string[]> | undefined;
+  return paginateData(request, load, isCanonicalDataRequest(pathname) ? {
     async rows({ path }, start, count) {
       if (path !== previousPath) {
         const response = await asset(path);
@@ -145,7 +148,24 @@ export function paginateAssets(request: Request, load: () => Promise<Response>, 
         rows = await response.json() as unknown[];
         previousPath = path;
       }
-      return rows.slice(start, start + count);
+      const batch = rows.slice(start, start + count);
+      if (!childcareDetail) return batch;
+      if (!childcareColumns) {
+        const response = await asset("/v1/childcare-facilities/metadata.json");
+        if (!response.ok) throw new Error("Missing childcare source columns");
+        const { files, schemas } = await response.json() as {
+          files: { id: number; schema: number }[];
+          schemas: { id: number; columns: string[] }[];
+        };
+        const columns = new Map(schemas.map(schema => [schema.id, schema.columns]));
+        childcareColumns = new Map(files.map(file => [file.id, columns.get(file.schema) ?? []]));
+      }
+      return batch.map(entry => {
+        const row = entry as { file: number; values: string[] };
+        const columns = childcareColumns!.get(row.file);
+        if (columns?.length !== row.values.length) throw new Error("Childcare row does not match its source columns");
+        return { ...row, columns };
+      });
     },
   } : undefined);
 }

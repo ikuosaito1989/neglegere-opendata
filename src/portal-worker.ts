@@ -91,6 +91,6 @@ export default {
     }
     const asset = (path: string) => env.ASSETS.fetch(new Request(new URL(path, url)));
     const path = assetPath(url.pathname);
-    return paginateAssets(request, () => loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset)), asset);
+    return paginateAssets(request, () => loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset, url.searchParams)), asset);
   },
 };

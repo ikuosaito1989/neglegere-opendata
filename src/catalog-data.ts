@@ -1144,7 +1144,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           continue;
         }
         if (!table && record.length !== columns.length) throw new Error(`Unexpected CSV row width: ${filename}`);
-        const row = table ? record : positional ? { file: files.length + 1, values: record }
+        const row = table ? record : positional ? { file: files.length + 1, 事業所番号: record[key], values: record }
           : Object.fromEntries(columns.map((column, i) => [column, record[i]]));
         if (positional) {
           const [prefecture, municipality, type] = classificationColumns.map(i => record[i]);
@@ -1153,7 +1153,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         }
         if (Buffer.byteLength(JSON.stringify(row)) + 2 > 1024 * 1024) throw new Error("CSV row exceeds API response limit");
         const identifier = record[key];
-        if (identifier) {
+        if (key >= 0) {
           const bucket = catalogBucket(identifier);
           const matches = buckets.get(bucket) ?? new Map<string, number[]>();
           buckets.set(bucket, matches);
@@ -1203,7 +1203,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       }
     }
     await json(out, prefix + "/metadata.json", {
-      files: descriptions, ...(positional ? { schemas } : {}),
+      files: descriptions, ...(catalog.key ? { lookupKey: catalog.key } : {}), ...(positional ? { schemas } : {}),
       ...("notice" in catalog ? { notice: catalog.notice } : {}),
     });
     const { stdout } = await execute("python3", [

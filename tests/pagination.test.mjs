@@ -89,3 +89,34 @@ test("delegated row retrieval can continue through a paginated legacy index", as
   assert.equal(response.headers.get("X-Total-Count"), "5");
   assert.equal(response.headers.get("X-Next-Offset"), "4");
 });
+
+test("childcare details use the source key verbatim and include the CSV header", async () => {
+  const portal = (await import("../src/portal-worker.ts")).default;
+  const { catalogBucket } = await import("../src/business-lookup.ts");
+  const key = "事業所番号";
+  const columns = [key, "備考", "備考"];
+  const identifier = "../001.json";
+  const rows = [identifier, "", identifier].map((value, index) => ({
+    file: 1, [key]: value, values: [value, "", String(index)],
+  }));
+  const base = "/v1/childcare-facilities";
+  const assets = new Map([
+    [base + "/metadata.json", { lookupKey: key, files: [{ id: 1, schema: 1 }], schemas: [{ id: 1, columns }] }],
+    [base + "/pages/1.json", rows],
+    [`/internal/business/childcare-facilities/${catalogBucket(identifier)}.json`, { [identifier]: [0, 2] }],
+    ["/internal/business/childcare-facilities/0.json", { "": [1] }],
+  ]);
+  const env = { ASSETS: { async fetch(request) {
+    const data = assets.get(new URL(request.url).pathname);
+    return data ? Response.json(data) : new Response(null, { status: 404 });
+  } } };
+  const lookup = (value, offset) => portal.fetch(new Request(
+    "https://example.test" + base + "/lookup?" + new URLSearchParams({ [key]: value, limit: "1", offset }),
+  ), env);
+
+  const first = await lookup(identifier, "0");
+  assert.equal(first.headers.get("X-Next-Offset"), "1");
+  assert.deepEqual(await first.json(), [{ ...rows[0], columns }]);
+  assert.deepEqual(await (await lookup(identifier, "1")).json(), [{ ...rows[2], columns }]);
+  assert.deepEqual(await (await lookup("", "0")).json(), [{ ...rows[1], columns }]);
+});

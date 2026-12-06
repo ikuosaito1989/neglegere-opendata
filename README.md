@@ -215,7 +215,7 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 
 ### 教育・保育施設とオープンデータ取組済自治体
 
-- [ここdeサーチの教育・保育施設](https://www.wam.go.jp/kokodesearch/ANN010100E00.do)の全国データは `/v1/childcare-facilities` です。認可・認可外の公式CSVを収録し、各行を `{file, values}` で返します。 `metadata` の `files` でファイル番号を引き、その `schema` と同じIDを `schemas` から探すと、重複も含めて原本順の列名を取得できます。 `事業所番号` による検索と、所在地・施設類型別のデータはSwaggerに記載しています。
+- [ここdeサーチの教育・保育施設](https://www.wam.go.jp/kokodesearch/ANN010100E00.do)の全国データは `/v1/childcare-facilities` です。認可・認可外の公式CSVを収録し、各行に `事業所番号`、`file`、`values` を返します。詳細は `/v1/childcare-facilities/lookup?事業所番号=…` で取得でき、各行の `columns` と `values` が原本順に対応します。 `metadata` の `files` でファイル番号を引き、その `schema` と同じIDを `schemas` から探すと、重複も含めて原本順の列名を取得できます。 `事業所番号` による検索と、所在地・施設類型別のデータはSwaggerに記載しています。
 - [デジタル庁のオープンデータ取組済自治体一覧](https://www.digital.go.jp/resources/data_local_governments)の全国データは `/v1/municipal-open-data` です。行に含まれる `団体コード` は `/v1/municipal-open-data/lookup/010006` のようにそのまま検索に使えます。
 
 ### 施設識別子（ISIL）

@@ -30,7 +30,7 @@ createServer(async (incoming, outgoing) => {
     const request = new Request("http://localhost" + incoming.url, { method: incoming.method });
     const url = new URL(request.url);
     const path = url.pathname;
-    const load = (target: string) => loadBusinessData(target, asset);
+    const load = (target: string) => loadBusinessData(target, asset, url.searchParams);
     const response = isJsonUrl(path) || isInternalPageRoute(path) ? new Response(null, { status: 404 })
       : isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
       ? await paginateAssets(request, () => loadRelatedRows(assetPath(path), url.searchParams, load), asset)
