@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parse } from "csv-parse";
-import { accidentKey, businessPageRows, catalogBucket, childcarePageRows } from "./business-lookup.ts";
+import { businessPageRows, catalogBucket, childcarePageRows } from "./business-lookup.ts";
 import { json } from "./municipal-data.ts";
 
 const execute = promisify(execFile);
@@ -30,16 +30,6 @@ const careSource = {
   terms: "https://creativecommons.org/licenses/by/4.0/deed.ja",
   preambleRows: 0,
   notice: "厚生労働省「介護サービス情報公表システム」から抽出されたデータを neglegere がJSONに変換して提供しています。",
-};
-
-const radiationSource = {
-  url: "https://www.env.go.jp/air/rmcm/result/moe_water_ex-results.html",
-  publisher: "環境省",
-  terms: "https://www.env.go.jp/kanbo/koho/opendata.html",
-  key: "No",
-  preambleRows: 0,
-  example: "1",
-  notice: "最新の確定値CSVを収録しています。Noはこのデータセットの収録年度内の番号です。検出下限値未満などの表記、単位、備考は原本どおりです。",
 };
 
 const estatClassification = {
@@ -87,18 +77,6 @@ const customsTradeSeries = {
 };
 
 const catalogs = {
-  "surface-water-radiation": {
-    ...radiationSource,
-    name: "公共用水域・周辺土壌の放射性物質モニタリング確定値",
-    description: "河川、湖沼、沿岸域の水質や周辺土壌などの測定確定値を、原本のNoで取得できます。",
-    radiationColumn: "公共用水域",
-  },
-  "groundwater-radiation": {
-    ...radiationSource,
-    name: "地下水の放射性物質モニタリング確定値",
-    description: "地下水の放射性物質モニタリング確定値を、原本のNoで取得できます。",
-    radiationColumn: "地下水",
-  },
   "occupation-classification": {
     ...estatClassification,
     url: "https://www.e-stat.go.jp/classifications/terms/20",
@@ -857,17 +835,6 @@ const catalogs = {
     example: "JP-1000001",
     notice: "国立国会図書館がパブリックドメインとして公開したデータです。廃止・欠番一覧も含みます。",
   },
-  "traffic-accidents": {
-    url: "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html",
-    name: "交通事故統計",
-    publisher: "警察庁",
-    terms: "https://www.npa.go.jp/rules/index.html",
-    key: "本票番号",
-    preambleRows: 0,
-    description: "警察庁が公開する最新年の本票・補充票・高速票を取得できます。",
-    example: "0001",
-    notice: "警察庁の公開年版を収録しています。各列のコードの意味は、公式配布元の各種コード表を参照してください。",
-  },
   "emergency-evacuation-sites": {
     ...evacuationSource,
     name: "指定緊急避難場所",
@@ -995,33 +962,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
-    let releaseYear: string | undefined;
     const positional = kind === "childcare-facilities";
-    const traffic = kind === "traffic-accidents";
-    const radiation = "radiationColumn" in catalog;
     if (positional) {
       inputs = await downloadChildcare(work);
-    } else if (radiation) {
-      const tables = Array.from(html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi), match => match[0]);
-      const table = tables.find(table => table.includes("確定値") && table.includes("公共用水域") && table.includes("地下水") && /\.csv"/i.test(table));
-      if (!table) throw new Error("Could not locate the official radiation monitoring table");
-      const rows = Array.from(table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi), match =>
-        Array.from(match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi), cell => cell[1]));
-      const headers = rows[0].map(cell => cell.replace(/<[^>]+>/g, "").trim());
-      const column = headers.indexOf(catalog.radiationColumn);
-      if (column < 0) throw new Error("Missing radiation monitoring data column");
-      const releases = rows.slice(1).flatMap(row => {
-        const label = row[0]?.replace(/<[^>]+>/g, "").trim().normalize("NFKC");
-        const era = label?.match(/^(令和|平成)(元|\d+)年度$/);
-        const link = row[column]?.match(/href="(\/content\/[^"<>]+\.csv)"/i)?.[1];
-        if (!era || !link) return [];
-        const year = (era[1] === "令和" ? 2018 : 1988) + (era[2] === "元" ? 1 : Number(era[2]));
-        return [{ year, link }];
-      });
-      const release = releases.sort((a, b) => b.year - a.year)[0];
-      if (!release) throw new Error("No official final radiation monitoring CSV is available");
-      releaseYear = String(release.year);
-      inputs = [await downloadCsv(new URL(release.link, catalog.url).href, work, 0)];
     } else if ("tableCsv" in catalog) {
       inputs = [await downloadCsv(catalog.tableCsv, work, 0)];
     } else if ("publishedCsv" in catalog) {
@@ -1057,21 +1000,6 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         ...await downloadCsv(new URL(link, catalog.url).href, work, i),
         lastModified: date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"),
       })));
-    } else if (kind === "traffic-accidents") {
-      const years = Array.from(html.matchAll(/href="(?:[^"<>]*\/)?(\d{4})\/opendata_\1\.html"/g), link => link[1]);
-      const year = years.sort().at(-1);
-      if (!year) throw new Error("Could not identify the latest traffic accident release");
-      releaseYear = year;
-      const yearUrl = new URL(`${year}/opendata_${year}.html`, catalog.url);
-      const listing = await (await checkedFetch(yearUrl.href)).text();
-      const links = new Set(Array.from(listing.matchAll(/href="([^"<>]+\/(honhyo|hojuhyo|kosokuhyo)_\d{4}\.csv)"/g), link => link[1]));
-      const inputsByTable = ["honhyo", "hojuhyo", "kosokuhyo"].map(table =>
-        [...links].find(link => link.endsWith(`/${table}_${year}.csv`)));
-      inputs = [];
-      for (const [i, link] of inputsByTable.entries()) {
-        if (!link) throw new Error(`Missing official traffic accident file for ${year}`);
-        inputs.push(await downloadCsv(new URL(link, yearUrl).href, work, i));
-      }
     } else if (kind === "municipal-open-data") {
       const links = [...new Set(Array.from(html.matchAll(/href="(\/assets\/[^"<>]+_lg_list_[^"<>]+\.csv)"/gi), match => match[1]))];
       if (links.length !== 1) throw new Error("Could not uniquely identify the official full municipality list");
@@ -1189,7 +1117,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, table || positional || traffic || radiation || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, table || positional || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: !table, relax_column_count: table || catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
@@ -1197,8 +1125,6 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       let columns: string[] | undefined = table ? [] : undefined;
       let key = -1;
       let classificationColumns: number[] = [];
-      let accidentFields: number[] = [];
-      let accidentType = -1;
       const start = rowCount;
       for await (const record of records) {
         if (preamble.length < catalog.preambleRows) {
@@ -1211,11 +1137,6 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           if (key < 0 || (!positional && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
             throw new Error(`Unexpected CSV header: ${filename}`);
           }
-          if (traffic) {
-            accidentFields = accidentKey.map(name => record.indexOf(name));
-            if (accidentFields.includes(-1)) throw new Error(`Missing accident identifier fields: ${filename}`);
-            accidentType = record.indexOf("事故類型");
-          }
           if (positional) {
             classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
             if (classificationColumns.includes(-1)) throw new Error(`Missing childcare classification columns: ${filename}`);
@@ -1223,9 +1144,6 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           continue;
         }
         if (!table && record.length !== columns.length) throw new Error(`Unexpected CSV row width: ${filename}`);
-        if (radiation && record[columns.indexOf("年度")] !== releaseYear) {
-          throw new Error(`Radiation monitoring CSV year differs from the official listing: ${filename}`);
-        }
         const row = table ? record : positional ? { file: files.length + 1, values: record }
           : Object.fromEntries(columns.map((column, i) => [column, record[i]]));
         if (positional) {
@@ -1234,12 +1152,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
           indexClassification([type], rows.length);
         }
         if (Buffer.byteLength(JSON.stringify(row)) + 2 > 1024 * 1024) throw new Error("CSV row exceeds API response limit");
-        const accident = accidentFields.map(i => record[i]);
-        if (traffic) {
-          indexClassification(["prefectures", accident[0]], rows.length);
-          if (accidentType >= 0) indexClassification(["accident-types", record[accidentType]], rows.length);
-        }
-        const identifier = traffic ? JSON.stringify(accident) : record[key];
+        const identifier = record[key];
         if (identifier) {
           const bucket = catalogBucket(identifier);
           const matches = buckets.get(bucket) ?? new Map<string, number[]>();
@@ -1277,7 +1190,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       }
       return { ...file, id: i + 1, schema };
     }) : files;
-    if (positional || traffic) {
+    if (positional) {
       const buckets = new Map<number, Record<string, typeof parts>>();
       for (const [key, parts] of classifications) {
         const bucket = catalogBucket(key);
@@ -1291,7 +1204,6 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     }
     await json(out, prefix + "/metadata.json", {
       files: descriptions, ...(positional ? { schemas } : {}),
-      ...(releaseYear ? { year: releaseYear } : {}),
       ...("notice" in catalog ? { notice: catalog.notice } : {}),
     });
     const { stdout } = await execute("python3", [

@@ -116,7 +116,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
 catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
             ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL"),
-            ("surface-water-radiation", "No"), ("groundwater-radiation", "No"), ("occupation-classification", "分類コード"),
+            ("occupation-classification", "分類コード"),
             ("product-classification", "分類コード"), ("household-income-expenditure-classification", "分類コード"),
             ("economic-census-classification", "分類コード"), ("national-holidays", "国民の祝日・休日月日"),
             ("weather-maximum-temperature", "観測所番号"), ("weather-maximum-wind", "観測所番号"),
@@ -232,23 +232,10 @@ offset_trade, trade_count = sample("/v1/monthly-eu-trade", 4, 99)
 assert trade_count == len(full_trade) and offset_trade == full_trade[99:103]
 
 
-traffic = "/v1/traffic-accidents"
-first_traffic, traffic_count = sample(traffic, 1)
-traffic_metadata = get(traffic + "/metadata")
-assert len(traffic_metadata["files"]) == 3
-assert sum(file["count"] for file in traffic_metadata["files"]) == traffic_count
-assert traffic_metadata["year"].isdigit()
-traffic_row = first_traffic[0]
-traffic_key = ["都道府県コード", "警察署等コード", "本票番号"]
-traffic_spec = get("/apis/traffic-accidents/openapi")
-operation = traffic_spec["paths"][traffic + "/lookup/" + "/".join("{" + key + "}" for key in traffic_key)]["get"]
-assert [parameter["name"] for parameter in operation["parameters"][:3]] == traffic_key
-rows = get(traffic + "/lookup/" + "/".join(quote(traffic_row[key], safe="") for key in traffic_key))
-assert traffic_row in rows and all(all(row[key] == traffic_row[key] for key in traffic_key) for row in rows)
-for filter_path, column in (("prefectures", "都道府県コード"), ("accident-types", "事故類型")):
-    status, body, _ = request(traffic + "/" + filter_path + "/" + quote(traffic_row[column], safe="") + "?limit=1")
-    assert status == 200
-    assert json.loads(body)[0][column] == traffic_row[column]
+for retired in ("traffic-accidents", "surface-water-radiation", "groundwater-radiation"):
+    base = "/v1/" + retired
+    for path in (base, base + "/metadata", base + "/lookup/1", "/apis/" + retired + "/openapi"):
+        assert request(path)[0] == 404, path
 
 
 childcare_path = "/v1/childcare-facilities"

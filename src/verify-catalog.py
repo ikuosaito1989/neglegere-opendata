@@ -50,10 +50,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     index = read(f"{prefix}.json")
     metadata = read(f"{prefix}/metadata.json")
     positional = dataset == "childcare-facilities"
-    traffic = dataset == "traffic-accidents"
-    radiation = dataset in ("surface-water-radiation", "groundwater-radiation")
     table = not key
-    cp932 = table or positional or traffic or radiation or dataset in (
+    cp932 = table or positional or dataset in (
         "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
@@ -100,13 +98,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             if file["start"] != start:
                 raise ValueError("CSV file starting row differs")
             key_index = None if table else columns.index(key)
-            accident_fields = [columns.index(name) for name in ("都道府県コード", "警察署等コード", "本票番号")] if traffic else []
-            accident_type = columns.index("事故類型") if traffic and "事故類型" in columns else None
             hazard_indices = {column: columns.index(column) for column in hazards}
-            year_index = columns.index("年度") if radiation else None
             for values in records:
-                if year_index is not None and values[year_index] != metadata["year"]:
-                    raise ValueError("Radiation monitoring CSV year differs from API metadata")
                 if not page:
                     pages += 1
                     path = f"{prefix}/pages/{pages}.json"
@@ -129,17 +122,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                         classifications.setdefault(key_string, []).append(count)
                 elif list(actual) != columns or list(actual.values()) != values:
                     raise ValueError(f"{path}: row {count + 1} differs from {source}")
-                if traffic:
-                    accident = [values[i] for i in accident_fields]
-                    selections = [["prefectures", accident[0]]]
-                    if accident_type is not None:
-                        selections.append(["accident-types", values[accident_type]])
-                    for selection in selections:
-                        key_string = json.dumps(selection, ensure_ascii=False, separators=(",", ":"))
-                        classifications.setdefault(key_string, []).append(count)
-                    code = json.dumps(accident, ensure_ascii=False, separators=(",", ":"))
-                else:
-                    code = values[key_index] if key_index is not None else ""
+                code = values[key_index] if key_index is not None else ""
                 if code:
                     lookup.setdefault(sum(map(ord, code)) % 256, {}).setdefault(code, []).append(count)
                 for column, field in hazard_indices.items():
@@ -170,7 +153,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             actual.extend(range(page_start + first, page_start + end))
         if index["hazard"] != column or index["rowCount"] != len(expected) or actual != expected:
             raise ValueError(f"Disaster index differs for {column}")
-    if positional or traffic:
+    if positional:
         checked = set()
         for file in (root / directory / "filters").glob("*.json"):
             for selection, parts in json.loads(file.read_text(encoding="utf-8")).items():

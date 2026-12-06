@@ -1,6 +1,5 @@
 import { assetPath } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
-import { accidentKey } from "./business-lookup.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { withPagination } from "./pagination-openapi.ts";
@@ -154,9 +153,6 @@ const catalogSources = await Promise.all([
   buildCatalogData(out, "emergency-small-loans"),
   buildCatalogData(out, "product-classification"),
   buildCatalogData(out, "household-income-expenditure-classification"),
-  buildCatalogData(out, "traffic-accidents"),
-  buildCatalogData(out, "surface-water-radiation"),
-  buildCatalogData(out, "groundwater-radiation"),
 ]);
 
 // Document every upstream column, including additions made by the publisher.
@@ -349,7 +345,6 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const strings = { type: "array", items: { type: "string" } };
   const id = { type: "integer", minimum: 1 };
   const childcare = kind === "childcare-facilities";
-  const traffic = kind === "traffic-accidents";
   const table = "tableCsv" in source;
   const model = table ? strings : childcare ? {
     type: "object", required: ["file", "values"], additionalProperties: false,
@@ -364,15 +359,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
     source,
     paths: {
       [base]: officialDataOperation("データを取得", rows),
-      ...(table ? {} : traffic ? {
-        [base + "/lookup/" + accidentKey.map(name => "{" + name + "}").join("/") + ".json"]: officialDataOperation(
-          "同じ事故の本票・補充票・高速票を取得", rows,
-          accidentKey.map((name, i) => parameter(name, ["10", "059", "0001"][i])),
-          "公開年版内で、原本の都道府県コード・警察署等コード・本票番号が一致する行を取得します。",
-        ),
-        [base + "/prefectures/{都道府県コード}.json"]: officialDataOperation("都道府県別の行を取得", rows, [parameter("都道府県コード", "10")]),
-        [base + "/accident-types/{事故類型}.json"]: officialDataOperation("事故類型別の行を取得", rows, [parameter("事故類型", "21")], "原本に事故類型列がある本票・高速票が対象です。"),
-      } : {
+      ...(table ? {} : {
         [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", rows, [
           parameter(key, source.example),
         ], `一覧から取得した行の「${key}」の値を指定します。`),
@@ -397,7 +384,6 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
         type: "object",
         properties: {
           ...("notice" in source ? { notice: { type: "string" } } : {}),
-          ...(traffic || "radiationColumn" in source ? { year: { type: "string" } } : {}),
           ...(childcare ? { schemas: { type: "array", items: { type: "object", properties: { id, columns: strings } } } } : {}),
           files: {
             type: "array",
