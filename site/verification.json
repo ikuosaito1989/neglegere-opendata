@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-06T08:42:39+00:00",
-  "buildHash": "d69a6efd6aaebfb67cf5c201a16b4fe55f06859a2392167897187f6fe7e6917d",
+  "verifiedAt": "2026-12-06T09:04:01+00:00",
+  "buildHash": "a3376971a89eae1484d1a73500b55ef1e969b15a8191700f6e66c1d6666506c8",
   "tables": [
     {
       "slug": "monthly-balance-of-payments",
@@ -323,6 +323,76 @@
       "csvSha256": "5960cc689a2335246131e608323f68ac70e60787f7a7a68a5121f0a625cd1daa",
       "rowCount": 332,
       "httpPageRequests": 4
+    },
+    {
+      "slug": "annual-oceania-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca002.csv",
+      "csvSha256": "0a77809a845258934f6eded9794ad39416f8c682e0da369d0f9a9baffa6dacf2",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-oceania-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma002.csv",
+      "csvSha256": "4d354c45d6239d36331691b35d997e2f4e9e381936f3dbe1fa9806eb72b7057c",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-north-america-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca003.csv",
+      "csvSha256": "32ae172dc8afa65b9749e56cfb13bf06a0cd611f9a6e2753e294bfc563c0d889",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-north-america-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma003.csv",
+      "csvSha256": "317801f1cd423ec3c87ba63ad2c97bb9f38c85537bf7ffa9a66520c7f99dc4cb",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-latin-america-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca004.csv",
+      "csvSha256": "dbc0bc1db5a00a0d3e48f203ba3f39279795e6da9803992e096a8bf1e23a849b",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-latin-america-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma004.csv",
+      "csvSha256": "881914624d45bf59c7142dc6e8dcbc211000ec0514dee9828de874c6a73fcdbf",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-western-europe-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca005.csv",
+      "csvSha256": "ccd48dd822ab5ff90719999681141a0c8b29d51736d1868c7713c331c174bbca",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-western-europe-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma005.csv",
+      "csvSha256": "903fadb14dc33f94247f8eb8a094834bf0ea39d49dd69c5eea0768edf149523b",
+      "rowCount": 580,
+      "httpPageRequests": 6
+    },
+    {
+      "slug": "annual-africa-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ca008.csv",
+      "csvSha256": "31c27867ee8a9457ad9a329cd71bef5bddff358f82078df50b188dd18d64affd",
+      "rowCount": 51,
+      "httpPageRequests": 1
+    },
+    {
+      "slug": "monthly-africa-trade",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d42ma008.csv",
+      "csvSha256": "859199f50b6c486d9cdbcce81cdd053f25d110c494f81237fe316c637baf3fb7",
+      "rowCount": 580,
+      "httpPageRequests": 6
     }
   ]
 }
