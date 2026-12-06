@@ -145,7 +145,11 @@ catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("m
             ("japan-seasonal-temperature-anomaly", "年"),
             ("global-seasonal-temperature-anomaly", "年"),
             ("japan-annual-precipitation-anomaly", "年"),
-            ("global-annual-precipitation-anomaly", "年")]
+            ("global-annual-precipitation-anomaly", "年"),
+            ("weather-period-average-temperature", "観測所番号"),
+            ("weather-period-total-precipitation", "観測所番号"),
+            ("weather-period-total-sunshine", "観測所番号"),
+            ("weather-period-total-snowfall", "観測所番号")]
 
 for dataset, key in catalogs:
     base = "/v1/" + dataset
@@ -192,6 +196,22 @@ for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
     assert rows[0][0].startswith("財務省") and any(not any(row) for row in rows)
     definition = get("/apis/" + dataset + "/openapi.json")
     assert base + "/pages/{page}" in definition["paths"]
+
+
+for dataset in (
+    "annual-world-trade",
+    "monthly-world-trade",
+    "annual-asia-trade",
+    "monthly-asia-trade",
+    "export-currency-share",
+    "import-currency-share",
+):
+    base = "/v1/" + dataset
+    index = get(base)
+    rows = read_ranges(base, index["parts"])
+    assert len(rows) == index["rowCount"] == get(base + "/metadata")["files"][0]["count"]
+    assert rows and all(isinstance(row, list) and all(isinstance(cell, str) for cell in row) for row in rows)
+    assert base + "/pages/{page}" in get(f"/apis/{dataset}/openapi.json")["paths"]
 
 
 traffic = "/v1/traffic-accidents"

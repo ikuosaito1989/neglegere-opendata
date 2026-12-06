@@ -31,6 +31,10 @@ TABLES = tuple(
 
 
 JMA_SOURCES = {
+    "weather-period-average-temperature": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/tem00.csv",
+    "weather-period-total-precipitation": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/pre00.csv",
+    "weather-period-total-sunshine": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/sun00.csv",
+    "weather-period-total-snowfall": "https://www.data.jma.go.jp/stats/data/mdrr/tenkou/alltable/snc00.csv",
     "japan-annual-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_jpn.csv",
     "global-annual-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_wld.csv",
     "japan-monthly-temperature-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_jpn.csv",
@@ -41,6 +45,15 @@ JMA_SOURCES = {
     "global-annual-precipitation-anomaly": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_wld_r.csv",
 }
 
+
+CUSTOMS_SOURCES = {
+    "annual-world-trade": "https://www.customs.go.jp/toukei/suii/html/data/d41ca.csv",
+    "monthly-world-trade": "https://www.customs.go.jp/toukei/suii/html/data/d41ma.csv",
+    "annual-asia-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ca001.csv",
+    "monthly-asia-trade": "https://www.customs.go.jp/toukei/suii/html/data/d42ma001.csv",
+    "export-currency-share": "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_e.csv",
+    "import-currency-share": "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_i.csv",
+}
 
 def require(condition, message):
     if not condition:
@@ -75,6 +88,8 @@ def verify(slug):
     parsed = urlparse(source_url)
     if slug in JMA_SOURCES:
         require(source_url == JMA_SOURCES[slug], "Unexpected JMA CSV URL")
+    elif slug in CUSTOMS_SOURCES:
+        require(source_url == CUSTOMS_SOURCES[slug], "Unexpected Customs CSV URL")
     else:
         require(parsed.scheme == "https" and parsed.netloc == "www.mof.go.jp", "Unexpected CSV origin")
     original = fetch(source_url)[0]
@@ -118,7 +133,7 @@ def verify(slug):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    datasets = TABLES + tuple(JMA_SOURCES)
+    datasets = TABLES + tuple(JMA_SOURCES) + tuple(CUSTOMS_SOURCES)
     parser.add_argument("tables", nargs="*", choices=datasets)
     args = parser.parse_args()
     before = document("/v1/metadata")["buildHash"]

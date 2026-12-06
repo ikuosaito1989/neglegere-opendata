@@ -276,3 +276,21 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 気象庁の日本・世界の平均気温偏差を、年別（`/v1/japan-annual-temperature-anomaly`、`/v1/global-annual-temperature-anomaly`）と月別（`/v1/japan-monthly-temperature-anomaly`、`/v1/global-monthly-temperature-anomaly`）で公開します。基準値は1991〜2020年の平均です。各データセットの `/lookup/{年}` にCSVの年を指定できます。
 
 季節平均気温偏差は日本 `/v1/japan-seasonal-temperature-anomaly` と世界 `/v1/global-seasonal-temperature-anomaly`、年平均降水量偏差は日本 `/v1/japan-annual-precipitation-anomaly` と世界 `/v1/global-annual-precipitation-anomaly` で取得できます。各データセットの `/lookup/{年}` に原本の年を指定できます。
+
+### 天候の状況と貿易統計
+
+気象庁の地点別集計は次の取得索引から取得できます。各データセットの `/lookup/{観測所番号}` に原本の観測所番号を指定できます。
+
+- 期間平均気温 `/v1/weather-period-average-temperature`
+- 期間合計降水量 `/v1/weather-period-total-precipitation`
+- 期間合計日照時間 `/v1/weather-period-total-sunshine`
+- 期間合計降雪量 `/v1/weather-period-total-snowfall`
+
+財務省税関の時系列は以下の取得索引から取得できます。索引の `page` をページ取得APIに指定します。
+
+- 世界向け輸出入額（年別） `/v1/annual-world-trade`
+- 世界向け輸出入額（月別） `/v1/monthly-world-trade`
+- アジアとの輸出入額（年別） `/v1/annual-asia-trade`
+- アジアとの輸出入額（月別） `/v1/monthly-asia-trade`
+- 輸出の貿易取引通貨別比率 `/v1/export-currency-share`
+- 輸入の貿易取引通貨別比率 `/v1/import-currency-share`
