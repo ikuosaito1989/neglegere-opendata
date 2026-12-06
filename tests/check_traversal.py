@@ -79,31 +79,28 @@ def sample(path, limit=100, offset=0):
     return rows, int(headers[b"x-total-count"])
 
 
-def check_summary(slug, base, detail):
-    path = "/v1/" + slug + "/summary"
+def matches_projection(row, full):
+    return all(key in full and full[key] == value for key, value in row.items())
+
+
+def check_list(slug, base, detail):
     spec = get("/apis/" + slug + "/openapi")
-    if path not in spec["paths"]:
-        return
-    model = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["items"]
-    rows, total = sample(path, 1)
-    originals, original_total = sample(base, 1)
-    assert total == original_total
-    row = rows[0]
+    retired = "/v1/" + slug + "/summary"
+    assert retired not in spec["paths"] and request(retired)[0] == 404
+    model = spec["paths"][base]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["items"]
+    [row], _ = sample(base, 1)
     assert set(model["required"]) <= row.keys() <= model["properties"].keys(), slug
-    full = originals[0]
+    result = get(detail(row))
     if slug == "childcare-facilities":
-        response = get(detail(row))
-        source = next(item for item in response if item["file"] == full["file"] and item["values"] == full["values"])
-        full = dict(zip(source["columns"], source["values"]))
-    else:
-        assert full in get(detail(row)), slug
-    assert len(row) < len(full) and all(full[key] == value for key, value in row.items()), slug
+        result = [dict(zip(item["columns"], item["values"])) for item in result]
+    assert any(len(row) < len(full) and matches_projection(row, full) for full in result), slug
 
 
 prefecture = next(row for row in get("/v1/prefectures") if row["lg_code"] == "140007")
 pref_url = "/v1/prefectures/" + prefecture["lg_code"]
-assert prefecture in get(pref_url)
-check_summary("prefectures", "/v1/prefectures", lambda row: "/v1/prefectures/" + row["lg_code"])
+assert set(prefecture) == {"lg_code", "pref"}
+assert any(matches_projection(prefecture, row) for row in get(pref_url))
+check_list("prefectures", "/v1/prefectures", lambda row: "/v1/prefectures/" + row["lg_code"])
 cities = get(pref_url + "/cities")
 
 yokohama = next(row for row in cities if row["lg_code"] == "141003")
@@ -179,21 +176,23 @@ for dataset, key in catalogs:
     assert sum(file["count"] for file in metadata["files"]) == total
     row = next(row for row in page if row[key].strip())
     result = get(base + "/lookup/" + quote(row[key], safe=""))
-    assert row in result and all(match[key] == row[key] for match in result)
+    assert any(matches_projection(row, match) for match in result) and all(match[key] == row[key] for match in result)
     query_path = base + "/lookup"
     query_operation = definition["paths"][query_path]["get"]
     assert query_operation["parameters"][0]["name"] == key
     assert get(query_path + "?" + urlencode({key: row[key]})) == result
     assert request(query_path)[0] == 400
-    check_summary(dataset, base, lambda row: query_path + "?" + urlencode({key: row[key]}))
+    model = definition["paths"][base]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["items"]
+    if model.get("description") == "原本の識別子と表示に必要な項目。":
+        check_list(dataset, base, lambda row: query_path + "?" + urlencode({key: row[key]}))
     if dataset.endswith("-radiation"):
         assert all(match["年度"] == metadata["year"] for match in result)
         assert all("対象核種" in match and "測定結果単位" in match for match in result)
     if dataset == "medical":
         assert "正式名称" in row and any("診療科目コード" in match for match in result)
-    assert result[:sum(match[key] == row[key] for match in page)] == [
-        match for match in page if match[key] == row[key]
-    ]
+    listed = [match for match in page if match[key] == row[key]]
+    assert len(result) >= len(listed)
+    assert all(matches_projection(item, full) for item, full in zip(listed, result))
 
 
 for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
@@ -269,7 +268,7 @@ for retired in ("traffic-accidents", "surface-water-radiation", "groundwater-rad
 childcare_path = "/v1/childcare-facilities"
 first_childcare, childcare_count = sample(childcare_path, 1)
 childcare_metadata = get(childcare_path + "/metadata")
-check_summary("childcare-facilities", childcare_path, lambda row: childcare_path + "/lookup?" + urlencode({"事業所番号": row["事業所番号"]}))
+check_list("childcare-facilities", childcare_path, lambda row: childcare_path + "/lookup?" + urlencode({"事業所番号": row["事業所番号"]}))
 childcare_headers = {schema["id"]: schema["columns"] for schema in childcare_metadata["schemas"]}
 childcare_files = {file["id"]: file for file in childcare_metadata["files"]}
 assert sum(file["count"] for file in childcare_files.values()) == childcare_count
@@ -284,10 +283,9 @@ def childcare_value(row, column):
 
 first_childcare = first_childcare[0]
 number = first_childcare["事業所番号"]
-assert number == childcare_value(first_childcare, "事業所番号")
 detail = get(childcare_path + "/lookup?" + urlencode({"事業所番号": number}))
 assert detail == get(childcare_path + "/lookup/" + quote(number, safe=""))
-assert any(row == {**first_childcare, "columns": childcare_headers[childcare_files[row["file"]]["schema"]]} for row in detail)
+first_childcare = next(row for row in detail if matches_projection(first_childcare, dict(zip(row["columns"], row["values"]))))
 for row in detail:
     assert row["columns"] == childcare_headers[childcare_files[row["file"]]["schema"]]
     assert row["事業所番号"] == row["values"][row["columns"].index("事業所番号")] == number

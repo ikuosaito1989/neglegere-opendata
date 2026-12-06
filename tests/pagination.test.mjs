@@ -46,6 +46,7 @@ test("canonical data uses one offset across internal files and preserves legacy 
   const load = async () => Response.json(index);
   const seen = [];
   const asset = async url => {
+    if (url === "/internal/business/list-fields.json") return new Response(null, { status: 404 });
     seen.push(url);
     return Response.json(files[url]);
   };
@@ -121,7 +122,7 @@ test("childcare details use the source key verbatim and include the CSV header",
   assert.deepEqual(await (await lookup("", "0")).json(), [{ ...rows[1], columns }]);
 });
 
-test("summary pagination retains the source key, order and full data route", async () => {
+test("primary list pagination retains the source key and full detail route", async () => {
   const portal = (await import("../src/portal-worker.ts")).default;
   const base = "/v1/prefectures";
   const source = [
@@ -131,8 +132,8 @@ test("summary pagination retains the source key, order and full data route", asy
   const files = {
     [base + ".json"]: source,
     [base + "/020001.json"]: [source[1]],
-    "/internal/business/summaries.json": {
-      [base + "/summary"]: { source: base + ".json", fields: ["lg_code", "pref"] },
+    "/internal/business/list-fields.json": {
+      [base]: ["lg_code", "pref"],
     },
   };
   const env = { ASSETS: { async fetch(request) {
@@ -140,12 +141,12 @@ test("summary pagination retains the source key, order and full data route", asy
     return asset ? Response.json(asset) : new Response(null, { status: 404 });
   } } };
   const get = path => portal.fetch(new Request("https://example.test" + path), env);
-  const first = await get(base + "/summary?limit=1");
+  const first = await get(base + "?limit=1");
   assert.equal(first.headers.get("X-Next-Offset"), "1");
   assert.equal(first.headers.get("X-Total-Count"), "2");
   assert.deepEqual(await first.json(), [{ lg_code: "010006", pref: "北海道" }]);
-  const [row] = await (await get(base + "/summary?limit=1&offset=1")).json();
+  const [row] = await (await get(base + "?limit=1&offset=1")).json();
   assert.deepEqual(row, { lg_code: "020001", pref: "青森県" });
   assert.deepEqual(await (await get(base + "/" + row.lg_code)).json(), [source[1]]);
-  assert.deepEqual(await (await get(base)).json(), source);
+  assert.equal((await get(base + "/summary")).status, 404);
 });

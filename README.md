@@ -18,7 +18,7 @@
 
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県・市区町村とも元の列名 `lg_code` で返される全国地方公共団体コード（6桁）を URL に使います。
 
-一覧表示には、対応するデータセットの `/v1/{dataset}/summary` を利用できます。例えば `/v1/prefectures/summary` は `lg_code` と `pref` を返します。取得した `lg_code` はそのまま `/v1/prefectures/{lg_code}` に指定でき、詳細から原本の全項目を取得できます。全件取得 API は従来どおり原本の全項目を返します。軽量一覧の有無と取得例は、各データセットの OpenAPI に掲載しています。
+一覧 API は、詳細取得に必要な原本キーと主要項目を返します。例えば `/v1/prefectures` は `lg_code` と `pref` を返し、その `lg_code` を `/v1/prefectures/{lg_code}` に指定すると原本の全項目を取得できます。詳細 API がないデータや項目が少ないデータは一覧で全項目を取得できます。各データセットの返却項目と取得例は OpenAPI を参照してください。
 
 ## 元データの全件取得
 
@@ -217,7 +217,7 @@ GitHub Actions の **Benchmark JSON pages** を手動実行すると、5 Worker 
 
 ### 教育・保育施設とオープンデータ取組済自治体
 
-- [ここdeサーチの教育・保育施設](https://www.wam.go.jp/kokodesearch/ANN010100E00.do)の全国データは `/v1/childcare-facilities` です。認可・認可外の公式CSVを収録し、各行に `事業所番号`、`file`、`values` を返します。詳細は `/v1/childcare-facilities/lookup?事業所番号=…` で取得でき、各行の `columns` と `values` が原本順に対応します。 `metadata` の `files` でファイル番号を引き、その `schema` と同じIDを `schemas` から探すと、重複も含めて原本順の列名を取得できます。 `事業所番号` による検索と、所在地・施設類型別のデータはSwaggerに記載しています。
+- [ここdeサーチの教育・保育施設](https://www.wam.go.jp/kokodesearch/ANN010100E00.do)の全国データは `/v1/childcare-facilities` です。認可・認可外の公式CSVを収録し、一覧に `事業所番号` と施設名などの主要項目を返します。詳細は `/v1/childcare-facilities/lookup?事業所番号=…` で取得でき、各行の `columns` と `values` が原本順に対応します。 `metadata` の `files` でファイル番号を引き、その `schema` と同じIDを `schemas` から探すと、重複も含めて原本順の列名を取得できます。 `事業所番号` による検索と、所在地・施設類型別のデータはSwaggerに記載しています。
 - [デジタル庁のオープンデータ取組済自治体一覧](https://www.digital.go.jp/resources/data_local_governments)の全国データは `/v1/municipal-open-data` です。行に含まれる `団体コード` は `/v1/municipal-open-data/lookup/010006` のようにそのまま検索に使えます。
 
 ### 施設識別子（ISIL）

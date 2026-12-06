@@ -1,4 +1,4 @@
-import { catalogSummaryFields, summaryFields } from "./summary-fields.ts";
+import { catalogListFields, listFields } from "./list-fields.ts";
 import { assetPath } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
@@ -596,31 +596,31 @@ await save("index.html", page("オープンデータ API | neglegere",
     ${portalDatasets.map(dataset => `<li><h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
   </ul>`));
 
-const summaries = new Map<string, { source: string; fields: readonly string[]; required: readonly string[] }>();
+const listProjections = new Map<string, { source: string; fields: readonly string[]; required: readonly string[] }>();
 for (const dataset of datasets) {
   const source = dataset.slug === "cities" ? "/v1/source/cities.json" : `/v1/${dataset.slug}.json`;
-  const fields = summaryFields[dataset.slug];
-  if (fields) summaries.set(dataset.slug, { source, fields, required: fields });
+  const fields = listFields[dataset.slug];
+  if (fields) listProjections.set(dataset.slug, { source, fields, required: fields });
 }
 for (const { kind, key, columns } of catalogSources) {
-  const fields = kind === "childcare-facilities" ? [key, ...summaryFields[kind]] : catalogSummaryFields(kind, key, columns);
+  const fields = kind === "childcare-facilities" ? [key, ...listFields[kind]] : catalogListFields(kind, key, columns);
   if (fields.length) {
     const required = kind === "childcare-facilities" ? [key, "施設類型"]
       : fields.filter(field => columns.every(header => header.includes(field)));
-    summaries.set(kind, { source: `/v1/${kind}.json`, fields, required });
+    listProjections.set(kind, { source: `/v1/${kind}.json`, fields, required });
   }
 }
 for (const { kind } of businessSources) {
-  summaries.set(kind, { source: `/v1/${kind}.json`, fields: summaryFields[kind], required: summaryFields[kind] });
+  listProjections.set(kind, { source: `/v1/${kind}.json`, fields: listFields[kind], required: listFields[kind] });
 }
-await json("internal/business/summaries.json", Object.fromEntries(
-  [...summaries].map(([slug, config]) => [`/v1/${slug}/summary`, config]),
+await json("internal/business/list-fields.json", Object.fromEntries(
+  [...listProjections.values()].map(({ source, fields }) => [source.slice(0, -5), fields]),
 ));
 
 for (const dataset of portalDatasets) {
   if (selfHosted && "binding" in dataset) continue;
   const base = "apis/" + dataset.slug;
-  const summary = summaries.get(dataset.slug);
+  const projection = listProjections.get(dataset.slug);
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
   const filesUrl = "binding" in dataset || catalogDatasets.some(entry => entry.slug === dataset.slug)
     ? `/v1/${dataset.slug}/metadata` : "";
@@ -630,17 +630,17 @@ for (const dataset of portalDatasets) {
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
-    <p>${summary
-      ? `<a href="/v1/${dataset.slug}/summary">主な項目の一覧</a> · <a href="${summary.source.slice(0, -5)}">原本の全項目</a>`
+    <p>${projection
+      ? `<a href="${projection.source.slice(0, -5)}">主な項目の一覧</a> · 原本の全項目は詳細 API で取得できます。`
       : "全件取得で原本の全項目を取得できます。"} </p>
     <p><a href="openapi">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
     <div id="swagger-ui"${"binding" in dataset ? " data-dataset-worker" : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   if (!("paths" in dataset)) continue;
-  let summaryExample: Record<string, string>[] | undefined;
-  if (summary) {
-    const index = JSON.parse(await readFile(join(out, summary.source), "utf8"));
+  let listExample: Record<string, string>[] | undefined;
+  if (projection) {
+    const index = JSON.parse(await readFile(join(out, projection.source), "utf8"));
     const first = index.parts?.[0] as { path: string; start: number } | undefined;
     const row = first ? JSON.parse(await readFile(join(out, first.path), "utf8"))[first.start] : index[0];
     let record = row as Record<string, string>;
@@ -651,12 +651,12 @@ for (const dataset of portalDatasets) {
       };
       const file = meta.files.find(item => item.id === row.file);
       const schema = meta.schemas.find(item => item.id === file?.schema);
-      if (!schema) throw new Error("Missing childcare summary example schema");
+      if (!schema) throw new Error("Missing childcare list example schema");
       record = Object.fromEntries(schema.columns.map((column, index) => [column, row.values[index]]));
     }
-    const required = summary.required;
-    if (!required.every(field => typeof record[field] === "string")) throw new Error(`Missing summary column for ${dataset.slug}`);
-    summaryExample = [Object.fromEntries(summary.fields.filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]]))];
+    const required = projection.required;
+    if (!required.every(field => typeof record[field] === "string")) throw new Error(`Missing list column for ${dataset.slug}`);
+    listExample = [Object.fromEntries(projection.fields.filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]]))];
   }
   await json(base + "/openapi", {
     openapi: "3.0.3",
@@ -664,17 +664,17 @@ for (const dataset of portalDatasets) {
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
     paths: withPagination({
-      ...dataset.paths,
-      ...(summary && {
-        [`/v1/${dataset.slug}/summary`]: officialDataOperation(
+      ...Object.fromEntries(Object.entries(dataset.paths).filter(([path]) => !projection || assetPath(path) !== projection.source)),
+      ...(projection && {
+        [projection.source.slice(0, -5)]: officialDataOperation(
           "識別子と主要項目の一覧を取得",
-          { type: "array", example: summaryExample, items: {
-            ...sourceSchema(summary.fields),
+          { type: "array", example: listExample, items: {
+            ...sourceSchema(projection.fields),
             description: "原本の識別子と表示に必要な項目。",
-            required: summary.required,
+            required: projection.required,
           } },
           [],
-          "原本順に一覧を返します。複数の原本形式がある場合は、各行の原本に含まれる項目を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。原本の全項目を返す全件取得 API も利用できます。",
+          "原本順に一覧を返します。複数の原本形式がある場合は、各行の原本に含まれる項目を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。",
         ),
       }),
     }),

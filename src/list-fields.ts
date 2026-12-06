@@ -1,5 +1,5 @@
 // Original CSV column names used alongside the existing detail lookup keys.
-export const summaryFields: Readonly<Record<string, readonly string[]>> = {
+export const listFields: Readonly<Record<string, readonly string[]>> = {
   prefectures: ["lg_code", "pref"],
   "prefectures-position": ["lg_code", "rep_lon", "rep_lat"],
   cities: ["lg_code", "pref", "county", "city", "ward"],
@@ -35,9 +35,9 @@ export const summaryFields: Readonly<Record<string, readonly string[]>> = {
   "emergency-small-loans": ["貸付申請件数", "貸付決定件数"],
 };
 
-export function catalogSummaryFields(slug: string, key: string, headers: string[][]) {
+export function catalogListFields(slug: string, key: string, headers: string[][]) {
   if (!key) return [];
-  const fields = summaryFields[slug] ?? (slug.startsWith("weather-") ? ["都道府県", "地点"] : []);
+  const fields = listFields[slug] ?? (slug.startsWith("weather-") ? ["都道府県", "地点"] : []);
   const columns = [key, ...fields.filter(field => headers.some(header => header.includes(field)))];
   return columns.length > 1 && headers.some(header => header.length > columns.length) ? columns : [];
 }
