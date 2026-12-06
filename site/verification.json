@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-06T03:56:23+00:00",
-  "buildHash": "e6e85adbdb5fb0690deae60ae9da59aa839b30cbc67d1f7bfb1dc8a61c03569c",
+  "verifiedAt": "2026-12-06T05:36:22+00:00",
+  "buildHash": "6f23141f9597223fb18466c74073c1514f7d39d2b430356d321d4e881a8aac16",
   "tables": [
     {
       "slug": "monthly-balance-of-payments",
@@ -197,6 +197,34 @@
       "csvSha256": "260a4dabfb8935e9b220bf4d974f316305e7221d440ca598d17faf3f9cfc5b84",
       "rowCount": 400,
       "httpPageRequests": 4
+    },
+    {
+      "slug": "japan-annual-temperature-anomaly",
+      "sourceUrl": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_jpn.csv",
+      "csvSha256": "2a93342ee904e37f49512f777424f580f71fe9e557c813da47d1bc9792809477",
+      "rowCount": 128,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "global-annual-temperature-anomaly",
+      "sourceUrl": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/an_wld.csv",
+      "csvSha256": "08deb89fbdb96ca224f1fcb6f01960af214b3718954fe476555ddf969bc2c04b",
+      "rowCount": 135,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "japan-monthly-temperature-anomaly",
+      "sourceUrl": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_jpn.csv",
+      "csvSha256": "db8eec40ff9d9346583cb9de29cbbbdf9beca153df070b143012ad4137cf7f6a",
+      "rowCount": 129,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "global-monthly-temperature-anomaly",
+      "sourceUrl": "https://www.data.jma.go.jp/cpdinfo/temp/list/csv/mon_wld.csv",
+      "csvSha256": "a8532a0a484c27efc09fb9f7131c99c79d53a69d55f7ba834a740b0213e332e5",
+      "rowCount": 136,
+      "httpPageRequests": 2
     }
   ]
 }
