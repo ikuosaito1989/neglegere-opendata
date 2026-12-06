@@ -514,6 +514,8 @@ await Promise.all([
   ]),
 ]);
 
+const contactUrl = "https://neglegere.com/contact";
+
 function page(title: string, description: string, path: string, content: string, swagger = false) {
   return `<!doctype html>
 <html lang="ja">
@@ -528,10 +530,39 @@ function page(title: string, description: string, path: string, content: string,
 <body>
   <header><div class="shell"><a class="brand" href="/">neglegere <span>opendata</span></a></div></header>
   <main class="shell">${content}</main>
-  <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。 <a href="${terms}">利用規約</a> · <a href="/v1/metadata.json">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer>
+  <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。 <a href="/terms/">利用規約</a> · <a href="/privacy/">プライバシーポリシー</a> · <a href="${contactUrl}">お問い合わせフォーム</a> · <a href="/v1/metadata.json">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer>
 </body>
 </html>`;
 }
+
+await save("terms/index.html", page(
+  "利用規約 | neglegere opendata",
+  "neglegere opendata のサイトおよび公開APIの利用条件と免責事項です。",
+  "/terms/",
+  `<h1>利用規約</h1>
+  <p>この規約は、neglegere opendata が提供するウェブサイト、公開APIおよび配信データの利用に適用されます。</p>
+  <h2>免責事項</h2>
+  <p><strong>本サービスは現状有姿で提供します。法令で認められる範囲で、運営者は、本サービスの利用または利用できなかったことにより生じた損害について責任を負いません。</strong></p>
+  <p>運営者は、データの正確性、完全性、最新性、特定目的への適合性およびサービスの継続提供を保証しません。データの誤りや欠落、更新の遅延、APIの変更や停止に起因する損害も、この免責の対象となります。重要な判断に利用する際は、公式配布元の最新情報をご確認ください。</p>
+  <p>運営者の故意または重大な過失による損害や、その他法令上免責できない責任には、上記の免責は適用されません。</p>
+  <h2>データの利用条件</h2>
+  <p>各データセットの利用、加工、再配布には、個別ページに記載した公式配布元の利用条件が適用されます。出典表示など、配布元が定める条件に従ってください。<a href="${terms}">デジタル庁のアドレス・ベース・レジストリ利用規約</a></p>
+  <h2>サービスの変更と停止</h2>
+  <p>運営者は、保守や配布元の変更などにより、本サービスの内容を変更し、または提供を停止することがあります。</p>
+  <p><a href="${contactUrl}">お問い合わせフォーム</a></p>`,
+));
+
+await save("privacy/index.html", page(
+  "プライバシーポリシー | neglegere opendata",
+  "neglegere opendata のサイトおよび公開APIにおける情報の取り扱いです。",
+  "/privacy/",
+  `<h1>プライバシーポリシー</h1>
+  <h2>サイトおよびAPIへのアクセス</h2>
+  <p>公開APIの利用にはアカウント登録やAPIキーは不要です。サイトおよびAPIの配信に利用するCloudflareは、IPアドレス、リクエスト先、アクセス日時、ブラウザー情報などを、配信やセキュリティ対策のために処理する場合があります。<a href="https://www.cloudflare.com/privacypolicy/">Cloudflareのプライバシーポリシー</a></p>
+  <h2>お問い合わせ</h2>
+  <p>お問い合わせフォームから送信された連絡先や内容は、お問い合わせへの回答と対応に必要な連絡に利用します。個人情報の取り扱いに関するご質問も同じフォームで受け付けます。</p>
+  <p><a href="${contactUrl}">お問い合わせフォーム</a></p>`,
+));
 
 const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
 
