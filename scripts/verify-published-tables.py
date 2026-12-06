@@ -19,6 +19,10 @@ TABLES = tuple(
     "monthly-inward-direct-investment",
     "monthly-outward-direct-investment-by-region",
     "monthly-inward-direct-investment-by-region",
+    "quarterly-outward-direct-investment",
+    "quarterly-inward-direct-investment",
+    "annual-outward-direct-investment",
+    "annual-inward-direct-investment",
 )
 
 

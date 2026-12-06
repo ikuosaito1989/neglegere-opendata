@@ -264,3 +264,5 @@ PCR検査実施人数の全件索引は `/v1/covid-19-pcr-tested-persons`、検�
 ### 対外・対内直接投資（月次・地域別）
 
 [財務省の対外・対内直接投資の時系列データ](https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bpfdi.htm)を neglegere がJSONに変換して提供します。月次総括の取得索引は対外 `/v1/monthly-outward-direct-investment` と対内 `/v1/monthly-inward-direct-investment`、月次地域別の取得索引は対外 `/v1/monthly-outward-direct-investment-by-region` と対内 `/v1/monthly-inward-direct-investment-by-region` です。各行は、見出し・注記・空欄を含めた原本の列順の文字列配列です。
+
+財務省の直接投資の四半期別データは対外 `/v1/quarterly-outward-direct-investment` と対内 `/v1/quarterly-inward-direct-investment`、暦年別データは対外 `/v1/annual-outward-direct-investment` と対内 `/v1/annual-inward-direct-investment` から取得できます。
