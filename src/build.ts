@@ -596,18 +596,22 @@ await save("index.html", page("オープンデータ API | neglegere",
     ${portalDatasets.map(dataset => `<li><h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
   </ul>`));
 
-const summaries = new Map<string, { source: string; fields: readonly string[] }>();
+const summaries = new Map<string, { source: string; fields: readonly string[]; required: readonly string[] }>();
 for (const dataset of datasets) {
   const source = dataset.slug === "cities" ? "/v1/source/cities.json" : `/v1/${dataset.slug}.json`;
   const fields = summaryFields[dataset.slug];
-  if (fields) summaries.set(dataset.slug, { source, fields });
+  if (fields) summaries.set(dataset.slug, { source, fields, required: fields });
 }
 for (const { kind, key, columns } of catalogSources) {
   const fields = kind === "childcare-facilities" ? [key, ...summaryFields[kind]] : catalogSummaryFields(kind, key, columns);
-  if (fields.length) summaries.set(kind, { source: `/v1/${kind}.json`, fields });
+  if (fields.length) {
+    const required = kind === "childcare-facilities" ? [key, "施設類型"]
+      : fields.filter(field => columns.every(header => header.includes(field)));
+    summaries.set(kind, { source: `/v1/${kind}.json`, fields, required });
+  }
 }
 for (const { kind } of businessSources) {
-  summaries.set(kind, { source: `/v1/${kind}.json`, fields: summaryFields[kind] });
+  summaries.set(kind, { source: `/v1/${kind}.json`, fields: summaryFields[kind], required: summaryFields[kind] });
 }
 await json("internal/business/summaries.json", Object.fromEntries(
   [...summaries].map(([slug, config]) => [`/v1/${slug}/summary`, config]),
@@ -650,7 +654,7 @@ for (const dataset of portalDatasets) {
       if (!schema) throw new Error("Missing childcare summary example schema");
       record = Object.fromEntries(schema.columns.map((column, index) => [column, row.values[index]]));
     }
-    const required = dataset.slug === "childcare-facilities" ? ["事業所番号", "施設類型"] : summary.fields;
+    const required = summary.required;
     if (!required.every(field => typeof record[field] === "string")) throw new Error(`Missing summary column for ${dataset.slug}`);
     summaryExample = [Object.fromEntries(summary.fields.filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]]))];
   }
@@ -667,10 +671,10 @@ for (const dataset of portalDatasets) {
           { type: "array", example: summaryExample, items: {
             ...sourceSchema(summary.fields),
             description: "原本の識別子と表示に必要な項目。",
-            required: dataset.slug === "childcare-facilities" ? ["事業所番号", "施設類型"] : summary.fields,
+            required: summary.required,
           } },
           [],
-          "原本順に一覧を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。原本の全項目を返す全件取得 API も利用できます。",
+          "原本順に一覧を返します。複数の原本形式がある場合は、各行の原本に含まれる項目を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。原本の全項目を返す全件取得 API も利用できます。",
         ),
       }),
     }),

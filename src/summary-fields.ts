@@ -13,7 +13,7 @@ export const summaryFields: Readonly<Record<string, readonly string[]>> = {
   corporations: ["corporateNumber", "name", "prefectureName", "cityName"],
   schools: ["学校名", "学校種", "都道府県番号"],
   fertilizers: ["肥料の名称"],
-  medical: ["正式名称", "機関区分", "都道府県コード", "市区町村コード"],
+  medical: ["正式名称", "名称", "診療科目コード", "診療科目名", "機関区分", "都道府県コード", "市区町村コード"],
   "emergency-evacuation-sites": ["施設・場所名", "都道府県名及び市町村名"],
   "designated-shelters": ["施設・場所名", "都道府県名及び市町村名"],
   "care-providers": ["事業所名", "都道府県コード又は市町村コード", "サービスの種類"],
@@ -38,6 +38,6 @@ export const summaryFields: Readonly<Record<string, readonly string[]>> = {
 export function catalogSummaryFields(slug: string, key: string, headers: string[][]) {
   if (!key) return [];
   const fields = summaryFields[slug] ?? (slug.startsWith("weather-") ? ["都道府県", "地点"] : []);
-  const columns = [key, ...fields.filter(field => headers.every(header => header.includes(field)))];
+  const columns = [key, ...fields.filter(field => headers.some(header => header.includes(field)))];
   return columns.length > 1 && headers.some(header => header.length > columns.length) ? columns : [];
 }
