@@ -79,9 +79,31 @@ def sample(path, limit=100, offset=0):
     return rows, int(headers[b"x-total-count"])
 
 
+def check_summary(slug, base, detail):
+    path = "/v1/" + slug + "/summary"
+    spec = get("/apis/" + slug + "/openapi")
+    if path not in spec["paths"]:
+        return
+    model = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["items"]
+    rows, total = sample(path, 1)
+    originals, original_total = sample(base, 1)
+    assert total == original_total
+    row = rows[0]
+    assert set(model["required"]) <= row.keys() <= model["properties"].keys(), slug
+    full = originals[0]
+    if slug == "childcare-facilities":
+        response = get(detail(row))
+        source = next(item for item in response if item["file"] == full["file"] and item["values"] == full["values"])
+        full = dict(zip(source["columns"], source["values"]))
+    else:
+        assert full in get(detail(row)), slug
+    assert len(row) < len(full) and all(full[key] == value for key, value in row.items()), slug
+
+
 prefecture = next(row for row in get("/v1/prefectures") if row["lg_code"] == "140007")
 pref_url = "/v1/prefectures/" + prefecture["lg_code"]
 assert prefecture in get(pref_url)
+check_summary("prefectures", "/v1/prefectures", lambda row: "/v1/prefectures/" + row["lg_code"])
 cities = get(pref_url + "/cities")
 
 yokohama = next(row for row in cities if row["lg_code"] == "141003")
@@ -163,6 +185,7 @@ for dataset, key in catalogs:
     assert query_operation["parameters"][0]["name"] == key
     assert get(query_path + "?" + urlencode({key: row[key]})) == result
     assert request(query_path)[0] == 400
+    check_summary(dataset, base, lambda row: query_path + "?" + urlencode({key: row[key]}))
     if dataset.endswith("-radiation"):
         assert all(match["年度"] == metadata["year"] for match in result)
         assert all("対象核種" in match and "測定結果単位" in match for match in result)
@@ -246,6 +269,7 @@ for retired in ("traffic-accidents", "surface-water-radiation", "groundwater-rad
 childcare_path = "/v1/childcare-facilities"
 first_childcare, childcare_count = sample(childcare_path, 1)
 childcare_metadata = get(childcare_path + "/metadata")
+check_summary("childcare-facilities", childcare_path, lambda row: childcare_path + "/lookup?" + urlencode({"事業所番号": row["事業所番号"]}))
 childcare_headers = {schema["id"]: schema["columns"] for schema in childcare_metadata["schemas"]}
 childcare_files = {file["id"]: file for file in childcare_metadata["files"]}
 assert sum(file["count"] for file in childcare_files.values()) == childcare_count

@@ -1,3 +1,4 @@
+import { catalogSummaryFields, summaryFields } from "./summary-fields.ts";
 import { assetPath } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
@@ -156,7 +157,7 @@ const catalogSources = await Promise.all([
 ]);
 
 // Document every upstream column, including additions made by the publisher.
-function sourceSchema(columns: string[], publisher = "デジタル庁") {
+function sourceSchema(columns: readonly string[], publisher = "デジタル庁") {
   return {
     type: "object",
     description: publisher + "の CSV の1行。すべての列名と値を保持します。空欄は空文字です。",
@@ -595,9 +596,27 @@ await save("index.html", page("オープンデータ API | neglegere",
     ${portalDatasets.map(dataset => `<li><h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
   </ul>`));
 
+const summaries = new Map<string, { source: string; fields: readonly string[] }>();
+for (const dataset of datasets) {
+  const source = dataset.slug === "cities" ? "/v1/source/cities.json" : `/v1/${dataset.slug}.json`;
+  const fields = summaryFields[dataset.slug];
+  if (fields) summaries.set(dataset.slug, { source, fields });
+}
+for (const { kind, key, columns } of catalogSources) {
+  const fields = kind === "childcare-facilities" ? [key, ...summaryFields[kind]] : catalogSummaryFields(kind, key, columns);
+  if (fields.length) summaries.set(kind, { source: `/v1/${kind}.json`, fields });
+}
+for (const { kind } of businessSources) {
+  summaries.set(kind, { source: `/v1/${kind}.json`, fields: summaryFields[kind] });
+}
+await json("internal/business/summaries.json", Object.fromEntries(
+  [...summaries].map(([slug, config]) => [`/v1/${slug}/summary`, config]),
+));
+
 for (const dataset of portalDatasets) {
   if (selfHosted && "binding" in dataset) continue;
   const base = "apis/" + dataset.slug;
+  const summary = summaries.get(dataset.slug);
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
   const filesUrl = "binding" in dataset || catalogDatasets.some(entry => entry.slug === dataset.slug)
     ? `/v1/${dataset.slug}/metadata` : "";
@@ -607,17 +626,54 @@ for (const dataset of portalDatasets) {
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
+    <p>${summary
+      ? `<a href="/v1/${dataset.slug}/summary">主な項目の一覧</a> · <a href="${summary.source.slice(0, -5)}">原本の全項目</a>`
+      : "全件取得で原本の全項目を取得できます。"} </p>
     <p><a href="openapi">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
     <div id="swagger-ui"${"binding" in dataset ? " data-dataset-worker" : ""}></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   if (!("paths" in dataset)) continue;
+  let summaryExample: Record<string, string>[] | undefined;
+  if (summary) {
+    const index = JSON.parse(await readFile(join(out, summary.source), "utf8"));
+    const first = index.parts?.[0] as { path: string; start: number } | undefined;
+    const row = first ? JSON.parse(await readFile(join(out, first.path), "utf8"))[first.start] : index[0];
+    let record = row as Record<string, string>;
+    if (dataset.slug === "childcare-facilities") {
+      const meta = JSON.parse(await readFile(join(out, "v1/childcare-facilities/metadata.json"), "utf8")) as {
+        files: { id: number; schema: number }[];
+        schemas: { id: number; columns: string[] }[];
+      };
+      const file = meta.files.find(item => item.id === row.file);
+      const schema = meta.schemas.find(item => item.id === file?.schema);
+      if (!schema) throw new Error("Missing childcare summary example schema");
+      record = Object.fromEntries(schema.columns.map((column, index) => [column, row.values[index]]));
+    }
+    const required = dataset.slug === "childcare-facilities" ? ["事業所番号", "施設類型"] : summary.fields;
+    if (!required.every(field => typeof record[field] === "string")) throw new Error(`Missing summary column for ${dataset.slug}`);
+    summaryExample = [Object.fromEntries(summary.fields.filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]]))];
+  }
   await json(base + "/openapi", {
     openapi: "3.0.3",
     info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (notice || traversalExample) },
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
-    paths: withPagination(dataset.paths),
+    paths: withPagination({
+      ...dataset.paths,
+      ...(summary && {
+        [`/v1/${dataset.slug}/summary`]: officialDataOperation(
+          "識別子と主要項目の一覧を取得",
+          { type: "array", example: summaryExample, items: {
+            ...sourceSchema(summary.fields),
+            description: "原本の識別子と表示に必要な項目。",
+            required: dataset.slug === "childcare-facilities" ? ["事業所番号", "施設類型"] : summary.fields,
+          } },
+          [],
+          "原本順に一覧を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。原本の全項目を返す全件取得 API も利用できます。",
+        ),
+      }),
+    }),
     components: { schemas },
   });
 }

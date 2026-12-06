@@ -82,6 +82,7 @@ export async function paginateData(
     index?: (offset: number) => Promise<RangePage>;
     rows: (range: Range, start: number, count: number) => Promise<unknown[]>;
   },
+  project?: (row: unknown) => Json,
 ) {
   const query = new URL(request.url).searchParams;
   const limit = integer(query, "limit", defaultLimit);
@@ -101,7 +102,9 @@ export async function paginateData(
       const { rows, total } = await collectRows(document as unknown as RangePage, offset, limit, ranges.rows, ranges.index);
       selection = { total, available: rows.length, serialize: (count: number) => JSON.stringify(rows.slice(0, count)) };
     } else {
-      const selected = select(document, offset, limit);
+      const selected = project && Array.isArray(document)
+        ? { total: document.length, serialize: (count: number) => JSON.stringify(document.slice(offset, offset + count).map(project)) }
+        : select(document, offset, limit);
       selection = { ...selected, available: Math.min(limit, Math.max(0, selected.total - offset)) };
     }
   } catch (cause) {
@@ -134,13 +137,26 @@ export async function paginateData(
 }
 
 
-export function paginateAssets(request: Request, load: () => Promise<Response>, asset: (path: string) => Promise<Response>) {
+export async function paginateAssets(request: Request, load: () => Promise<Response>, asset: (path: string) => Promise<Response>) {
   let previousPath: string | undefined;
   let rows: unknown[] = [];
   const pathname = new URL(request.url).pathname;
   const childcareDetail = /^\/v1\/childcare-facilities\/lookup(?:\/[^/]+)?$/.test(pathname);
+  const summaryRoute = /^\/v1\/[a-z0-9-]+\/summary$/.test(pathname);
+  let summary: { source: string; fields: string[] } | undefined;
+  if (summaryRoute) {
+    const manifest = await asset("/internal/business/summaries.json");
+    if (!manifest.ok) return error("Data file not found", manifest.status);
+    summary = (await manifest.json() as Record<string, typeof summary>)[pathname];
+    if (!summary) return error("Data file not found", 404);
+  }
+  const project = summary && ((entry: unknown) => {
+    const row = entry as Record<string, Json>;
+    return Object.fromEntries(summary.fields.filter(field => Object.hasOwn(row, field)).map(field => [field, row[field]]));
+  });
+  const childcareSummary = pathname === "/v1/childcare-facilities/summary";
   let childcareColumns: Map<number, string[]> | undefined;
-  return paginateData(request, load, isCanonicalDataRequest(pathname) ? {
+  return paginateData(request, summary ? () => asset(summary.source) : load, isCanonicalDataRequest(pathname) ? {
     async rows({ path }, start, count) {
       if (path !== previousPath) {
         const response = await asset(path);
@@ -149,7 +165,7 @@ export function paginateAssets(request: Request, load: () => Promise<Response>, 
         previousPath = path;
       }
       const batch = rows.slice(start, start + count);
-      if (!childcareDetail) return batch;
+      if (!childcareDetail && !childcareSummary) return project ? batch.map(project) : batch;
       if (!childcareColumns) {
         const response = await asset("/v1/childcare-facilities/metadata.json");
         if (!response.ok) throw new Error("Missing childcare source columns");
@@ -164,8 +180,12 @@ export function paginateAssets(request: Request, load: () => Promise<Response>, 
         const row = entry as { file: number; values: string[] };
         const columns = childcareColumns!.get(row.file);
         if (columns?.length !== row.values.length) throw new Error("Childcare row does not match its source columns");
-        return { ...row, columns };
+        if (!childcareSummary) return { ...row, columns };
+        return Object.fromEntries(summary!.fields.flatMap(field => {
+          const index = columns.indexOf(field);
+          return index < 0 ? [] : [[field, row.values[index]]];
+        }));
       });
     },
-  } : undefined);
+  } : undefined, project);
 }
