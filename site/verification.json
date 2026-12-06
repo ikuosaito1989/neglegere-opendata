@@ -1,6 +1,6 @@
 {
-  "verifiedAt": "2026-12-06T00:11:11+00:00",
-  "buildHash": "7079a55c82d6fbef1bd6e3d330534eced8dbb2250be6fe68f7d2051b47a1a2ea",
+  "verifiedAt": "2026-12-06T00:57:49+00:00",
+  "buildHash": "c3a56d5d1081586ee427a1a26112c9a1741f350316d2dea346a2d3afe6fe59de",
   "tables": [
     {
       "slug": "monthly-balance-of-payments",
@@ -112,6 +112,34 @@
       "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpnet/sbp/s-4/6s-4-2.csv",
       "csvSha256": "f070301193bf9b8318c23ca837827cd84ddf0f372eafef67ec25cea892fcd1fa",
       "rowCount": 124,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "monthly-outward-direct-investment",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpfdi/fdi/6d-0-4.csv",
+      "csvSha256": "f899d635c7507892ba6cdf3782d6f6d298712958a02aaed5d03df4a168c8c103",
+      "rowCount": 397,
+      "httpPageRequests": 4
+    },
+    {
+      "slug": "monthly-inward-direct-investment",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpfdi/fdi/6d-1-4.csv",
+      "csvSha256": "d7f97ff4f48df601a3be82e4f052cc60d8800d76d77bd85f7855569200b95e53",
+      "rowCount": 397,
+      "httpPageRequests": 4
+    },
+    {
+      "slug": "monthly-outward-direct-investment-by-region",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpfdi/fdi/6d-2.csv",
+      "csvSha256": "7d45bd7153ed315d4b8ee9f9b91296e70ecb2f890b5bb779650c420ebe52feb8",
+      "rowCount": 194,
+      "httpPageRequests": 2
+    },
+    {
+      "slug": "monthly-inward-direct-investment-by-region",
+      "sourceUrl": "https://www.mof.go.jp/policy/international_policy/reference/balance_of_payments/bp_trend/bpfdi/fdi/6d-3.csv",
+      "csvSha256": "4bb2f16592ca8131aa44aefb96a98a21ada2b4ba0866f7a13e89ef3d50b1c94a",
+      "rowCount": 194,
       "httpPageRequests": 2
     }
   ]

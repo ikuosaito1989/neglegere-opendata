@@ -15,6 +15,11 @@ TABLES = tuple(
     f"{period}-{table}"
     for period in ("monthly", "quarterly", "annual", "fiscal-year")
     for table in ("balance-of-payments", "balance-of-services", "primary-income-balance", "financial-account")
+) + (
+    "monthly-outward-direct-investment",
+    "monthly-inward-direct-investment",
+    "monthly-outward-direct-investment-by-region",
+    "monthly-inward-direct-investment-by-region",
 )
 
 
