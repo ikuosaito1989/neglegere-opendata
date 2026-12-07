@@ -44,6 +44,11 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 }
 
 const catalogSources = await Promise.all([
+  buildCatalogData(out, "liquor-taxable-volumes"),
+  buildCatalogData(out, "special-designation-sake-taxable-volumes"),
+  buildCatalogData(out, "liquor-tax-amounts"),
+  buildCatalogData(out, "pollution-compensation-certified-patients"),
+  buildCatalogData(out, "environmental-radiation-daily-summary"),
   buildCatalogData(out, "renewable-energy-potential"),
   buildCatalogData(out, "municipal-renewable-energy"),
   buildCatalogData(out, "hands-free-travel-counters"),
@@ -350,7 +355,8 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
   const strings = { type: "array", items: { type: "string" } };
   const id = { type: "integer", minimum: 1 };
   const childcare = kind === "childcare-facilities";
-  const table = "tableCsv" in source;
+  const table = !key;
+  const example = "example" in source ? source.example : "";
   const model = table ? strings : childcare ? {
     type: "object", required: ["file", "事業所番号", "values"], additionalProperties: false,
     properties: { file: id, 事業所番号: { type: "string" }, values: strings },
@@ -373,10 +379,10 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base]: officialDataOperation("データを取得", rows),
       ...(table ? {} : {
         [base + "/lookup/{" + key + "}.json"]: officialDataOperation(key + "に一致する行を取得", detailRows, [
-          parameter(key, source.example),
+          parameter(key, example),
         ], `一覧から取得した行の「${key}」の値を指定します。`),
         [base + "/lookup"]: officialDataOperation(key + "に一致する行を取得", detailRows, [
-          { ...parameter(key, source.example), in: "query", allowEmptyValue: true },
+          { ...parameter(key, example), in: "query", allowEmptyValue: true },
         ], `一覧の「${key}」をそのまま指定します。空文字列も指定でき、該当行の全列を原本順に返します。`),
       }),
       ...(kind === "emergency-evacuation-sites" ? {
@@ -395,7 +401,7 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
         ]),
         [base + "/facility-types/{施設類型}.json"]: officialDataOperation("施設類型別の行を取得", rows, [parameter("施設類型", "保育所")]),
       } : {}),
-      [base + "/metadata.json"]: officialDataOperation(table ? "公式CSVの配布元と行数を取得" : "公式CSVのファイル名と列名を取得", {
+      [base + "/metadata.json"]: officialDataOperation(table ? "原本の配布元と行数を取得" : "公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
           jsonFiles: {
@@ -638,7 +644,7 @@ await save("verification/index.html", page(
   "/verification/", `
   <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
   <h1>データの検証結果</h1>
-  <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式CSVの照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
+  <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式原本の照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
   <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
   <ul class="verification-list">
     ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate, verifiedAt, verifiedDate }) => `<li id="${dataset.slug}">
