@@ -396,6 +396,13 @@ const catalogDatasets = catalogSources.map(({ kind, columns, source, key }) => {
       [base + "/metadata.json"]: officialDataOperation(table ? "公式CSVの配布元と行数を取得" : "公式CSVのファイル名と列名を取得", {
         type: "object",
         properties: {
+          jsonFiles: {
+            type: "array",
+            description: "全列を含む変換済みJSONのダウンロードURLを原本順に返します。",
+            items: { type: "object", required: ["url", "offset", "rowCount"], properties: {
+              url: { type: "string" }, offset: { type: "integer" }, rowCount: { type: "integer" },
+            } },
+          },
           ...(key ? { lookupKey: { type: "string" } } : {}),
           ...("notice" in source ? { notice: { type: "string" } } : {}),
           ...(childcare ? { schemas: { type: "array", items: { type: "object", properties: { id, columns: strings } } } } : {}),

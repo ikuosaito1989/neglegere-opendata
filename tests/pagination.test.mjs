@@ -164,3 +164,58 @@ test("Swagger orders complete data before detail and other operations", async ()
   const routes = { [catalog + "/metadata"]: {}, [catalog + "/lookup"]: {}, [catalog]: {} };
   assert.deepEqual(Object.keys(orderOperations(routes, catalog)), [catalog, catalog + "/lookup", catalog + "/metadata"]);
 });
+
+test("metadata links download complete JSON in index order", async () => {
+  const portal = (await import("../src/portal-worker.ts")).default;
+  const base = "/v1/schools";
+  const assets = {
+    [base + ".json"]: { parts: [
+      { path: base + "/pages/1.json", start: 1, count: 1 },
+      { path: base + "/pages/2.json", start: 0, count: 1 },
+    ] },
+    [base + "/metadata.json"]: { lookupKey: "code" },
+    [base + "/pages/1.json"]: [{ code: "skip" }, { code: "001", detail: "原本" }],
+    [base + "/pages/2.json"]: [{ code: "002", detail: "原本" }],
+  };
+  const env = { ASSETS: { async fetch(request) {
+    const asset = assets[new URL(request.url).pathname];
+    return asset ? Response.json(asset) : new Response(null, { status: 404 });
+  } } };
+  const get = path => portal.fetch(new Request("https://example.test" + path), env);
+  const metadata = await (await get(base + "/metadata")).json();
+  assert.equal(metadata.lookupKey, "code");
+  assert.deepEqual(metadata.jsonFiles, [
+    { url: base + "/download/1", offset: 0, rowCount: 1 },
+    { url: base + "/download/2", offset: 1, rowCount: 1 },
+  ]);
+  const files = await Promise.all(metadata.jsonFiles.map(file => get(file.url)));
+  assert.match(files[0].headers.get("Content-Disposition"), /attachment/);
+  assert.deepEqual((await Promise.all(files.map(file => file.json()))).flat(), [
+    { code: "001", detail: "原本" }, { code: "002", detail: "原本" },
+  ]);
+  assert.equal((await get(base + "/download/3")).status, 404);
+  assert.equal((await get(base + "/pages/1.json")).status, 404);
+});
+
+test("delegated dataset downloads use the worker's own data and metadata", async () => {
+  const portal = (await import("../src/portal-worker.ts")).default;
+  const worker = (await import("../src/worker.ts")).default;
+  const base = "/v1/parcels";
+  const row = { lg_code: "131016", prc_id: "001" };
+  const files = {
+    "/v1/metadata.json": { rowCount: 1 },
+    [base + ".json"]: { rowCount: 1, parts: [{ path: base + "/131016/1.json", start: 0, count: 1 }] },
+    [base + "/131016/1.json"]: [row],
+  };
+  const ASSETS = { async fetch(request) {
+    const data = files[new URL(request.url).pathname];
+    return data ? Response.json(data) : new Response(null, { status: 404 });
+  } };
+  const env = { PARCELS: { fetch: request => worker.fetch(request, { ASSETS }) } };
+  const metadata = await portal.fetch(new Request("https://example.test" + base + "/metadata"), env);
+  const body = await metadata.json();
+  assert.equal(body.rowCount, 1);
+  assert.deepEqual(body.jsonFiles, [{ url: base + "/download/1", offset: 0, rowCount: 1 }]);
+  const download = await portal.fetch(new Request("https://example.test" + body.jsonFiles[0].url), env);
+  assert.deepEqual(await download.json(), [row]);
+});

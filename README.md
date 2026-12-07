@@ -20,6 +20,8 @@ Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API に�
 
 一覧 API は、詳細取得に必要な原本キーと主要項目を返します。例えば `/v1/prefectures` は `lg_code` と `pref` を返し、その `lg_code` を `/v1/prefectures/{lg_code}` に指定すると原本の全項目を取得できます。詳細 API がないデータや項目が少ないデータは一覧で全項目を取得できます。各データセットの返却項目と取得例は OpenAPI を参照してください。
 
+変換済みの全件 JSON は、`/v1/{dataset}/metadata` の `jsonFiles` にある `url` から直接ダウンロードできます。各ファイルは全列を含みます。複数ある場合は `offset` 順に JSON 配列を結合すると原本順の全行になります。メタデータに `X-Next-Offset` がある場合は、その値を使って残りのリンクを取得できます。
+
 ## 元データの全件取得
 
 元 CSV の列・行・値は省略しません。全件 JSON は列名、配布時の行順、空文字、先頭のゼロ、有効期間にかかわらずすべてのレコードを維持します。原本 CSV は[デジタル庁のデータカタログ](https://dataset.address-br.digital.go.jp/)から取得できます。

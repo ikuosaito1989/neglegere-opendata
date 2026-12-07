@@ -1,3 +1,4 @@
+import { jsonDownload, metadataWithDownloads } from "./json-downloads.ts";
 import { loadRelatedRows } from "./row-ranges.ts";
 import { assetPath, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
@@ -33,7 +34,9 @@ createServer(async (incoming, outgoing) => {
     const load = (target: string) => loadBusinessData(target, asset, url.searchParams);
     const response = isJsonUrl(path) || isInternalPageRoute(path) ? new Response(null, { status: 404 })
       : isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
-      ? await paginateAssets(request, () => loadRelatedRows(assetPath(path), url.searchParams, load), asset)
+      ? await jsonDownload(path, asset, request.method) ?? await paginateAssets(request, () =>
+          path.endsWith("/metadata") ? metadataWithDownloads(path, asset)
+            : loadRelatedRows(assetPath(path), url.searchParams, load), asset)
       : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(request.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));

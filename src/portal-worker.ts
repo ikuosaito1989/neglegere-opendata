@@ -1,3 +1,4 @@
+import { jsonDownload, metadataWithDownloads } from "./json-downloads.ts";
 import { describeParameterSources } from "./parameter-sources.ts";
 import { loadRelatedRows, type RangePage } from "./row-ranges.ts";
 import { assetPath, canonicalResidenceSpec, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
@@ -23,7 +24,7 @@ async function datasetSpec(response: Response, sourceUrl: string, slug: string) 
 }
 
 export default {
-  fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
     if (isJsonUrl(url.pathname) || isInternalPageRoute(url.pathname)) return new Response(null, { status: 404 });
     const spec = /^\/apis\/([^/]+)\/openapi$/.exec(url.pathname);
@@ -42,8 +43,13 @@ export default {
         return service.fetch(new Request(target, request));
       };
       if (pathname === `/v1/${dataset.slug}/metadata`) {
-        return fetchWithLegacyFallback("/v1/metadata");
+        return service.fetch(request).then(async response => {
+          if (response.status !== 404) return response;
+          await response.body?.cancel();
+          return fetchWithLegacyFallback("/v1/metadata");
+        });
       }
+      if (/^\/download\/[1-9]\d*$/.test(pathname.slice(`/v1/${dataset.slug}`.length))) return service.fetch(request);
       if (spec) {
         const result = fetchWithLegacyFallback(pathname);
         return request.method === "GET" ? result.then(response => datasetSpec(response, dataset.source.url, dataset.slug)) : result;
@@ -95,6 +101,8 @@ export default {
     }
     const asset = (path: string) => env.ASSETS.fetch(new Request(new URL(path, url)));
     const path = assetPath(url.pathname);
-    return paginateAssets(request, () => loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset, url.searchParams)), asset);
+    return await jsonDownload(url.pathname, asset, request.method) ?? paginateAssets(request, () =>
+      url.pathname.endsWith("/metadata") ? metadataWithDownloads(url.pathname, asset)
+        : loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset, url.searchParams)), asset);
   },
 };
