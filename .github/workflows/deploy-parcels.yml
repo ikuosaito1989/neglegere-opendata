@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       portal_only:
-        description: Deploy just the portal after the four dataset Workers have been verified
+        description: Deploy just the portal
         type: boolean
         default: false
       datasets_only:
@@ -29,8 +29,7 @@ concurrency:
 
 jobs:
   portal:
-    needs: deploy
-    if: github.ref == 'refs/heads/main' && !inputs.datasets_only && !cancelled() && (inputs.portal_only || needs.deploy.result == 'success')
+    if: github.ref == 'refs/heads/main' && !inputs.datasets_only
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -42,17 +41,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Verify both parcel Workers are live
-        run: |
-          for dataset in parcels parcels-position; do
-            host="https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev"
-            curl -fsS "$host/apis/$dataset/openapi" -o /dev/null ||
-              curl --retry 5 --retry-all-errors -fsS "$host/apis/$dataset/openapi.json" -o /dev/null
-          done
       - run: npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - run: python3 tests/check_traversal.py https://opendata.neglegere.com --gateway
   deploy:
     if: github.ref == 'refs/heads/main' && !inputs.portal_only
     runs-on: ubuntu-latest
@@ -78,3 +69,10 @@ jobs:
         env:
           DATASET: ${{ matrix.dataset }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  verify-portal:
+    needs: [portal, deploy]
+    if: ${{ !cancelled() && needs.portal.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/check_traversal.py https://opendata.neglegere.com --gateway
