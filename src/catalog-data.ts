@@ -896,6 +896,17 @@ const catalogs = {
     description: "病院、診療所、歯科診療所、助産所、薬局の情報を施設IDで取得できます。",
     example: "0111010000010",
   },
+  "renewable-energy-potential": {
+    name: "再生可能エネルギー導入ポテンシャル",
+    url: "https://repos.env.go.jp/web/data/mounted_data#anchor-2",
+    publishedCsv: "https://repos.env.go.jp/web/potential_download/getintropotential",
+    publisher: "環境省",
+    terms: "https://repos.env.go.jp/web/help/question#anchor-3",
+    key: "市町村CD",
+    preambleRows: 0,
+    description: "全国の市町村別に、太陽光・風力・水力・地熱などの導入ポテンシャルを取得できます。",
+    example: "01100",
+  },
   "municipal-renewable-energy": {
     name: "自治体再エネ情報カルテ",
     url: "https://repos.env.go.jp/web/data/mounted_data#anchor-4",
@@ -1142,7 +1153,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, table || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, table || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: !table, relax_column_count: table || catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;

@@ -311,4 +311,5 @@ PCR検査実施人数の全件データは `/v1/covid-19-pcr-tested-persons`、�
 
 
 - 国土交通省の手ぶら観光カウンター情報は `/v1/hands-free-travel-counters` で取得できます。詳細は原本の `カウンターID` を使います。[公式CSV配布ページ](https://www.mlit.go.jp/seisakutokatsu/freight/seisakutokatsu_freight_tk1_000141.html)
+- 環境省の再生可能エネルギー導入ポテンシャルは `/v1/renewable-energy-potential` で取得できます。一覧の原本キー `市町村CD` を詳細取得に使用します。[公式CSV配布ページ](https://repos.env.go.jp/web/data/mounted_data#anchor-2)
 - 環境省の自治体再エネ情報カルテは `/v1/municipal-renewable-energy` で取得できます。詳細は一覧にある原本の5桁の `市町村コード` を使います。[公式CSV配布ページ](https://repos.env.go.jp/web/data/mounted_data#anchor-4)

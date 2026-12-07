@@ -44,6 +44,7 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 }
 
 const catalogSources = await Promise.all([
+  buildCatalogData(out, "renewable-energy-potential"),
   buildCatalogData(out, "municipal-renewable-energy"),
   buildCatalogData(out, "hands-free-travel-counters"),
   buildCatalogData(out, "schools"),
