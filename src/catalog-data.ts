@@ -896,6 +896,27 @@ const catalogs = {
     description: "病院、診療所、歯科診療所、助産所、薬局の情報を施設IDで取得できます。",
     example: "0111010000010",
   },
+  "municipal-renewable-energy": {
+    name: "自治体再エネ情報カルテ",
+    url: "https://repos.env.go.jp/web/data/mounted_data#anchor-4",
+    publishedCsv: "https://repos.env.go.jp/web/potential_download/getkarte",
+    publisher: "環境省",
+    terms: "https://repos.env.go.jp/web/help/question#anchor-3",
+    key: "市町村コード",
+    preambleRows: 0,
+    description: "全国の市町村別に再エネの導入ポテンシャル・導入実績・エネルギー需要を掲載したカルテです。",
+    example: "01100",
+  },
+  "hands-free-travel-counters": {
+    name: "手ぶら観光カウンター情報",
+    url: "https://www.mlit.go.jp/seisakutokatsu/freight/seisakutokatsu_freight_tk1_000141.html",
+    publisher: "国土交通省",
+    terms: "https://www.mlit.go.jp/common/001257323.pdf",
+    key: "カウンターID",
+    preambleRows: 0,
+    description: "全国の手ぶら観光カウンターの荷物預かり・配送情報です。廃止済みのカウンターも含みます。",
+    example: "0000000001",
+  },
   schools: {
     name: "学校コード",
     url: "https://www.mext.go.jp/b_menu/toukei/mext_01087.html",
@@ -1031,6 +1052,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       const input = await (link.endsWith(".zip") ? downloadArchive : downloadCsv)(url, work, 0);
       const lastModified = new Date(Date.UTC(Number(year), Number(month.normalize("NFKC")), 0)).toISOString().slice(0, 10);
       inputs = [{ ...input, lastModified }];
+    } else if (kind === "hands-free-travel-counters") {
+      const link = html.match(/href="([^"]*OD_\d{8}\.csv)"/i)?.[1];
+      if (!link) throw new Error("Could not find the official hands-free travel counter CSV");
+      inputs = [await downloadCsv(new URL(link, catalog.url).href, work, 0)];
     } else if (kind === "schools") {
       const current = html.split("過去の学校コード一覧");
       if (current.length < 2) throw new Error("Could not distinguish the current school-code release");
@@ -1117,7 +1142,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, table || positional || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, table || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: !table, relax_column_count: table || catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;

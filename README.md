@@ -306,3 +306,7 @@ PCR検査実施人数の全件データは `/v1/covid-19-pcr-tested-persons`、�
 | 特殊地域 | `/v1/annual-special-area-trade` | `/v1/monthly-special-area-trade` |
 | EU | `/v1/annual-eu-trade` | `/v1/monthly-eu-trade` |
 | ASEAN | `/v1/annual-asean-trade` | `/v1/monthly-asean-trade` |
+
+
+- 国土交通省の手ぶら観光カウンター情報は `/v1/hands-free-travel-counters` で取得できます。詳細は原本の `カウンターID` を使います。[公式CSV配布ページ](https://www.mlit.go.jp/seisakutokatsu/freight/seisakutokatsu_freight_tk1_000141.html)
+- 環境省の自治体再エネ情報カルテは `/v1/municipal-renewable-energy` で取得できます。詳細は一覧にある原本の5桁の `市町村コード` を使います。[公式CSV配布ページ](https://repos.env.go.jp/web/data/mounted_data#anchor-4)

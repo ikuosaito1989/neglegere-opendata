@@ -48,6 +48,11 @@ JMA_SOURCES = {
 }
 
 
+CATALOG_SOURCES = {
+    "hands-free-travel-counters": "https://www.mlit.go.jp/seisakutokatsu/freight/content/",
+    "municipal-renewable-energy": "https://repos.env.go.jp/web/potential_download/getkarte",
+}
+
 CUSTOMS_SOURCES = {
     "annual-world-trade": "https://www.customs.go.jp/toukei/suii/html/data/d41ca.csv",
     "monthly-world-trade": "https://www.customs.go.jp/toukei/suii/html/data/d41ma.csv",
@@ -130,18 +135,23 @@ def verify(slug):
     parsed = urlparse(source_url)
     if slug in JMA_SOURCES:
         require(source_url == JMA_SOURCES[slug], "Unexpected JMA CSV URL")
+    elif slug in CATALOG_SOURCES:
+        source = CATALOG_SOURCES[slug]
+        require(source_url == source if slug == "municipal-renewable-energy" else
+                source_url.startswith(source) and source_url.removeprefix(source).removesuffix(".csv").removeprefix("OD_").isdigit(),
+                "Unexpected official catalog CSV URL")
     elif slug in CUSTOMS_SOURCES:
         require(source_url == CUSTOMS_SOURCES[slug], "Unexpected Customs CSV URL")
     else:
         require(parsed.scheme == "https" and parsed.netloc == "www.mof.go.jp", "Unexpected CSV origin")
     original = fetch(source_url)[0]
     expected = list(csv.reader(io.StringIO(original.decode("cp932"), newline=""), strict=True))
-    if slug in JMA_SOURCES:
+    if slug in JMA_SOURCES or slug in CATALOG_SOURCES:
         header, *records = expected
         require(metadata["columns"] == header, "CSV columns differ")
         expected = [dict(zip(header, record, strict=True)) for record in records]
     rows, requests = fetch_rows(base, len(expected))
-    if rows != expected and slug in JMA_SOURCES:
+    if rows != expected and (slug in JMA_SOURCES or slug in CATALOG_SOURCES):
         key = document(base + "/metadata")["lookupKey"]
         groups = defaultdict(list)
         for row in expected:
@@ -177,7 +187,7 @@ def verify(slug):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    datasets = TABLES + tuple(JMA_SOURCES) + tuple(CUSTOMS_SOURCES)
+    datasets = TABLES + tuple(JMA_SOURCES) + tuple(CUSTOMS_SOURCES) + tuple(CATALOG_SOURCES)
     parser.add_argument("tables", nargs="*", choices=datasets)
     args = parser.parse_args()
     before = document("/v1/metadata")["buildHash"]

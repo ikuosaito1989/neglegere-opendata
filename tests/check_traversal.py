@@ -132,7 +132,7 @@ for dataset in ("towns", "towns-fullset", "towns-position", "town-postal-codes",
         assert source_row in matches and all(row["post_code"] == post_code for row in matches)
 
 
-catalogs = [("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
+catalogs = [("municipal-renewable-energy", "市町村コード"), ("hands-free-travel-counters", "カウンターID"), ("schools", "学校コード"), ("fertilizers", "登録番号"), ("medical", "ID"),
             ("emergency-evacuation-sites", "共通ID"), ("designated-shelters", "共通ID"),
             ("care-providers", "No"), ("community-gathering-places", "市区町村コード"), ("municipal-open-data", "団体コード"), ("isil", "ISIL"),
             ("occupation-classification", "分類コード"),

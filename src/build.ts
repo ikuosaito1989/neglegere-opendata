@@ -43,6 +43,8 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 }
 
 const catalogSources = await Promise.all([
+  buildCatalogData(out, "municipal-renewable-energy"),
+  buildCatalogData(out, "hands-free-travel-counters"),
   buildCatalogData(out, "schools"),
   buildCatalogData(out, "fertilizers"),
   buildCatalogData(out, "medical"),
@@ -552,8 +554,10 @@ const verificationEntries = await Promise.all(portalDatasets.map(async dataset =
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
   const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
-  const csvUrl = built && ("tableCsv" in built.source ? built.source.tableCsv
-    : "observationCsv" in built.source ? built.source.observationCsv : undefined);
+  const csvUrl = built && record
+    ? (JSON.parse(await readFile(join(out, "v1", dataset.slug, "metadata.json"), "utf8")) as { files: { url: string }[] })
+        .files.find(file => file.url === record.sourceUrl)?.url
+    : undefined;
   const current = !!record && !!built && record.sourceUrl === csvUrl && sourceHash === built.hash;
   const index = delegate ? null : JSON.parse(await readFile(join(out, assetPath(indexPath)), "utf8"));
   const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;

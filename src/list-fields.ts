@@ -11,6 +11,8 @@ export const listFields: Readonly<Record<string, readonly string[]>> = {
   "address-blocks": ["lg_code", "machiaza_id", "blk_id", "blk_num"],
   "address-blocks-position": ["lg_code", "machiaza_id", "blk_id", "rep_lon", "rep_lat"],
   corporations: ["corporateNumber", "name", "prefectureName", "cityName"],
+  "municipal-renewable-energy": ["都道府県コード", "都道府県", "市町村"],
+  "hands-free-travel-counters": ["カウンター名称（日本語）", "廃止フラグ"],
   schools: ["学校名", "学校種", "都道府県番号"],
   fertilizers: ["肥料の名称"],
   medical: ["正式名称", "名称", "診療科目コード", "診療科目名", "機関区分", "都道府県コード", "市区町村コード"],

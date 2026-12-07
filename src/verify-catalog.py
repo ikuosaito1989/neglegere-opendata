@@ -52,7 +52,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     positional = dataset == "childcare-facilities"
     table = not key
     cp932 = table or positional or dataset in (
-        "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
+        "municipal-renewable-energy", "hands-free-travel-counters", "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
         "weather-maximum-snow-depth", "weather-24-hour-snowfall",
