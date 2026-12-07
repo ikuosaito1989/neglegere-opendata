@@ -666,19 +666,6 @@ await json("verification/coverage", verificationEntries.map(({ dataset, indexPat
 })));
 await copyFile("site/verification.json", join(out, "verification/result"));
 
-await save("index.html", page("オープンデータ API | neglegere",
-  "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
-  <h1>オープンデータ API</h1>
-  <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
-  <p><a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
-  ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
-    <h2>${publisher}</h2>
-    <a href="${publisherUrls[publisher] ?? group[0].source.url}">${publisher}の公式サイト</a>
-    <ul class="catalog">
-      ${group.map(dataset => `<li><h3><a href="/apis/${dataset.slug}/">${dataset.title}</a></h3><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
-    </ul>
-  </section>`).join("\n")}`));
-
 const listProjections = new Map<string, { source: string; fields: readonly string[]; required: readonly string[] }>();
 for (const dataset of datasets) {
   const source = dataset.slug === "cities" ? "/v1/source/cities.json" : `/v1/${dataset.slug}.json`;
@@ -700,6 +687,10 @@ await json("internal/business/list-fields.json", Object.fromEntries(
   [...listProjections.values()].map(({ source, fields }) => [source.slice(0, -5), fields]),
 ));
 
+// The dedicated dataset Workers each publish a nationwide list, municipal list and metadata.
+const apiPaths = new Set(residenceDatasets.flatMap(({ slug }) =>
+  ["", "/{lg_code}", "/metadata"].map(suffix => `/v1/${slug}${suffix}`),
+));
 for (const dataset of portalDatasets) {
   if (selfHosted && "binding" in dataset) continue;
   const base = "apis/" + dataset.slug;
@@ -742,12 +733,7 @@ for (const dataset of portalDatasets) {
     if (!required.every(field => typeof record[field] === "string")) throw new Error(`Missing list column for ${dataset.slug}`);
     listExample = [Object.fromEntries(projection.fields.filter(field => Object.hasOwn(record, field)).map(field => [field, record[field]]))];
   }
-  await json(base + "/openapi", {
-    openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (notice || traversalExample) },
-    externalDocs: { description: "公式データ配布元", url: dataset.source.url },
-    servers: [{ url: "/" }],
-    paths: withPagination(orderOperations({
+  const paths = withPagination(orderOperations({
       [filesUrl + ".json"]: metadataOperation(),
       ...Object.fromEntries(Object.entries(dataset.paths).filter(([path]) => !projection || assetPath(path) !== projection.source)),
       ...(projection && {
@@ -762,10 +748,34 @@ for (const dataset of portalDatasets) {
           "原本順に一覧を返します。複数の原本形式がある場合は、各行の原本に含まれる項目を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。",
         ),
       }),
-    }, dataset.slug === "cities" ? "/v1/source/cities" : `/v1/${dataset.slug}`, !!projection)),
+    }, dataset.slug === "cities" ? "/v1/source/cities" : `/v1/${dataset.slug}`, !!projection));
+  for (const path of Object.keys(paths)) apiPaths.add(path);
+  await json(base + "/openapi", {
+    openapi: "3.0.3",
+    info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (notice || traversalExample) },
+    externalDocs: { description: "公式データ配布元", url: dataset.source.url },
+    servers: [{ url: "/" }],
+    paths,
     components: { schemas },
   });
 }
+
+const generatedAt = new Date().toISOString();
+const updatedDate = new Intl.DateTimeFormat("ja-JP", { dateStyle: "long", timeZone: "Asia/Tokyo" })
+  .format(new Date(generatedAt));
+await save("index.html", page("オープンデータ API | neglegere",
+  "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
+  <h1>オープンデータ API</h1>
+  <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
+  <p>API化したデータセット <strong>${portalDatasets.length.toLocaleString("ja-JP")}件</strong> · APIエンドポイント <strong>${apiPaths.size.toLocaleString("ja-JP")}件</strong> · 最終更新日 <time datetime="${generatedAt}">${updatedDate}</time></p>
+  <p><a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
+  ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
+    <h2>${publisher}</h2>
+    <a href="${publisherUrls[publisher] ?? group[0].source.url}">${publisher}の公式サイト</a>
+    <ul class="catalog">
+      ${group.map(dataset => `<li><h3><a href="/apis/${dataset.slug}/">${dataset.title}</a></h3><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
+    </ul>
+  </section>`).join("\n")}`));
 
 for (const file of ["styles.css", "swagger-init.js", "_headers", "ogp.png"]) {
   await copyFile(join("site", file), join(out, file));
@@ -812,6 +822,6 @@ const hash = await fingerprint(out);
 await json("v1/metadata.json", {
   ...JSON.parse(await readFile(join(out, "v1/metadata.json"), "utf8")),
   buildHash: hash,
-  generatedAt: new Date().toISOString(),
+  generatedAt,
 });
 console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows, " + cityPositionSource.rows.length + " city positions, " + postalSource.rowCount + " postal rows, " + blockSource.rowCount + " block rows, " + blockPositionSource.rowCount + " block position rows (" + hash + ")");
