@@ -581,6 +581,23 @@ for (const dataset of datasets) {
 }
 
 const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
+const publisherUrls: Record<string, string> = {
+  "デジタル庁": "https://www.digital.go.jp/",
+  "国税庁": "https://www.nta.go.jp/",
+  "内閣府": "https://www.cao.go.jp/",
+  "厚生労働省": "https://www.mhlw.go.jp/",
+  "国土交通省": "https://www.mlit.go.jp/",
+  "国土地理院": "https://www.gsi.go.jp/",
+  "国立国会図書館": "https://www.ndl.go.jp/",
+  "文部科学省": "https://www.mext.go.jp/",
+  "気象庁": "https://www.jma.go.jp/",
+  "環境省": "https://www.env.go.jp/",
+  "福祉医療機構": "https://www.wam.go.jp/",
+  "総務省（e-Stat）": "https://www.e-stat.go.jp/",
+  "財務省": "https://www.mof.go.jp/",
+  "財務省税関": "https://www.customs.go.jp/",
+  "農林水産省": "https://www.maff.go.jp/",
+};
 const publisherGroups = new Map<string, typeof portalDatasets>();
 for (const dataset of portalDatasets) {
   const publisher = dataset.source.publisher;
@@ -656,6 +673,7 @@ await save("index.html", page("オープンデータ API | neglegere",
   <p><a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
   ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
     <h2>${publisher}</h2>
+    <a href="${publisherUrls[publisher] ?? group[0].source.url}">${publisher}の公式サイト</a>
     <ul class="catalog">
       ${group.map(dataset => `<li><h3><a href="/apis/${dataset.slug}/">${dataset.title}</a></h3><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
     </ul>
