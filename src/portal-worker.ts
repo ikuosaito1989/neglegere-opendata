@@ -1,3 +1,4 @@
+import { describeParameterSources } from "./parameter-sources.ts";
 import { loadRelatedRows, type RangePage } from "./row-ranges.ts";
 import { assetPath, canonicalResidenceSpec, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
 import { loadBusinessData } from "./business-lookup.ts";
@@ -11,6 +12,9 @@ type Env = { ASSETS: Fetcher } & Record<(typeof residenceDatasets)[number]["bind
 async function datasetSpec(response: Response, sourceUrl: string, slug: string) {
   if (!response.ok) return response;
   const spec = canonicalResidenceSpec(await response.json(), slug);
+  for (const [path, { get }] of Object.entries(spec.paths)) {
+    if (get.parameters) get.parameters = describeParameterSources(path, get.parameters);
+  }
   if (spec.externalDocs) return Response.json(spec, { headers: { "Access-Control-Allow-Origin": "*" } });
   return Response.json({
     ...spec,

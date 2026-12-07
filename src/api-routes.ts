@@ -25,6 +25,7 @@ export function isInternalPageRoute(path: string) {
 
 export function canonicalResidenceSpec(spec: {
   paths?: Record<string, { get: {
+    parameters?: { name?: string; in?: string; description?: string; schema?: { description?: string } }[];
     summary?: string;
     description?: string;
     responses: Record<string, { content?: Record<string, { schema?: object }> }>;

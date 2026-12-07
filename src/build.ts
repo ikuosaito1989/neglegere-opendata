@@ -628,6 +628,7 @@ for (const dataset of portalDatasets) {
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
+    ${dataset.slug === "community-gathering-places" ? '<p><a href="/v1/source/cities">市区町村一覧 API</a> の <code>lg_code</code> を、市区町村コードとして指定します。</p>' : ""}
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
     <p>${projection

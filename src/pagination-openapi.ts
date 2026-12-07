@@ -1,3 +1,4 @@
+import { describeParameterSources } from "./parameter-sources.ts";
 import { apiPath } from "./api-routes.ts";
 
 const parameters = [
@@ -36,7 +37,7 @@ export function withPagination(paths: object) {
   return Object.fromEntries(Object.entries(paths).map(([path, { get }]) => [apiPath(path), {
     get: {
       ...get,
-      parameters: [...(get.parameters ?? []), ...parameters],
+      parameters: [...describeParameterSources(apiPath(path), get.parameters ?? []), ...parameters],
       responses: {
         ...get.responses,
         "200": {

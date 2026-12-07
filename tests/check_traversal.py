@@ -171,6 +171,12 @@ for dataset, key in catalogs:
     definition = get("/apis/" + dataset + "/openapi")
     operation = definition["paths"][base + "/lookup/{" + key + "}"]["get"]
     assert operation["parameters"][0]["name"] == key
+    description = operation["parameters"][0]["description"]
+    assert "](/v1/" in description and (key in description or "lg_code" in description), dataset
+    if dataset == "community-gathering-places":
+        assert "](/v1/source/cities)" in description
+        assert get("/v1/cities/012033")[0]["lg_code"] == "012033"
+        assert get(base + "/lookup?" + urlencode({key: "012033"}))
     page, total = sample(base, 500)
     metadata = get(base + "/metadata")
     assert sum(file["count"] for file in metadata["files"]) == total
