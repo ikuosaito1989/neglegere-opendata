@@ -542,12 +542,11 @@ for (const dataset of portalDatasets) {
 const verification = JSON.parse(await readFile("site/verification.json", "utf8")) as {
   verifiedAt: string;
   buildHash: string;
-  tables: { slug: string; sourceUrl: string; csvSha256: string; rowCount: number; httpPageRequests: number }[];
+  tables: { slug: string; sourceUrl: string; csvSha256: string; rowCount: number; httpPageRequests: number; verifiedAt?: string; buildHash?: string }[];
 };
-const verifiedAt = new Date(verification.verifiedAt);
-const verifiedDate = new Intl.DateTimeFormat("ja-JP", {
+const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
-}).format(verifiedAt);
+});
 const verificationEntries = await Promise.all(portalDatasets.map(async dataset => {
   const delegate = "binding" in dataset;
   const indexPath = dataset.slug === "cities" ? "/v1/source/cities" : `/v1/${dataset.slug}`;
@@ -561,7 +560,9 @@ const verificationEntries = await Promise.all(portalDatasets.map(async dataset =
   const current = !!record && !!built && record.sourceUrl === csvUrl && sourceHash === built.hash;
   const index = delegate ? null : JSON.parse(await readFile(join(out, assetPath(indexPath)), "utf8"));
   const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
-  return { dataset, indexPath, delegate, rowCount, record, current };
+  const verifiedAt = new Date(record?.verifiedAt ?? verification.verifiedAt);
+  const verifiedDate = verificationDateFormat.format(verifiedAt);
+  return { dataset, indexPath, delegate, rowCount, record, current, verifiedAt, verifiedDate };
 }));
 
 await save("verification/index.html", page(
@@ -573,7 +574,7 @@ await save("verification/index.html", page(
   <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式CSVの照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
   <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
   <ul class="verification-list">
-    ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate }) => `<li id="${dataset.slug}">
+    ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate, verifiedAt, verifiedDate }) => `<li id="${dataset.slug}">
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
       <p><strong>ビルド時の原本照合</strong> ${delegate
         ? `配信Workerで照合済み · <a href="/v1/${dataset.slug}/metadata">行数・データハッシュ・生成日時</a>`
@@ -594,7 +595,7 @@ await json("verification/coverage", verificationEntries.map(({ dataset, indexPat
     rowCount,
     metadataPath: delegate ? `/v1/${dataset.slug}/metadata` : "/v1/metadata",
   },
-  productionVerification: record ? { ...record, verifiedAt: verification.verifiedAt, currentSource: current } : null,
+  productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash, currentSource: current } : null,
 })));
 await copyFile("site/verification.json", join(out, "verification/result"));
 

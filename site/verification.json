@@ -463,6 +463,24 @@
       "csvSha256": "7808ed5b335f18f8efc970ffff0ed1bc4842adffd7e32e1d4a59eb902be01ff9",
       "rowCount": 580,
       "httpPageRequests": 6
+    },
+    {
+      "slug": "hands-free-travel-counters",
+      "sourceUrl": "https://www.mlit.go.jp/seisakutokatsu/freight/content/OD_20260820.csv",
+      "csvSha256": "80d140d672139f4ba1eabc840fad85b70f97b6126e184f8e37ca6e12d82c83ac",
+      "rowCount": 2031,
+      "httpPageRequests": 748,
+      "verifiedAt": "2026-12-07T02:04:47+00:00",
+      "buildHash": "98feaa9d0b016c0f6e67e0cc00a54f49cd5036850c1ba9c3cc9f257d97b804d9"
+    },
+    {
+      "slug": "municipal-renewable-energy",
+      "sourceUrl": "https://repos.env.go.jp/web/potential_download/getkarte",
+      "csvSha256": "f8efd87a739203f981ed6976d2fbd8b4705372af700b992bb5ba4ccfbdbcbace",
+      "rowCount": 1741,
+      "httpPageRequests": 1759,
+      "verifiedAt": "2026-12-07T02:04:47+00:00",
+      "buildHash": "98feaa9d0b016c0f6e67e0cc00a54f49cd5036850c1ba9c3cc9f257d97b804d9"
     }
   ]
 }
