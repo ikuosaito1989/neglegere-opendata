@@ -48,6 +48,13 @@ export default {
       };
       if (pathname === `/v1/${dataset.slug}/metadata`) {
         return service.fetch(request).then(async response => {
+          if (response.ok && request.method === "GET") {
+            const metadata = await response.json() as { jsonFiles?: { url: string }[] };
+            for (const file of metadata.jsonFiles ?? []) {
+              file.url = new URL(new URL(file.url, url).pathname, url).href;
+            }
+            return Response.json(metadata, { headers: response.headers });
+          }
           if (response.status !== 404) return response;
           await response.body?.cancel();
           return fetchWithLegacyFallback("/v1/metadata");
@@ -106,7 +113,7 @@ export default {
     const asset = (path: string) => env.ASSETS.fetch(new Request(new URL(path, url)));
     const path = assetPath(url.pathname);
     return await jsonDownload(url.pathname, asset, request.method) ?? paginateAssets(request, () =>
-      url.pathname.endsWith("/metadata") ? metadataWithDownloads(url.pathname, asset)
+      url.pathname.endsWith("/metadata") ? metadataWithDownloads(url, asset)
         : loadRelatedRows(path, url.searchParams, target => loadBusinessData(target, asset, url.searchParams)), asset);
   },
 };

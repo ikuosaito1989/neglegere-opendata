@@ -76,7 +76,60 @@ const customsTradeSeries = {
   notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
 };
 
+const liquorTaxSource = {
+  url: "https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/01.htm",
+  terms: "https://www.nta.go.jp/chuijiko/copy.htm",
+  publisher: "国税庁",
+  key: "",
+  preambleRows: 0,
+  notice: "国税庁「酒のしおり」の各公開版のExcel（XLSX）時系列表を neglegere がJSONに変換しています。見出し、注記、空欄を含むセルの値をシートの順に返します。",
+};
+const pollutionCatalog = "https://data.e-gov.go.jp/data/dataset/bc543687-e1d5-4461-8776-5dd971cee55b";
+const radiationCatalog = "https://data.e-gov.go.jp/data/dataset/env_20140904_0079";
+
 const catalogs = {
+  "liquor-taxable-volumes": {
+    ...liquorTaxSource,
+    name: "酒類課税数量の推移表",
+    description: "国税局分と税関分を合計した、酒類の課税数量の推移表です。",
+    tableWorkbook: "酒類課税数量の推移表（国税局分及び税関分の合計）",
+  },
+  "special-designation-sake-taxable-volumes": {
+    ...liquorTaxSource,
+    name: "特定名称酒のタイプ別課税移出数量の推移表",
+    description: "国税局分の特定名称酒について、タイプ別の課税移出数量の推移を取得できます。",
+    tableWorkbook: "特定名称酒のタイプ別課税移出数量",
+  },
+  "liquor-tax-amounts": {
+    ...liquorTaxSource,
+    name: "酒税課税額の推移表",
+    description: "国税局分と税関分を合計した、酒税課税額の推移表です。",
+    tableWorkbook: "酒税課税額の推移表（国税局分及び税関分の合計）",
+  },
+  "pollution-compensation-certified-patients": {
+    name: "公害健康被害補償制度 現存被認定者数",
+    description: "公害健康被害補償制度の現存被認定者数を、政府データカタログの公開年度分まとめて取得できます。",
+    url: pollutionCatalog,
+    terms: "https://data.e-gov.go.jp/info/terms",
+    publisher: "環境省",
+    key: "全国地方公共団体コード",
+    preambleRows: 0,
+    csvPackage: "bc543687-e1d5-4461-8776-5dd971cee55b",
+    example: "121002",
+    notice: "環境省の公開CSVを neglegere がJSONに変換しています。年度別原本の行範囲はメタデータで確認できます。",
+  },
+  "environmental-radiation-daily-summary": {
+    name: "環境放射線の一日の最小値・最大値・平均値",
+    description: "環境放射線等モニタリングの全国観測地点について、公開されている直近7日分の日別集計です。",
+    url: radiationCatalog,
+    terms: "https://www.env.go.jp/mail.html",
+    publisher: "環境省",
+    key: "",
+    preambleRows: 0,
+    csvPackage: "env_20140904_0079",
+    notice: "環境省の公開CSVを neglegere がJSONに変換しています。観測日は原本の各表の先頭行にあります。",
+  },
+
   "occupation-classification": {
     ...estatClassification,
     url: "https://www.e-stat.go.jp/classifications/terms/20",
@@ -896,6 +949,17 @@ const catalogs = {
     description: "病院、診療所、歯科診療所、助産所、薬局の情報を施設IDで取得できます。",
     example: "0111010000010",
   },
+  "renewable-energy-potential": {
+    name: "再生可能エネルギー導入ポテンシャル",
+    url: "https://repos.env.go.jp/web/data/mounted_data#anchor-2",
+    publishedCsv: "https://repos.env.go.jp/web/potential_download/getintropotential",
+    publisher: "環境省",
+    terms: "https://repos.env.go.jp/web/help/question#anchor-3",
+    key: "市町村CD",
+    preambleRows: 0,
+    description: "全国の市町村別に、太陽光・風力・水力・地熱などの導入ポテンシャルを取得できます。",
+    example: "01100",
+  },
   "municipal-renewable-energy": {
     name: "自治体再エネ情報カルテ",
     url: "https://repos.env.go.jp/web/data/mounted_data#anchor-4",
@@ -945,6 +1009,25 @@ async function checkedFetch(url: string) {
   return response;
 }
 
+async function loadLiquorEditionPages() {
+  const archive = await (await checkedFetch(liquorTaxSource.url)).text();
+  const editions = [...new Set(Array.from(archive.matchAll(
+    /href="(\/taxes\/sake\/shiori-gaikyo\/shiori\/\d{4}\/[^"]+\.htm)"/gi),
+    match => match[1]))].sort();
+  const pages: { editionUrl: URL; html: string }[] = [];
+  for (const edition of editions) {
+    const editionUrl = new URL(edition, liquorTaxSource.url);
+    const response = await checkedFetch(editionUrl.href);
+    pages.push({ editionUrl, html: new TextDecoder("shift_jis").decode(await response.arrayBuffer()) });
+  }
+  return pages;
+}
+
+let liquorEditions: ReturnType<typeof loadLiquorEditionPages> | undefined;
+function liquorEditionPages() {
+  return liquorEditions ??= loadLiquorEditionPages();
+}
+
 type Input = { url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadCsv(url: string, work: string, i: number): Promise<Input> {
@@ -979,13 +1062,39 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
     const positional = kind === "childcare-facilities";
     if (positional) {
       inputs = await downloadChildcare(work);
+    } else if ("tableWorkbook" in catalog) {
+      const urls = (await liquorEditionPages()).flatMap(({ editionUrl, html }) =>
+        html.split(/\r?\n/).filter(line =>
+          line.replaceAll("(", "（").replaceAll(")", "）").includes(catalog.tableWorkbook))
+          .flatMap(line => Array.from(line.matchAll(/href="([^"]+\.xlsx)"/gi),
+            match => new URL(match[1], editionUrl).href)));
+      if (!urls.length) throw new Error(`No matching official XLSX tables: ${kind}`);
+      inputs = await Promise.all([...new Set(urls)].map(async (url, i) => {
+        const workbook = await downloadCsv(url, work, i);
+        const path = join(work, `worksheet-${i}.utf8.csv`);
+        await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path]);
+        return { ...workbook, path, filename: `${new URL(url).pathname.split("/").at(-3)}/${workbook.filename}` };
+      }));
+    } else if ("csvPackage" in catalog) {
+      const api = new URL("https://data.e-gov.go.jp/data/api/3/action/package_show");
+      api.searchParams.set("id", catalog.csvPackage);
+      const listing = await (await checkedFetch(api.href)).json() as {
+        success: boolean;
+        result: { resources: { format: string; url: string }[] };
+      };
+      const urls = (listing.success ? listing.result.resources : []).filter(resource => resource.format.toUpperCase() === "CSV")
+        .map(resource => resource.url);
+      if (!listing.success || !urls.length || new Set(urls).size !== urls.length) {
+        throw new Error(`Invalid official CSV catalog: ${catalog.url}`);
+      }
+      inputs = await Promise.all(urls.map((url, i) => downloadCsv(url, work, i)));
     } else if ("tableCsv" in catalog) {
       inputs = [await downloadCsv(catalog.tableCsv, work, 0)];
     } else if ("publishedCsv" in catalog) {
@@ -1096,7 +1205,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     }
 
     const prefix = `v1/${kind}`;
-    const table = "tableCsv" in catalog;
+    const table = !catalog.key;
     const pageSize = positional ? childcarePageRows : businessPageRows;
     const parts: { path: string; start: number; count: number }[] = [];
     const files: { filename: string; url: string; preamble: string[][]; columns: string[]; start: number; count: number }[] = [];
@@ -1142,7 +1251,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, table || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") ? "utf-8" : table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({ skip_empty_lines: !table, relax_column_count: table || catalog.preambleRows > 0 });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;

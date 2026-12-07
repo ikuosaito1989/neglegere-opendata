@@ -311,4 +311,16 @@ PCR検査実施人数の全件データは `/v1/covid-19-pcr-tested-persons`、�
 
 
 - 国土交通省の手ぶら観光カウンター情報は `/v1/hands-free-travel-counters` で取得できます。詳細は原本の `カウンターID` を使います。[公式CSV配布ページ](https://www.mlit.go.jp/seisakutokatsu/freight/seisakutokatsu_freight_tk1_000141.html)
+- 環境省の再生可能エネルギー導入ポテンシャルは `/v1/renewable-energy-potential` で取得できます。一覧の原本キー `市町村CD` を詳細取得に使用します。[公式CSV配布ページ](https://repos.env.go.jp/web/data/mounted_data#anchor-2)
 - 環境省の自治体再エネ情報カルテは `/v1/municipal-renewable-energy` で取得できます。詳細は一覧にある原本の5桁の `市町村コード` を使います。[公式CSV配布ページ](https://repos.env.go.jp/web/data/mounted_data#anchor-4)
+
+
+国税庁「[酒のしおり](https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/01.htm)」から、各版の該当するXLSXで公開されている表を収録します。見出し・注記・空欄も含むセル配列を返し、版ごとの取得位置と原本URLは各APIの `/metadata` に掲載します。
+
+- 酒類課税数量の推移表（国税局・税関合計）: `/v1/liquor-taxable-volumes`
+- 特定名称酒のタイプ別課税移出数量の推移表（国税局分）: `/v1/special-designation-sake-taxable-volumes`
+- 酒税課税額の推移表（国税局・税関合計）: `/v1/liquor-tax-amounts`
+
+環境省の公害健康被害補償制度の現存被認定者数は `/v1/pollution-compensation-certified-patients` で取得できます。一覧の `全国地方公共団体コード` を詳細取得に指定します。[公式配布元](https://data.e-gov.go.jp/data/dataset/bc543687-e1d5-4461-8776-5dd971cee55b)
+
+環境省の環境放射線モニタリングの日別集計は `/v1/environmental-radiation-daily-summary` で取得できます。直近7日の日別CSVを収録し、日付と列見出しもセル配列に含めます。[公式配布元](https://data.e-gov.go.jp/data/dataset/env_20140904_0079)

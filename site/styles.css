@@ -14,11 +14,12 @@ a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline
 .shell { width: min(100% - 2rem, 68rem); margin-inline: auto; }
 header { background: #171717; color: #fff; padding-block: .85rem; }
 .brand { text-decoration: none; font-weight: 750; }
-.brand span { margin-inline-start: .3rem; color: #e2e2e2; font-weight: 500; }
 main { min-height: 55vh; padding-block: clamp(2rem, 6vw, 4rem); }
 main > nav { font-size: .875rem; margin-block-end: 1rem; }
 h1 { font-size: clamp(1.875rem, 4.25vw, 3rem); line-height: 1.25; margin: 0 0 .75rem; }
 .intro { max-width: 45rem; color: var(--secondary); }
+.benefits { max-width: 50rem; padding-left: 1.5rem; }
+.benefits li { margin-block: .85rem; }
 .catalog-group { margin-top: 2.5rem; }
 .catalog-group > h2 { margin: 0; font-size: 1.5rem; }
 .catalog {

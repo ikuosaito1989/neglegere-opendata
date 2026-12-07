@@ -138,7 +138,7 @@ if (code || stage) {
 <title>${dataset.title} | neglegere</title>
 ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" + slug + "/")}
 <link rel="stylesheet" href="/swagger-ui.css"><link rel="stylesheet" href="/styles.css"></head>
-<body><header><div class="shell"><a class="brand" href="${portal}">neglegere <span>opendata</span></a></div></header>
+<body><header><div class="shell"><a class="brand" href="${portal}">neglegere</a></div></header>
 <main class="shell"><nav aria-label="パンくず"><a href="${portal}">API 一覧</a></nav>
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>
 <p>出典 <a href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>

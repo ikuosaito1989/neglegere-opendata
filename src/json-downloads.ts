@@ -34,7 +34,8 @@ export async function jsonDownload(path: string, asset: LoadAsset, method: strin
   return new Response(JSON.stringify(rows.slice(part.start, part.start + part.count)), { headers });
 }
 
-export async function metadataWithDownloads(path: string, asset: LoadAsset, metadataPath = path + ".json") {
+export async function metadataWithDownloads(requestUrl: URL, asset: LoadAsset, metadataPath = requestUrl.pathname + ".json") {
+  const path = requestUrl.pathname;
   const match = /^\/v1\/([a-z0-9-]+)\/metadata$/.exec(path);
   if (!match) return asset(metadataPath);
   const slug = match[1];
@@ -54,9 +55,10 @@ export async function metadataWithDownloads(path: string, asset: LoadAsset, meta
   const counts = Array.isArray(data) ? [data.length] : (data.parts ?? []).map(part => part.count);
   let offset = 0;
   const jsonFiles = counts.map((rowCount, number) => {
-    const item = { url: `/v1/${slug}/download/${number + 1}`, offset, rowCount };
+    const item = { url: new URL(`/v1/${slug}/download/${number + 1}`, requestUrl).href, offset, rowCount };
     offset += rowCount;
     return item;
   });
-  return Response.json({ ...fields, jsonFiles });
+  // Metadata pagination follows array order. Present download links first.
+  return Response.json({ jsonFiles, ...fields });
 }

@@ -52,7 +52,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     positional = dataset == "childcare-facilities"
     table = not key
     cp932 = table or positional or dataset in (
-        "municipal-renewable-energy", "hands-free-travel-counters", "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
+        "pollution-compensation-certified-patients", "renewable-energy-potential", "municipal-renewable-energy", "hands-free-travel-counters", "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
         "weather-maximum-snow-depth", "weather-24-hour-snowfall",
@@ -86,7 +86,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     page = []
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
-        with open(source, encoding="cp932" if cp932 else "utf-8-sig", newline="") as original:
+        with open(source, encoding="cp932" if cp932 and not source.endswith(".utf8.csv") else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if table or row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
@@ -120,7 +120,9 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                     for selection in ([row["施設の所在地 都道府県"], row["施設の所在地 市区町村"]], [row["施設類型"]]):
                         key_string = json.dumps(selection, ensure_ascii=False, separators=(",", ":"))
                         classifications.setdefault(key_string, []).append(count)
-                elif list(actual) != columns or list(actual.values()) != values:
+                # JavaScript serializes integer-like keys before other object keys.
+                # The metadata above verifies the original header order separately.
+                elif actual != dict(zip(columns, values, strict=True)):
                     raise ValueError(f"{path}: row {count + 1} differs from {source}")
                 code = values[key_index] if key_index is not None else ""
                 if key_index is not None:
@@ -171,7 +173,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
         if checked != classifications.keys():
             raise ValueError("Catalog filter indexes are incomplete")
     indexes = "" if table else " and identifier indexes"
-    print(f"Verified {count:,} {dataset} rows{indexes} against the official CSV.")
+    print(f"Verified {count:,} {dataset} rows{indexes} against the official source data.")
 
 
 mode, *args = sys.argv[1:]

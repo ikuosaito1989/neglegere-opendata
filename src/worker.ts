@@ -18,7 +18,7 @@ export default {
     const download = await jsonDownload(path, asset, request.method);
     if (download) return download;
     return paginateAssets(request, () =>
-      /^\/v1\/[^/]+\/metadata$/.test(path) ? metadataWithDownloads(path, asset, "/v1/metadata.json")
+      /^\/v1\/[^/]+\/metadata$/.test(path) ? metadataWithDownloads(new URL(request.url), asset, "/v1/metadata.json")
         : asset(url.pathname), asset).then(response => {
       if (!isCanonicalDataRequest(new URL(request.url).pathname)) return response;
       const headers = new Headers(response.headers);

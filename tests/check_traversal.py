@@ -201,6 +201,28 @@ for dataset, key in catalogs:
     assert all(matches_projection(item, full) for item, full in zip(listed, result))
 
 
+agency_catalog = (
+    "liquor-taxable-volumes", "special-designation-sake-taxable-volumes",
+    "liquor-tax-amounts", "pollution-compensation-certified-patients",
+    "environmental-radiation-daily-summary",
+)
+for dataset in agency_catalog:
+    base = "/v1/" + dataset
+    metadata = get(base + "/metadata")
+    assert len(metadata["files"]) > 1, dataset
+    first, total = sample(base, 2)
+    assert total == metadata["rowCount"] == sum(file["count"] for file in metadata["files"]), dataset
+    assert len(first) == 2 and first[1:] == sample(base, 1, 1)[0], dataset
+    if dataset == "pollution-compensation-certified-patients":
+        key = "全国地方公共団体コード"
+        matches = get(f"{base}/lookup?{urlencode({key: first[0][key]})}")
+        assert len(matches) == len(metadata["files"]), dataset
+        assert all(match[key] == first[0][key] for match in matches), dataset
+        assert all(item in matches[0].items() for item in first[0].items()), dataset
+    else:
+        assert all(isinstance(row, list) and all(isinstance(cell, str) for cell in row) for row in first), dataset
+
+
 for dataset in ("monthly-balance-of-payments", "monthly-balance-of-services",
                 "monthly-primary-income-balance", "monthly-financial-account",
                 "quarterly-balance-of-payments", "quarterly-balance-of-services",
@@ -351,7 +373,7 @@ for path, url in cards:
         assert metadata["jsonFiles"], metadata_path
         download_offset = 0
         for number, part in enumerate(metadata["jsonFiles"], 1):
-            assert part["url"] == f"/v1/{slug}/download/{number}", metadata_path
+            assert part["url"] == f"{sys.argv[1].rstrip('/')}/v1/{slug}/download/{number}", metadata_path
             assert part["offset"] == download_offset and part["rowCount"] >= 0, metadata_path
             download_offset += part["rowCount"]
         assert download_offset == metadata["rowCount"], metadata_path
