@@ -509,6 +509,24 @@ function page(title: string, description: string, path: string, content: string,
 </html>`;
 }
 
+await save("about/index.html", page(
+  "このサイトのメリット | neglegere opendata",
+  "行政オープンデータを、原本に忠実なJSONやAPIで手軽に利用できます。",
+  "/about/",
+  `<nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
+  <h1>このサイトのメリット</h1>
+  <p class="intro">行政オープンデータを、アプリや分析などに手軽に活用できます。</p>
+  <ul class="benefits">
+    <li><strong>すぐに使える：</strong>無料で、登録やAPIキーなしで利用できます。</li>
+    <li><strong>原本に忠実：</strong>元データの列・行・値を保持し、公開用データと原本を照合しています。<a href="/verification/">検証結果を見る</a></li>
+    <li><strong>好きな方法で使える：</strong>APIで必要なデータを取得でき、各データのメタデータから全件JSONのダウンロード先や公式原本の出典も確認できます。</li>
+    <li><strong>仕様を試せる：</strong>各APIページのSwagger UIで、取得方法を確認して実行できます。</li>
+    <li><strong>自分で運用できる：</strong>ソースコードを<a href="https://github.com/ikuosaito1989/neglegere-opendata">公開</a>しており、自分の環境でも利用できます。</li>
+  </ul>
+  <p>データの利用や再配布の際は、各データの公式配布元の利用条件をご確認ください。</p>
+  <p><a href="/">API一覧を見る</a></p>`,
+));
+
 await save("terms/index.html", page(
   "利用規約 | neglegere opendata",
   "neglegere opendata のサイトおよび公開APIの利用条件と免責事項です。",
@@ -634,7 +652,7 @@ await save("index.html", page("オープンデータ API | neglegere",
   "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
-  <p><a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
+  <p><a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
   ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
     <h2>${publisher}</h2>
     <ul class="catalog">
