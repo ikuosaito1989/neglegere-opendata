@@ -502,7 +502,7 @@ function page(title: string, description: string, path: string, content: string,
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header><div class="shell"><a class="brand" href="/">neglegere <span>opendata</span></a></div></header>
+  <header><div class="shell"><a class="brand" href="/">neglegere</a></div></header>
   <main class="shell">${content}</main>
   <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。 <a href="/terms/">利用規約</a> · <a href="/privacy/">プライバシーポリシー</a> · <a href="${contactUrl}">お問い合わせフォーム</a> · <a href="/v1/metadata">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer>
 </body>
