@@ -3,7 +3,7 @@ import { assetPath } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
-import { withPagination } from "./pagination-openapi.ts";
+import { orderOperations, withPagination } from "./pagination-openapi.ts";
 import { createHash } from "node:crypto";
 import { copyFile, readFile, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -663,7 +663,7 @@ for (const dataset of portalDatasets) {
     info: { title: dataset.title, version: "1.0.0", description: "操作を開いて Try it out を選ぶと現在のホストにリクエストできます。" + (notice || traversalExample) },
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
-    paths: withPagination({
+    paths: withPagination(orderOperations({
       ...Object.fromEntries(Object.entries(dataset.paths).filter(([path]) => !projection || assetPath(path) !== projection.source)),
       ...(projection && {
         [projection.source.slice(0, -5)]: officialDataOperation(
@@ -677,7 +677,7 @@ for (const dataset of portalDatasets) {
           "原本順に一覧を返します。複数の原本形式がある場合は、各行の原本に含まれる項目を返します。詳しい項目は一覧のキーを詳細 API に指定して取得できます。",
         ),
       }),
-    }),
+    }, dataset.slug === "cities" ? "/v1/source/cities" : `/v1/${dataset.slug}`, !!projection)),
     components: { schemas },
   });
 }

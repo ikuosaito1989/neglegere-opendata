@@ -13,6 +13,25 @@ const parameters = [
   },
 ];
 
+export function orderOperations<T>(paths: Record<string, T>, listPath: string, compact = false) {
+  const base = listPath === "/v1/source/cities" ? "/v1/cities" : listPath;
+  const scopedFull = base + "/{lg_code}";
+  const hasRowLookup = Object.keys(paths).some(path => apiPath(path) === base + "/related/{lg_code}");
+  const rank = (path: string) => {
+    const route = apiPath(path);
+    if ((!compact && route === listPath) || (hasRowLookup && route === scopedFull) ||
+        (base === "/v1/cities" && route === "/v1/prefectures/{lg_code}/cities")) return 0;
+    const relative = route.slice(base.length + 1);
+    if (route.startsWith(base + "/") && (
+      /^\{[^/]+\}$/.test(relative) ||
+      /^lookup(?:\/\{[^/]+\})?$/.test(relative) ||
+      relative === "related/{lg_code}"
+    )) return 1;
+    return 2;
+  };
+  return Object.fromEntries(Object.entries(paths).sort(([a], [b]) => rank(a) - rank(b)));
+}
+
 export function withPagination(paths: object) {
   return Object.fromEntries(Object.entries(paths).map(([path, { get }]) => [apiPath(path), {
     get: {

@@ -150,3 +150,17 @@ test("primary list pagination retains the source key and full detail route", asy
   assert.deepEqual(await (await get(base + "/" + row.lg_code)).json(), [source[1]]);
   assert.equal((await get(base + "/summary")).status, 404);
 });
+
+test("Swagger orders complete data before detail and other operations", async () => {
+  const { orderOperations } = await import("../src/pagination-openapi.ts");
+  const base = "/v1/towns";
+  const paths = Object.fromEntries([
+    base + "/metadata", base + "/related/{lg_code}", base + "/{lg_code}", base,
+  ].map(path => [path, {}]));
+  assert.deepEqual(Object.keys(orderOperations(paths, base, true)), [
+    base + "/{lg_code}", base + "/related/{lg_code}", base + "/metadata", base,
+  ]);
+  const catalog = "/v1/schools";
+  const routes = { [catalog + "/metadata"]: {}, [catalog + "/lookup"]: {}, [catalog]: {} };
+  assert.deepEqual(Object.keys(orderOperations(routes, catalog)), [catalog, catalog + "/lookup", catalog + "/metadata"]);
+});
