@@ -316,11 +316,11 @@ assert flood_rows and all(row["洪水"] == "1" for row in flood_rows)
 
 status, homepage, _ = request("/")
 assert status == 200
-cards = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)".*?<a class="catalog-source" href="([^"]+)"', homepage)
-pages = re.findall(rb'<li><h2><a href="(/apis/[^"]+/)"', homepage)
+cards = re.findall(rb'<li><h3><a href="(/apis/[^"]+/)".*?<a class="catalog-source" href="([^"]+)"', homepage)
+pages = re.findall(rb'<li><h3><a href="(/apis/[^"]+/)"', homepage)
 assert pages and len(pages) == len(set(pages)) and pages == [path for path, _ in cards]
 coverage = get("/verification/coverage")
-assert [entry["slug"] for entry in coverage] == [path.decode().split("/")[2] for path in pages]
+assert {entry["slug"] for entry in coverage} == {path.decode().split("/")[2] for path in pages}
 status, verification_html, _ = request("/verification/")
 assert status == 200
 for entry in coverage:

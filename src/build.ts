@@ -529,6 +529,13 @@ await save("privacy/index.html", page(
 ));
 
 const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
+const publisherGroups = new Map<string, typeof portalDatasets>();
+for (const dataset of portalDatasets) {
+  const publisher = dataset.source.publisher;
+  const group = publisherGroups.get(publisher) ?? [];
+  group.push(dataset);
+  publisherGroups.set(publisher, group);
+}
 
 const verification = JSON.parse(await readFile("site/verification.json", "utf8")) as {
   verifiedAt: string;
@@ -592,9 +599,12 @@ await save("index.html", page("オープンデータ API | neglegere",
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p><a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
-  <ul class="catalog">
-    ${portalDatasets.map(dataset => `<li><h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
-  </ul>`));
+  ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
+    <h2>${publisher}</h2>
+    <ul class="catalog">
+      ${group.map(dataset => `<li><h3><a href="/apis/${dataset.slug}/">${dataset.title}</a></h3><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
+    </ul>
+  </section>`).join("\n")}`));
 
 const listProjections = new Map<string, { source: string; fields: readonly string[]; required: readonly string[] }>();
 for (const dataset of datasets) {

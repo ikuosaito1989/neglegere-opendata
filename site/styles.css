@@ -19,10 +19,12 @@ main { min-height: 55vh; padding-block: clamp(2rem, 6vw, 4rem); }
 main > nav { font-size: .875rem; margin-block-end: 1rem; }
 h1 { font-size: clamp(1.875rem, 4.25vw, 3rem); line-height: 1.25; margin: 0 0 .75rem; }
 .intro { max-width: 45rem; color: var(--secondary); }
+.catalog-group { margin-top: 2.5rem; }
+.catalog-group > h2 { margin: 0; font-size: 1.5rem; }
 .catalog {
   list-style: none;
   padding: 0;
-  margin: 2rem 0 0;
+  margin: .75rem 0 0;
   border-top: 2px solid #171717;
 }
 .catalog li {
@@ -34,7 +36,7 @@ h1 { font-size: clamp(1.875rem, 4.25vw, 3rem); line-height: 1.25; margin: 0 0 .7
   border-bottom: 1px solid var(--rule);
 }
 .catalog li:focus-within, .catalog li:hover { background: var(--surface); }
-.catalog h2 { margin: 0; font-size: 1.125rem; line-height: 1.5; }
+.catalog h3 { margin: 0; font-size: 1.125rem; line-height: 1.5; }
 .catalog p { grid-column: 1; margin: 0; color: var(--secondary); font-size: .9375rem; }
 .catalog-source { grid-column: 2; grid-row: 1; font-size: .875rem; }
 footer { border-top: 1px solid var(--rule); padding-block: 1.4rem; color: var(--secondary); font-size: .875rem; }
