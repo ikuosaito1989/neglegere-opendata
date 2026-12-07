@@ -1,4 +1,5 @@
 import { catalogListFields, listFields } from "./list-fields.ts";
+import { metadataOperation } from "./metadata-openapi.ts";
 import { assetPath } from "./api-routes.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { buildCatalogData, hazardColumns } from "./catalog-data.ts";
@@ -313,7 +314,7 @@ const datasets = [
     description: "デジタル庁の住居表示の街区の代表点などを取得できます。街区マスターとは lg_code、machiaza_id、blk_id で照合できます。",
     paths: municipalPaths("/v1/address-blocks-position", "AddressBlockPosition", "131016"),
   },
-];
+] as const;
 
 function officialDataOperation(summary: string, schema: object, parameters: object[] = [], description?: string) {
   return {
@@ -537,6 +538,29 @@ await save("privacy/index.html", page(
   <p><a href="${contactUrl}">お問い合わせフォーム</a></p>`,
 ));
 
+const registryMetadataSources = {
+  prefectures: prefSource,
+  "prefectures-position": prefPositionSource,
+  cities: citySource,
+  "cities-position": cityPositionSource,
+  towns: townSource,
+  "towns-fullset": townFullsetSource,
+  "towns-position": townPositionSource,
+  "town-postal-codes": postalSource,
+  "address-blocks": blockSource,
+  "address-blocks-position": blockPositionSource,
+};
+for (const dataset of datasets) {
+  const source = registryMetadataSources[dataset.slug];
+  const rowCount = "rows" in source ? source.rows.length : source.rowCount;
+  const files = "files" in source ? source.files : [
+    { url: source.url, filename: source.filename, lastModified: source.lastModified, columns: source.columns, count: rowCount },
+  ];
+  await json(`v1/${dataset.slug}/metadata.json`, {
+    ...dataset.source, sourceUrl: dataset.source.url, lastModified: source.lastModified, columns: source.columns, rowCount, files,
+  });
+}
+
 const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
 const publisherGroups = new Map<string, typeof portalDatasets>();
 for (const dataset of portalDatasets) {
@@ -594,13 +618,13 @@ await save("verification/index.html", page(
       ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
     </li>`).join("\n")}
   </ul>`));
-await json("verification/coverage", verificationEntries.map(({ dataset, indexPath, delegate, rowCount, record, current }) => ({
+await json("verification/coverage", verificationEntries.map(({ dataset, indexPath, rowCount, record, current }) => ({
   slug: dataset.slug,
   sourceUrl: dataset.source.url,
   indexPath,
   buildVerification: {
     rowCount,
-    metadataPath: delegate ? `/v1/${dataset.slug}/metadata` : "/v1/metadata",
+    metadataPath: `/v1/${dataset.slug}/metadata`,
   },
   productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash, currentSource: current } : null,
 })));
@@ -644,14 +668,13 @@ for (const dataset of portalDatasets) {
   const base = "apis/" + dataset.slug;
   const projection = listProjections.get(dataset.slug);
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
-  const filesUrl = "binding" in dataset || catalogDatasets.some(entry => entry.slug === dataset.slug)
-    ? `/v1/${dataset.slug}/metadata` : "";
+  const filesUrl = `/v1/${dataset.slug}/metadata`;
   await save(base + "/index.html", page(dataset.title + " | neglegere", dataset.description, "/" + base + "/", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
     ${dataset.slug === "community-gathering-places" ? '<p><a href="/v1/source/cities">市区町村一覧 API</a> の <code>lg_code</code> を、市区町村コードとして指定します。</p>' : ""}
-    <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${filesUrl ? ` · <a href="${filesUrl}">原本ファイル一覧</a>` : ""}</p>
+    <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a> · <a href="${filesUrl}">出典・更新情報・全件 JSON</a></p>
     ${notice ? `<p>${notice}</p>` : ""}
     <p>${projection
       ? `<a href="${projection.source.slice(0, -5)}">主な項目の一覧</a> · 原本の全項目は詳細 API で取得できます。`
@@ -661,6 +684,7 @@ for (const dataset of portalDatasets) {
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   if (!("paths" in dataset)) continue;
+  await readFile(join(out, assetPath(filesUrl)));
   let listExample: Record<string, string>[] | undefined;
   if (projection) {
     const index = JSON.parse(await readFile(join(out, projection.source), "utf8"));
@@ -687,6 +711,7 @@ for (const dataset of portalDatasets) {
     externalDocs: { description: "公式データ配布元", url: dataset.source.url },
     servers: [{ url: "/" }],
     paths: withPagination(orderOperations({
+      [filesUrl + ".json"]: metadataOperation(),
       ...Object.fromEntries(Object.entries(dataset.paths).filter(([path]) => !projection || assetPath(path) !== projection.source)),
       ...(projection && {
         [projection.source.slice(0, -5)]: officialDataOperation(

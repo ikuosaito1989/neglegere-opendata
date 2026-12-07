@@ -1227,7 +1227,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         await json(out, `internal/business/${kind}/filters/${bucket}.json`, indexes);
       }
     }
+    const dates = inputs.map(input => input.lastModified).filter((date): date is string => date !== null);
+    const lastModified = dates.sort().at(-1) ?? null;
     await json(out, prefix + "/metadata.json", {
+      publisher: catalog.publisher, sourceUrl: catalog.url, terms: catalog.terms, rowCount, lastModified,
       files: descriptions, ...(catalog.key ? { lookupKey: catalog.key } : {}), ...(positional ? { schemas } : {}),
       ...("notice" in catalog ? { notice: catalog.notice } : {}),
     });
@@ -1235,10 +1238,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(pageSize), ...snapshots,
     ]);
     console.log(stdout.trim());
-    const dates = inputs.map(input => input.lastModified).filter((date): date is string => date !== null);
     return {
       kind, key: catalog.key, columns: positional ? [] : files.map(file => file.columns),
-      source: { ...catalog, lastModified: dates.sort().at(-1) ?? null },
+      source: { ...catalog, lastModified },
       hash: createHash("sha256").update(JSON.stringify(hashes)).digest("hex"),
     };
   } finally {

@@ -49,6 +49,14 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     assert.equal(corporations.headers.get("X-Total-Count"), String(businessPageRows + 1));
     assert.equal((await get("/v1/corporations.json")).status, 404);
     assert.equal((await get("/v1/corporations/pages/1.json")).status, 404);
+    const metadata = await (await get("/v1/corporations/metadata")).json();
+    assert.equal(metadata.publisher, "国税庁");
+    assert.equal(metadata.files[0].filename, "corporations.csv");
+    assert.equal(metadata.rowCount, businessPageRows + 1);
+    assert.deepEqual(metadata.jsonFiles.map(({ offset, rowCount }) => [offset, rowCount]), [
+      [0, businessPageRows], [businessPageRows, 1],
+    ]);
+    assert.deepEqual(await (await get(metadata.jsonFiles[1].url)).json(), [listed]);
     const lookup = `/v1/corporations/${listed.corporateNumber}`;
     const first = await get(lookup + "?limit=1");
     assert.equal(first.headers.get("X-Next-Offset"), "1");

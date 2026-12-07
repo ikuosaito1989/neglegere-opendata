@@ -204,6 +204,7 @@ test("delegated dataset downloads use the worker's own data and metadata", async
   const row = { lg_code: "131016", prc_id: "001" };
   const files = {
     "/v1/metadata.json": { rowCount: 1 },
+    "/apis/parcels/openapi": { paths: {} },
     [base + ".json"]: { rowCount: 1, parts: [{ path: base + "/131016/1.json", start: 0, count: 1 }] },
     [base + "/131016/1.json"]: [row],
   };
@@ -216,6 +217,8 @@ test("delegated dataset downloads use the worker's own data and metadata", async
   const body = await metadata.json();
   assert.equal(body.rowCount, 1);
   assert.deepEqual(body.jsonFiles, [{ url: base + "/download/1", offset: 0, rowCount: 1 }]);
+  const spec = await portal.fetch(new Request("https://example.test/apis/parcels/openapi"), env);
+  assert.ok((await spec.json()).paths[base + "/metadata"].get);
   const download = await portal.fetch(new Request("https://example.test" + body.jsonFiles[0].url), env);
   assert.deepEqual(await download.json(), [row]);
 });

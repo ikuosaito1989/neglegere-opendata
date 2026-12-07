@@ -28,8 +28,10 @@ export async function buildBusinessData(out: string, archivePath?: string) {
   try {
     const zip = archivePath ?? join(work, "source.zip");
     let lastModified: string | null = null;
+    let archiveUrl = corporationCatalog;
     if (!archivePath) {
       const response = await corporationZip();
+      archiveUrl = response.url || corporationCatalog;
       lastModified = response.headers.get("last-modified");
       await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(zip));
     }
@@ -100,6 +102,10 @@ export async function buildBusinessData(out: string, archivePath?: string) {
       lastModified,
       filename,
     };
+    await json(out, prefix + "/metadata.json", {
+      ...source, sourceUrl: source.url, columns: corporateColumns, rowCount,
+      files: [{ filename, url: archiveUrl, columns: corporateColumns, count: rowCount }],
+    });
     return { kind, columns: corporateColumns, source, hash: hash.digest("hex"), rowCount };
   } finally {
     if (reader && reader.exitCode === null && reader.signalCode === null) reader.kill();

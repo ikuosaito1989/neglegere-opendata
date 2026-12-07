@@ -342,8 +342,21 @@ for path, url in cards:
     assert status == 200 and b'data-official-source href="' + url + b'"' in html, page_path
     slug = page_path.split("/")[2]
     assert f'href="/verification/#{slug}"'.encode() in html, page_path
+    metadata_path = f"/v1/{slug}/metadata"
+    assert f'href="{metadata_path}"'.encode() in html, page_path
     if b'data-dataset-worker' not in html or "--gateway" in sys.argv:
+        metadata = get(metadata_path)
+        assert metadata["publisher"] and metadata["terms"], metadata_path
+        assert "files" in metadata or "sources" in metadata, metadata_path
+        assert metadata["jsonFiles"], metadata_path
+        download_offset = 0
+        for number, part in enumerate(metadata["jsonFiles"], 1):
+            assert part["url"] == f"/v1/{slug}/download/{number}", metadata_path
+            assert part["offset"] == download_offset and part["rowCount"] >= 0, metadata_path
+            download_offset += part["rowCount"]
+        assert download_offset == metadata["rowCount"], metadata_path
         spec = get(page_path + "openapi")
+        assert metadata_path in spec["paths"], metadata_path
         assert spec["externalDocs"]["url"] == url.decode(), page_path
         assert all(not route.endswith(".json") and "{page}" not in route and "{shard}" not in route for route in spec["paths"]), page_path
 

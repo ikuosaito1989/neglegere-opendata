@@ -1,3 +1,5 @@
+import { metadataOperation } from "./metadata-openapi.ts";
+import { withPagination } from "./pagination-openapi.ts";
 import { jsonDownload, metadataWithDownloads } from "./json-downloads.ts";
 import { describeParameterSources } from "./parameter-sources.ts";
 import { loadRelatedRows, type RangePage } from "./row-ranges.ts";
@@ -13,6 +15,8 @@ type Env = { ASSETS: Fetcher } & Record<(typeof residenceDatasets)[number]["bind
 async function datasetSpec(response: Response, sourceUrl: string, slug: string) {
   if (!response.ok) return response;
   const spec = canonicalResidenceSpec(await response.json(), slug);
+  const metadataPath = `/v1/${slug}/metadata`;
+  spec.paths[metadataPath] ??= withPagination({ [metadataPath]: metadataOperation() })[metadataPath];
   for (const [path, { get }] of Object.entries(spec.paths)) {
     if (get.parameters) get.parameters = describeParameterSources(path, get.parameters);
   }
