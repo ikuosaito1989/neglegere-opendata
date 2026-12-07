@@ -56,7 +56,7 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     assert.deepEqual(metadata.jsonFiles.map(({ offset, rowCount }) => [offset, rowCount]), [
       [0, businessPageRows], [businessPageRows, 1],
     ]);
-    assert.deepEqual(await (await get(metadata.jsonFiles[1].url)).json(), [listed]);
+    assert.deepEqual(await (await get(new URL(metadata.jsonFiles[1].url).pathname)).json(), [listed]);
     const lookup = `/v1/corporations/${listed.corporateNumber}`;
     const first = await get(lookup + "?limit=1");
     assert.equal(first.headers.get("X-Next-Offset"), "1");

@@ -28,14 +28,14 @@ async function asset(path: string) {
 
 createServer(async (incoming, outgoing) => {
   try {
-    const request = new Request("http://localhost" + incoming.url, { method: incoming.method });
+    const request = new Request("http://" + (incoming.headers.host ?? "localhost") + incoming.url, { method: incoming.method });
     const url = new URL(request.url);
     const path = url.pathname;
     const load = (target: string) => loadBusinessData(target, asset, url.searchParams);
     const response = isJsonUrl(path) || isInternalPageRoute(path) ? new Response(null, { status: 404 })
       : isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
       ? await jsonDownload(path, asset, request.method) ?? await paginateAssets(request, () =>
-          path.endsWith("/metadata") ? metadataWithDownloads(path, asset)
+          path.endsWith("/metadata") ? metadataWithDownloads(url, asset)
             : loadRelatedRows(assetPath(path), url.searchParams, load), asset)
       : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));

@@ -173,7 +173,7 @@ test("metadata links download complete JSON in index order", async () => {
       { path: base + "/pages/1.json", start: 1, count: 1 },
       { path: base + "/pages/2.json", start: 0, count: 1 },
     ] },
-    [base + "/metadata.json"]: { lookupKey: "code" },
+    [base + "/metadata.json"]: { lookupKey: "code", files: Array.from({ length: 100 }, (_, id) => ({ id })) },
     [base + "/pages/1.json"]: [{ code: "skip" }, { code: "001", detail: "原本" }],
     [base + "/pages/2.json"]: [{ code: "002", detail: "原本" }],
   };
@@ -185,10 +185,12 @@ test("metadata links download complete JSON in index order", async () => {
   const metadata = await (await get(base + "/metadata")).json();
   assert.equal(metadata.lookupKey, "code");
   assert.deepEqual(metadata.jsonFiles, [
-    { url: base + "/download/1", offset: 0, rowCount: 1 },
-    { url: base + "/download/2", offset: 1, rowCount: 1 },
+    { url: "https://example.test" + base + "/download/1", offset: 0, rowCount: 1 },
+    { url: "https://example.test" + base + "/download/2", offset: 1, rowCount: 1 },
   ]);
-  const files = await Promise.all(metadata.jsonFiles.map(file => get(file.url)));
+  assert.equal(metadata.files.length, 98);
+  assert.deepEqual((await (await get(base + "/metadata?offset=100")).json()).files, [{ id: 98 }, { id: 99 }]);
+  const files = await Promise.all(metadata.jsonFiles.map(file => get(new URL(file.url).pathname)));
   assert.match(files[0].headers.get("Content-Disposition"), /attachment/);
   assert.deepEqual((await Promise.all(files.map(file => file.json()))).flat(), [
     { code: "001", detail: "原本" }, { code: "002", detail: "原本" },
@@ -216,9 +218,9 @@ test("delegated dataset downloads use the worker's own data and metadata", async
   const metadata = await portal.fetch(new Request("https://example.test" + base + "/metadata"), env);
   const body = await metadata.json();
   assert.equal(body.rowCount, 1);
-  assert.deepEqual(body.jsonFiles, [{ url: base + "/download/1", offset: 0, rowCount: 1 }]);
+  assert.deepEqual(body.jsonFiles, [{ url: "https://example.test" + base + "/download/1", offset: 0, rowCount: 1 }]);
   const spec = await portal.fetch(new Request("https://example.test/apis/parcels/openapi"), env);
   assert.ok((await spec.json()).paths[base + "/metadata"].get);
-  const download = await portal.fetch(new Request("https://example.test" + body.jsonFiles[0].url), env);
+  const download = await portal.fetch(new Request(body.jsonFiles[0].url), env);
   assert.deepEqual(await download.json(), [row]);
 });

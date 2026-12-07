@@ -351,7 +351,7 @@ for path, url in cards:
         assert metadata["jsonFiles"], metadata_path
         download_offset = 0
         for number, part in enumerate(metadata["jsonFiles"], 1):
-            assert part["url"] == f"/v1/{slug}/download/{number}", metadata_path
+            assert part["url"] == f"{sys.argv[1].rstrip('/')}/v1/{slug}/download/{number}", metadata_path
             assert part["offset"] == download_offset and part["rowCount"] >= 0, metadata_path
             download_offset += part["rowCount"]
         assert download_offset == metadata["rowCount"], metadata_path
