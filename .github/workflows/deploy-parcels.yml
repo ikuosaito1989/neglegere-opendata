@@ -19,6 +19,16 @@ on:
         description: Resume the parcel master release after the position Worker is live
         type: boolean
         default: false
+      dataset:
+        description: Publish a single dataset without publishing the portal
+        type: choice
+        default: default
+        options:
+          - default
+          - residences
+          - residences-position
+          - parcels
+          - parcels-position
 
 permissions:
   contents: read
@@ -30,7 +40,7 @@ concurrency:
 jobs:
   portal:
     needs: deploy
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.datasets_only && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.datasets_only && inputs.dataset == 'default' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -58,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dataset: ${{ fromJSON(inputs.all_workers && '["residences", "residences-position", "parcels", "parcels-position"]' || inputs.parcels_only && '["parcels"]' || '["parcels", "parcels-position"]') }}
+        dataset: ${{ fromJSON(inputs.dataset != 'default' && format('["{0}"]', inputs.dataset) || inputs.all_workers && '["residences", "residences-position", "parcels", "parcels-position"]' || inputs.parcels_only && '["parcels"]' || '["parcels", "parcels-position"]') }}
     env:
       RESIDENCE_BUILD_JOBS: '4'
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa

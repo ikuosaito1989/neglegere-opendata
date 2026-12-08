@@ -91,6 +91,8 @@ docker compose up -d
 
 `main` への push で `Check open data` が実行されます。本番公開は GitHub Actions の `Deploy open data Workers manually` で `main` を選びます。初回移行では `all_workers=true` を指定し、専用配信先4つの公開と検証を終えてからポータルを公開します。以降は `portal_only` または `datasets_only` も利用できます。
 
+専用配信先でアップロードが失敗し、公開されていない場合は、手動実行の `dataset` でその配信先だけを指定できます。4つの専用配信先から新しいメタデータと JSON を取得できることを確認してから `portal_only` を使うと、ポータルだけを公開できます。
+
 GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、デジタル庁のデータの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。地番2種類は全件照合後に本番のデータハッシュと比較し、内容が変わったWorkerだけを照合済みの生成物で自動デプロイします。`main` を選んで手動実行することもできます。
 
 ### 住居データの専用Worker

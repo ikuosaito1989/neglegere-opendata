@@ -3,14 +3,15 @@ set -euo pipefail
 log=$(mktemp)
 metadata=$(mktemp)
 trap 'rm -f "$log" "$metadata"' EXIT
-for attempt in 1 2 3; do
+for attempt in {1..12}; do
   if npm run "deploy:$DATASET" 2>&1 | tee "$log"; then
     break
   fi
-  if [ "$attempt" -eq 3 ] || ! grep -Fq 'Upload took too long.' "$log"; then
+  if [ "$attempt" -eq 12 ] || ! grep -Eq 'Upload took too long\.|/workers/assets/upload([/?]|[)])' "$log"; then
     exit 1
   fi
-  echo "Asset upload session expired. Resuming with a new session."
+  echo "Static asset upload failed before publication. Resuming with a new session."
+  sleep 15
 done
 
 host="https://neglegere-opendata-${DATASET}.ikuosaito1989.workers.dev"
