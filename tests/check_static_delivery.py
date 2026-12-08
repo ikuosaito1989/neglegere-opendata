@@ -11,7 +11,10 @@ gateway = "--gateway" in sys.argv
 
 
 def request(url, method="GET"):
-    return urlopen(Request(urljoin(origin + "/", url), method=method), timeout=60)
+    return urlopen(Request(
+        urljoin(origin + "/", url), method=method,
+        headers={"User-Agent": "Neglegere-OpenData-Static-Check/1.0"},
+    ), timeout=60)
 
 
 def document(url):
