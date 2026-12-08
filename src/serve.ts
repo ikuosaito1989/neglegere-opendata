@@ -1,16 +1,11 @@
-import { jsonDownload, metadataWithDownloads } from "./json-downloads.ts";
-import { loadRelatedRows } from "./row-ranges.ts";
-import { assetPath, isInternalPageRoute, isJsonUrl } from "./api-routes.ts";
-import { loadBusinessData } from "./business-lookup.ts";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
-import { isDataRequest, paginateAssets } from "./api-pagination.ts";
 
 const root = resolve(process.argv[2] ?? "dist");
 const port = Number(process.argv[3] ?? 8080);
 
-async function asset(path: string) {
+async function asset(path: string, head: boolean) {
   const file = resolve(root, "." + decodeURIComponent(path), ...(path.endsWith("/") ? ["index.html"] : []));
   const local = relative(root, file);
   if (!local || local === ".." || local.startsWith("../") || isAbsolute(local)) {
@@ -18,8 +13,14 @@ async function asset(path: string) {
   }
   try {
     const contentType = file.endsWith(".html") ? "text/html; charset=utf-8"
-      : file.endsWith(".json") ? "application/json" : "application/octet-stream";
-    return new Response(await readFile(file), { headers: { "Content-Type": contentType } });
+      : (path.startsWith("/v1/") || file.endsWith("/openapi") || file.endsWith(".json")) ? "application/json" : "application/octet-stream";
+    const info = await stat(file);
+    if (!info.isFile()) return new Response(null, { status: 404 });
+    return new Response(head ? null : await readFile(file), { headers: {
+      "Content-Type": contentType,
+      "Content-Length": String(info.size),
+      "Access-Control-Allow-Origin": "*",
+    } });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Response(null, { status: 404 });
     throw error;
@@ -30,14 +31,8 @@ createServer(async (incoming, outgoing) => {
   try {
     const request = new Request("http://" + (incoming.headers.host ?? "localhost") + incoming.url, { method: incoming.method });
     const url = new URL(request.url);
-    const path = url.pathname;
-    const load = (target: string) => loadBusinessData(target, asset, url.searchParams);
-    const response = isJsonUrl(path) || isInternalPageRoute(path) ? new Response(null, { status: 404 })
-      : isDataRequest(path) && ["GET", "HEAD"].includes(request.method)
-      ? await jsonDownload(path, asset, request.method) ?? await paginateAssets(request, () =>
-          path.endsWith("/metadata") ? metadataWithDownloads(url, asset)
-            : loadRelatedRows(assetPath(path), url.searchParams, load), asset)
-      : path.startsWith("/internal/business/") ? new Response(null, { status: 404 }) : await asset(path);
+    const response = ["GET", "HEAD"].includes(request.method)
+      ? await asset(url.pathname, request.method === "HEAD") : new Response(null, { status: 405 });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(request.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));
   } catch (error) {

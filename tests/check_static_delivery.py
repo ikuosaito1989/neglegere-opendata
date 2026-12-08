@@ -1,0 +1,64 @@
+"""Check the public manifest and fixed JSON assets served over HTTP."""
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urljoin, urlsplit
+from urllib.request import Request, urlopen
+
+origin = sys.argv[1].rstrip("/")
+dedicated = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != "--gateway" else None
+gateway = "--gateway" in sys.argv
+
+
+def request(url, method="GET"):
+    return urlopen(Request(urljoin(origin + "/", url), method=method), timeout=60)
+
+
+def document(url):
+    with request(url) as response:
+        return json.load(response)
+
+
+def verify(slug, metadata_url):
+    spec = document(f"/apis/{slug}/openapi")
+    base = f"/v1/{slug}"
+    assert set(spec["paths"]) == {base + "/metadata", base + "/download/{file}"}, slug
+    assert all(parameter["in"] != "query"
+               for operation in spec["paths"].values()
+               for parameter in operation["get"].get("parameters", [])), slug
+    metadata = document(metadata_url)
+    files = metadata["jsonFiles"]
+    assert files and sum(file["rowCount"] for file in files) == metadata["rowCount"], slug
+    for number, file in enumerate(files, 1):
+        path = f"{base}/download/{number}"
+        assert urlsplit(file["url"]).path == path, (slug, file)
+        assert "offset" not in file
+    # Read one actual file per dataset over HTTP without downloading the whole catalog.
+    first = files[0]
+    first_url = urljoin(metadata_url if metadata_url.startswith("http") else origin, first["url"])
+    if not gateway and urlsplit(origin).hostname in {"localhost", "127.0.0.1"}:
+        first_url = origin + urlsplit(first_url).path
+    with request(first_url, "HEAD") as response:
+        length = int(response.headers.get("Content-Length", "0"))
+        if gateway or dedicated:
+            assert response.headers.get_content_type() == "application/json", first_url
+            assert response.headers.get("Access-Control-Allow-Origin") == "*", first_url
+            assert length <= 25 * 1024 * 1024, first_url
+    if 0 < length <= 512 * 1024 or first["rowCount"] <= 500 or slug == "prefectures":
+        rows = document(first_url)
+        assert isinstance(rows, list) and len(rows) == first["rowCount"], slug
+        assert document(first_url + "?limit=1&offset=1") == rows, slug
+
+
+if dedicated:
+    verify(dedicated, f"/v1/{dedicated}/metadata")
+else:
+    coverage = document("/verification/coverage")
+    assert coverage
+    entries = [(item["slug"], item["buildVerification"]["metadataPath"]) for item in coverage]
+    if not gateway:
+        entries = [(slug, url) for slug, url in entries if not url.startswith("https://")]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda entry: verify(*entry), entries))
+
+print("Verified static JSON manifests, downloads and OpenAPI.")

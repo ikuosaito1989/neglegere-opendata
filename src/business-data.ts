@@ -60,7 +60,6 @@ export async function buildBusinessData(out: string, archivePath?: string) {
       if (!rows.length) return;
       const path = `${prefix}/pages/${parts.length + 1}.json`;
       const body = "[" + rows.join(",") + "]\n";
-      if (Buffer.byteLength(body) > 25 * 1024 * 1024) throw new Error("Business data page exceeds Cloudflare asset limit");
       await save(out, path, body);
       parts.push({ path: "/" + path, start: 0, count: rows.length });
       rows = [];
@@ -75,7 +74,6 @@ export async function buildBusinessData(out: string, archivePath?: string) {
       positions.push(rowCount);
       matches.set(number, positions);
       const line = JSON.stringify(row);
-      if (Buffer.byteLength(line) + 2 > 1024 * 1024) throw new Error("Business data row exceeds API response limit");
       rows.push(line);
       rowCount++;
       if (rows.length === businessPageRows) await flush();
@@ -85,7 +83,6 @@ export async function buildBusinessData(out: string, archivePath?: string) {
     if (!rowCount) throw new Error("Empty business CSV");
     for (const [bucket, matches] of buckets) {
       const body = JSON.stringify(Object.fromEntries(matches));
-      if (Buffer.byteLength(body) > 25 * 1024 * 1024) throw new Error("Business lookup index exceeds Cloudflare asset limit");
       await save(out, `internal/business/${kind}/${bucket}.json`, body);
     }
     buckets.clear();

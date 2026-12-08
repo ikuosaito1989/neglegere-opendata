@@ -14,8 +14,8 @@ if (start === -1 || end < start || readme.lastIndexOf(startMarker) !== start ||
 
 const paths = process.argv.slice(2);
 if (!paths.length) {
-  paths.push("dist/v1/metadata.json", "dist-residences/v1/metadata.json", "dist-residences-position/v1/metadata.json",
-    "dist-parcels/v1/metadata.json", "dist-parcels-position/v1/metadata.json");
+  paths.push("dist/v1/metadata", "dist-residences/v1/metadata", "dist-residences-position/v1/metadata",
+    "dist-parcels/v1/metadata", "dist-parcels-position/v1/metadata");
 }
 const metadata = await Promise.all(paths.map(async path => JSON.parse(await readFile(path, "utf8")) as {
   sources: { name: string; lastModified: string | null }[];

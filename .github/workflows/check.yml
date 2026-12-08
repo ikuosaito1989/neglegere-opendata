@@ -32,11 +32,18 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run ${{ matrix.build }}
-      - name: Check API traversal
-        if: matrix.build == 'build'
+      - name: Check static API delivery
+        env:
+          BUILD_TARGET: ${{ matrix.build }}
         run: |
-          node src/serve.ts dist 8080 &
+          dataset=""
+          directory="dist"
+          if [ "$BUILD_TARGET" != build ]; then
+            dataset="${BUILD_TARGET#build:}"
+            directory="dist-$dataset"
+          fi
+          node src/serve.ts "$directory" 8080 &
           server=$!
           trap 'kill "$server"' EXIT
-          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/v1/prefectures -o /dev/null
-          python3 tests/check_traversal.py http://127.0.0.1:8080
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/v1/metadata -o /dev/null
+          python3 tests/check_static_delivery.py http://127.0.0.1:8080 ${dataset:+"$dataset"}

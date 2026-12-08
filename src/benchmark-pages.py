@@ -34,14 +34,14 @@ def measure(target):
                      "BENCHMARK_OUTPUT": str(output), "BENCHMARK_PAGE_BYTES": str(limit)},
             )
             assets = [path for path in output.rglob("*") if path.is_file() and path.name != "_headers"]
-            metadata = json.loads((output / "v1/metadata.json").read_text())
+            metadata = json.loads((output / "v1/metadata").read_text())
             source_hash = metadata["dataHash"]
             if results and source_hash != results[0]["hash"]:
                 raise ValueError("Official source snapshots changed between measurements")
             datasets = {}
             for dataset in DATASETS[target]:
-                index = json.loads((output / "v1" / f"{dataset}.json").read_text())
-                pages = {output / part["path"].lstrip("/") for part in index["parts"]}
+                index = json.loads((output / "v1" / dataset / "metadata").read_text())
+                pages = set((output / "v1" / dataset / "download").iterdir())
                 sizes = sorted(path.stat().st_size for path in pages)
                 if sizes[-1] > limit:
                     raise ValueError(f"{dataset} page exceeds {limit} bytes")

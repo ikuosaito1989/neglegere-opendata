@@ -20,8 +20,8 @@ for attempt in {1..12}; do
     cmp - "dist-$DATASET/apis/$DATASET/openapi" &&
     curl --compressed -fsS "$host/v1/metadata$query" -o "$metadata" &&
     python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2]))' \
-      "$metadata" "dist-$DATASET/v1/metadata.json" &&
-    python3 tests/check_worker_pagination.py "$host" "$DATASET" "dist-$DATASET"; then
+      "$metadata" "dist-$DATASET/v1/metadata" &&
+    python3 tests/check_static_delivery.py "$host" "$DATASET"; then
     exit 0
   fi
   if [ "$attempt" -eq 12 ]; then exit 1; fi

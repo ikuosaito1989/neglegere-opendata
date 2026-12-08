@@ -58,7 +58,7 @@ jobs:
           host="https://neglegere-opendata-$DATASET.ikuosaito1989.workers.dev"
           curl --retry 5 --retry-all-errors --max-time 60 --compressed -fsS \
             "$host/v1/metadata?refresh=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/published.json"
-          node --input-type=module - "$BUILD_DIRECTORY/v1/metadata.json" "$RUNNER_TEMP/published.json" <<'JS'
+          node --input-type=module - "$BUILD_DIRECTORY/v1/metadata" "$RUNNER_TEMP/published.json" <<'JS'
           import { appendFileSync, readFileSync } from "node:fs";
           const [verified, published] = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, "utf8")).dataHash);
           if (![verified, published].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: ${{ matrix.directory }}/v1/metadata.json
+          path: ${{ matrix.directory }}/v1/metadata
           if-no-files-found: error
 
   refresh:
@@ -94,7 +94,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: updates
-      - run: node src/update-readme.ts updates/portal/metadata.json updates/residences/metadata.json updates/residences-position/metadata.json updates/parcels/metadata.json updates/parcels-position/metadata.json
+      - run: node src/update-readme.ts updates/portal/metadata updates/residences/metadata updates/residences-position/metadata updates/parcels/metadata updates/parcels-position/metadata
       - name: Commit updated data information
         shell: bash
         run: |

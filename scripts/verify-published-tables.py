@@ -1,15 +1,13 @@
 """Compare complete published tables with the official CSV and emit a JSON record."""
 import argparse
 import csv
-from collections import defaultdict, deque
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import io
 import json
 import subprocess
 from tempfile import TemporaryFile
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlparse
 
 ORIGIN = "https://opendata.neglegere.com"
 TABLES = tuple(
@@ -108,24 +106,17 @@ def document(path):
 
 
 def fetch_rows(path, count):
+    metadata = document(path + "/metadata")
     rows = []
-    requests = 0
-    offset = 0
-    separator = "&" if "?" in path else "?"
-    while True:
-        body, fields = fetch(f"{ORIGIN}{path}{separator}limit=100&offset={offset}")
-        batch = json.loads(body)
-        require(isinstance(batch, list) and len(batch) <= 100, "Unexpected row batch")
-        require(len(body) <= 1048576, "Response exceeds 1 MiB")
-        require(fields.get(b"x-total-count") == str(count).encode(), "Unexpected row count")
+    files = metadata["jsonFiles"]
+    require(files and metadata["rowCount"] == count, "Unexpected manifest")
+    for number, file in enumerate(files, 1):
+        url = file["url"]
+        require(url == f"{ORIGIN}{path}/download/{number}", "Unexpected static URL")
+        batch = json.loads(fetch(url)[0])
+        require(isinstance(batch, list) and len(batch) == file["rowCount"], "Unexpected row batch")
         rows.extend(batch)
-        requests += 1
-        offset += len(batch)
-        if b"x-next-offset" not in fields:
-            break
-        require(batch and fields[b"x-next-offset"] == str(offset).encode(), "Unexpected pagination offset")
-
-    return rows, requests
+    return rows, len(files)
 
 
 def verify(slug):
@@ -151,29 +142,6 @@ def verify(slug):
         require(metadata["columns"] == header, "CSV columns differ")
         expected = [dict(zip(header, record, strict=True)) for record in records]
     rows, requests = fetch_rows(base, len(expected))
-    if rows != expected and (slug in JMA_SOURCES or slug in CATALOG_SOURCES):
-        key = document(base + "/metadata")["lookupKey"]
-        groups = defaultdict(list)
-        for row in expected:
-            groups[row[key]].append(row)
-        require(len(rows) == len(expected), "Unexpected list length")
-        for listed, original_row in zip(rows, expected, strict=True):
-            require(key in listed and all(original_row.get(k) == v for k, v in listed.items()),
-                    f"{slug}: listed values or order differ from CSV")
-
-        def load_details(item):
-            value, originals = item
-            detail, calls = fetch_rows(base + "/lookup?" + urlencode({key: value}), len(originals))
-            require(detail == originals, f"{slug}: detail rows differ for {key}={value}")
-            return value, deque(detail), calls
-
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            details = {}
-            for value, entries, calls in pool.map(load_details, groups.items()):
-                details[value] = entries
-                requests += calls
-        rows = [details[row[key]].popleft() for row in rows]
-
     require(rows == expected, f"{slug}: published cells or row order differ from CSV")
     require(len(rows) == metadata["count"], f"{slug}: row count differs")
     return {

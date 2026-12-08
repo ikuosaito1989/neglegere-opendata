@@ -1,6 +1,5 @@
-import { metadataOperation } from "./metadata-openapi.ts";
 import { socialMetadata } from "./social-metadata.ts";
-import { withPagination } from "./pagination-openapi.ts";
+import { finishStaticData, maxStaticAssetBytes, publicDataOrigin, publishStaticDataset, staticDataSpec, validateStaticAssets } from "./static-data.ts";
 import { discoverParcels, type ParcelSource } from "./parcel-sources.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -106,33 +105,8 @@ if (code || stage) {
   const dataHash = createHash("sha256").update(JSON.stringify(all.flatMap(prefecture => prefecture.hashes))).digest("hex");
   await json(out, directory + ".json", { rowCount, parts });
 
-  const codeParam = { description: "市区町村一覧の lg_code（6桁）をそのまま指定します。", name: "lg_code", in: "path", required: true, schema: { type: "string", pattern: "^[0-9]{6}$", example: "131016" } };
-  const rows = { type: "array", items: { $ref: "#/components/schemas/Residence" } };
-  const rowDescription = "元CSVの列と値を保持した行を、原本の順序で返します。";
-  function operation(summary: string, description: string, schema: object, parameters: object[] = []) {
-    return { get: {
-      summary, description, parameters,
-      responses: {
-        "200": { description: "JSON データ", content: { "application/json": { schema } } },
-        ...(parameters.length && { "404": { description: "指定されたデータがありません" } }),
-      },
-    } };
-  }
-  await json(out, "apis/" + slug + "/openapi", {
-    openapi: "3.0.3",
-    info: { title: dataset.title, version: "1.0.0", description: dataset.description },
-    externalDocs: { description: "公式データ配布元", url: dataset.source.url },
-    servers: [{ url: "/" }],
-    paths: withPagination({
-      ["/" + directory]: operation("全国の行を取得", rowDescription, rows),
-      ["/" + directory + "/{lg_code}"]: operation("市区町村別の行を取得", rowDescription, rows, [codeParam]),
-      ["/" + directory + "/metadata"]: metadataOperation(),
-    }),
-    components: { schemas: { Residence: {
-      type: "object", required: columns, additionalProperties: false,
-      properties: Object.fromEntries(columns.map(column => [column, { type: "string" }])),
-    } } },
-  });
+  await json(out, "apis/" + slug + "/openapi",
+    staticDataSpec(dataset.slug, "", dataset.title, dataset.source.url));
   await save(out, "apis/" + slug + "/index.html", `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${dataset.title} | neglegere</title>
@@ -142,7 +116,8 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
 <main class="shell"><nav aria-label="パンくず"><a href="${portal}">API 一覧</a></nav>
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>
 <p>出典 <a href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
-<p><a href="/${directory}">全国のデータ</a> · <a href="/${directory}/metadata">出典・更新情報・全件 JSON</a> · <a href="openapi">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
+<p><a href="/${directory}/metadata">出典・更新情報・全件 JSON</a> · <a href="openapi">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
+<p>メタデータの <code>jsonFiles</code> の URL を順に取得すると、原本の全行を取得できます。</p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
 <a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer></body></html>`);
@@ -152,14 +127,15 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
   for (const file of ["swagger-ui.css", "swagger-ui-bundle.js", "LICENSE", "NOTICE"]) {
     await copyFile(join("node_modules/swagger-ui-dist", file), join(out, file === "LICENSE" || file === "NOTICE" ? "swagger-ui-" + file + ".txt" : file));
   }
-  const entries = await readdir(out, { recursive: true, withFileTypes: true });
-  const assetCount = entries.filter(entry => !entry.isDirectory() && entry.name !== "_headers").length;
-  if (!selfHosted && !process.env.BENCHMARK_OUTPUT && assetCount + 1 > 100_000) throw new Error("Static asset count exceeds 100,000");
   await json(out, "v1/metadata.json", {
     publisher: "デジタル庁", catalog, terms, license: parcelKind ? "CC BY 4.0" : "PDL 1.0", processedBy: "neglegere",
-    processing: "CSVの列名と値を保持し、市区町村別にJSONへ分割。全国索引では都道府県コード順、各CSV内では元の行順を保持します。",
+    processing: "CSVの列名と値を保持し、都道府県コード順と各CSVの行順で静的JSONを公開します。",
+    sourceUrl: dataset.source.url,
     sources: [{ ...dataset.source, lastModified, files }],
     rowCount, dataHash, prefectureCount: all.length, generatedAt: new Date().toISOString(),
   });
-  console.log(`Verified ${rowCount.toLocaleString()} rows from ${all.length} prefectures (${files.length} CSV files), ${assetCount + 1} static assets.`);
+  await publishStaticDataset(out, dataset.slug, publicDataOrigin(dataset.slug), maxStaticAssetBytes(), "v1/metadata.json");
+  await finishStaticData(out);
+  const assetCount = await validateStaticAssets(out);
+  console.log(`Verified ${rowCount.toLocaleString()} rows from ${all.length} prefectures (${files.length} CSV files), ${assetCount} static assets.`);
 }
