@@ -44,6 +44,15 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 }
 
 const catalogSources = await Promise.all([
+  buildCatalogData(out, "leading-business-cycle-series"),
+  buildCatalogData(out, "coincident-business-cycle-series"),
+  buildCatalogData(out, "foreign-exchange-interventions"),
+  buildCatalogData(out, "monthly-world-exports-by-commodity"),
+  buildCatalogData(out, "monthly-world-imports-by-commodity"),
+  buildCatalogData(out, "liquor-sales-volumes"),
+  buildCatalogData(out, "special-designation-sake-production"),
+  buildCatalogData(out, "coastal-station-unadjusted-sea-level-anomalies"),
+  buildCatalogData(out, "global-sea-surface-temperature-anomalies"),
   buildCatalogData(out, "japan-sea-level-anomalies"),
   buildCatalogData(out, "coastal-station-sea-level-anomalies"),
   buildCatalogData(out, "disease-classification"),

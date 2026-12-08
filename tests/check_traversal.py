@@ -202,6 +202,15 @@ for dataset, key in catalogs:
 
 
 new_catalogs = {
+    "leading-business-cycle-series": None,
+    "coincident-business-cycle-series": None,
+    "foreign-exchange-interventions": None,
+    "monthly-world-exports-by-commodity": None,
+    "monthly-world-imports-by-commodity": None,
+    "liquor-sales-volumes": None,
+    "special-designation-sake-production": None,
+    "coastal-station-unadjusted-sea-level-anomalies": "Year",
+    "global-sea-surface-temperature-anomalies": None,
     "japan-sea-level-anomalies": None,
     "coastal-station-sea-level-anomalies": "Year",
     "disease-classification": "分類コード",

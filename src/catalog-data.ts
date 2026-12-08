@@ -95,7 +95,81 @@ const seaLevelSource = {
   notice: "気象庁の公開CSVを neglegere がJSONに変換しています。",
 };
 
+const businessCycleSource = {
+  publisher: "内閣府",
+  terms: "https://www.cao.go.jp/notice/rule.html",
+  url: "https://www.esri.cao.go.jp/jp/stat/di/di.html",
+  key: "",
+  preambleRows: 0,
+  notice: "内閣府の景気動向指数の公表用Excelを neglegere がJSONに変換しています。見出し・空欄を含むセル配列を返します。",
+};
+
 const catalogs = {
+  "leading-business-cycle-series": {
+    ...businessCycleSource,
+    name: "景気動向指数の個別系列（先行系列）",
+    description: "景気動向指数の先行系列を構成する各指標の時系列です。",
+    workbookLink: /href="([0-9]+ci1\.xlsx)"/i,
+  },
+  "coincident-business-cycle-series": {
+    ...businessCycleSource,
+    name: "景気動向指数の個別系列（一致系列）",
+    description: "景気動向指数の一致系列を構成する各指標の時系列です。",
+    workbookLink: /href="([0-9]+ci2\.xlsx)"/i,
+  },
+  "foreign-exchange-interventions": {
+    url: "https://www.mof.go.jp/policy/international_policy/reference/feio/data/index.html",
+    publisher: "財務省",
+    terms: "https://www.mof.go.jp/about_mof/notice/index.html",
+    key: "",
+    preambleRows: 0,
+    name: "外国為替平衡操作の実施状況",
+    description: "1991年4月以降に公表された外国為替介入実績の全データです。",
+    notice: "財務省の公開CSVを neglegere がJSONに変換しています。",
+    tableCsv: "https://www.mof.go.jp/policy/international_policy/reference/feio/foreign_exchange_intervention_operations.csv",
+  },
+  "monthly-world-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の世界向け輸出額（月別）",
+    description: "日本の世界向け輸出額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d51ma.csv",
+  },
+  "monthly-world-imports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の世界からの輸入額（月別）",
+    description: "日本の世界からの輸入額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d61ma.csv",
+  },
+  "liquor-sales-volumes": {
+    ...liquorTaxSource,
+    name: "酒類販売（消費）数量の推移表",
+    description: "酒類の販売（消費）数量を品目別、年度別に取得できます。",
+    tableWorkbook: "酒類販売（消費）数量の推移表",
+  },
+  "special-designation-sake-production": {
+    ...liquorTaxSource,
+    name: "特定名称酒のタイプ別製成数量の推移表",
+    description: "特定名称酒の製成数量をタイプ別、酒造年度別に取得できます。",
+    tableWorkbook: "特定名称酒のタイプ別製成数量の推移表",
+  },
+  "coastal-station-unadjusted-sea-level-anomalies": {
+    ...seaLevelSource,
+    name: "沿岸13地点の年平均海面水位偏差（補正前）",
+    description: "地盤の上下変動を補正する前の、沿岸13地点の年平均海面水位偏差を取得できます。",
+    publishedCsv: "https://www.data.jma.go.jp/kaiyou/data/shindan/a_1/sl_trend/13tideorg.csv",
+    key: "Year",
+    example: "2004",
+  },
+  "global-sea-surface-temperature-anomalies": {
+    ...seaLevelSource,
+    url: "https://www.data.jma.go.jp/kaiyou/data/shindan/a_1/glb_warm/glb_warm.html",
+    name: "世界の年平均海面水温偏差",
+    description: "世界の年平均海面水温偏差を原本の行順で取得できます。",
+    notice: "気象庁が公開するテキスト原本を neglegere がJSONに変換しています。各行に原本の年と偏差が含まれます。",
+    key: "",
+    tableCsv: "https://www.data.jma.go.jp/kaiyou/data/shindan/a_1/glb_warm/global.txt",
+  },
+
   "japan-sea-level-anomalies": {
     ...seaLevelSource,
     name: "日本沿岸の年平均海面水位偏差",
@@ -1135,6 +1209,13 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     const positional = kind === "childcare-facilities";
     if (positional) {
       inputs = await downloadChildcare(work);
+    } else if ("workbookLink" in catalog) {
+      const link = html.match(catalog.workbookLink)?.[1];
+      if (!link) throw new Error(`No workbook link: ${catalog.url}`);
+      const workbook = await downloadCsv(new URL(link, catalog.url).href, work, 0);
+      const path = join(work, "worksheet.utf8.csv");
+      await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path]);
+      inputs = [{ ...workbook, path }];
     } else if ("tableWorkbook" in catalog) {
       const urls = (await liquorEditionPages()).flatMap(({ editionUrl, html }) =>
         html.split(/\r?\n/).filter(line =>
