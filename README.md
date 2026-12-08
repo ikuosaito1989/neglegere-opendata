@@ -336,3 +336,15 @@ PCR検査実施人数の全件データは `/v1/covid-19-pcr-tested-persons`、�
 | 国税庁 | 国税局分の酒類課税数量と酒税課税額の推移表（公開XLSX版） | `/v1/liquor-domestic-taxable-volumes`、`/v1/liquor-domestic-tax-amounts` |
 
 沿岸13地点の海面水位は `Year`、疾病分類・死因分類は `分類コード` を一覧からそのまま詳細取得に指定できます。その他の表は、見出しや注記を含む元の順序のセル配列を返します。
+
+次の時系列データも、各APIの `/metadata` から原本と全件JSONにアクセスできます。
+
+| 出典 | データ | API |
+| --- | --- | --- |
+| 内閣府 | 景気動向指数の先行系列・一致系列 | `/v1/leading-business-cycle-series`、`/v1/coincident-business-cycle-series` |
+| 財務省 | 外国為替平衡操作の実施状況 | `/v1/foreign-exchange-interventions` |
+| 財務省税関 | 主要商品別・月別の世界向け輸出額と世界からの輸入額 | `/v1/monthly-world-exports-by-commodity`、`/v1/monthly-world-imports-by-commodity` |
+| 国税庁 | 酒類販売（消費）数量、特定名称酒のタイプ別製成数量（公開XLSX版） | `/v1/liquor-sales-volumes`、`/v1/special-designation-sake-production` |
+| 気象庁 | 沿岸13地点の年平均海面水位偏差（補正前）、世界の年平均海面水温偏差 | `/v1/coastal-station-unadjusted-sea-level-anomalies`、`/v1/global-sea-surface-temperature-anomalies` |
+
+補正前の沿岸海面水位は、一覧にある `Year` をそのまま詳細取得に指定できます。世界の海面水温偏差は、公式テキストの各行を1セルの配列として返します。
