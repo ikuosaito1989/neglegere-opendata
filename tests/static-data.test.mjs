@@ -48,3 +48,30 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     await rm(out, { recursive: true, force: true });
   }
 });
+
+test("parcel details reuse the full data without changing the original row order", async () => {
+  const out = await mkdtemp(join(tmpdir(), "parcel-detail-"));
+  try {
+    const slug = "parcels";
+    const rows = [
+      { lg_code: "011011", id: "001" },
+      { lg_code: "011020", id: "002" },
+      { lg_code: "011011", id: "003" },
+    ];
+    await mkdir(join(out, "v1"), { recursive: true });
+    await writeFile(join(out, "v1/parcels.json"), JSON.stringify(rows));
+    await writeFile(join(out, "v1/metadata.json"), JSON.stringify({ columns: ["lg_code", "id"] }));
+    await publishStaticDataset(out, slug, "", undefined, "v1/metadata.json", "lg_code");
+    await finishStaticData(out);
+    const read = async path => JSON.parse(await readFile(join(out, path), "utf8"));
+    const meta = await read("/v1/parcels/metadata");
+    const all = await Promise.all(meta.jsonFiles.map(file => read(file.url)));
+    assert.deepEqual(all.flat(), rows);
+    const detail = await read("/v1/parcels/by-lg-code/011011");
+    const parts = await Promise.all(detail.jsonFiles.map(read));
+    assert.deepEqual(parts.flat(), [rows[0], rows[2]]);
+    assert.deepEqual(await read("/v1/parcels/by-lg-code/011020"), [rows[1]]);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});

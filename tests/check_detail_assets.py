@@ -23,12 +23,18 @@ def verify(root, manifest):
     sample_key = None
     sample_rows = []
     keyed_count = 0
+    municipality_files = {}
+    reuses_downloads = detail and "/by-lg-code/" in detail["urlTemplate"]
     for number, entry in enumerate(files, 1):
         path = urlsplit(entry["url"]).path
         assert path == f"{base}download/{number}", slug
         rows = load(root / path.lstrip("/"))
         assert isinstance(rows, list) and len(rows) == entry["rowCount"], slug
         expected_count += len(rows)
+        if reuses_downloads and rows:
+            code = rows[0]["lg_code"]
+            assert all(row["lg_code"] == code for row in rows), (slug, code)
+            municipality_files.setdefault(code, []).append(path)
         if detail:
             key = detail["key"]
             for row in rows:
@@ -38,7 +44,7 @@ def verify(root, manifest):
                     keyed_count += 1
                     if sample_key is None:
                         sample_key = value
-                    if value == sample_key:
+                    if not reuses_downloads and value == sample_key:
                         sample_rows.append(row)
     assert expected_count == metadata["rowCount"], slug
     if "allRowsUrl" in metadata:
@@ -81,6 +87,14 @@ def verify(root, manifest):
                 assert not names, slug
             actual_count += count
         assert actual_count == keyed_count, (slug, actual_count, keyed_count)
+    elif reuses_downloads:
+        details = manifest.parent / "by-lg-code"
+        assert {file.name for file in details.iterdir()} == set(municipality_files), slug
+        for code, paths in municipality_files.items():
+            if len(paths) == 1:
+                assert (details / code).samefile(root / paths[0].lstrip("/")), (slug, code)
+            else:
+                assert load(details / code) == {"jsonFiles": paths}, (slug, code)
     elif detail and sample_key is not None:
         path = urlsplit(detail["urlTemplate"]).path.replace("{lg_code}", sample_key)
         assert load(root / path.lstrip("/")) == sample_rows, slug

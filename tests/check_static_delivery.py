@@ -26,7 +26,7 @@ def verify(slug, metadata_url):
     spec = document(f"/apis/{slug}/openapi")
     base = f"/v1/{slug}"
     expected_paths = {base + "/metadata", base + "/download/{file}"}
-    assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/all", base + "/{lg_code}"}, slug
+    assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/all", base + "/{lg_code}", base + "/by-lg-code/{lg_code}"}, slug
     assert all(parameter["in"] != "query"
                for operation in spec["paths"].values()
                for parameter in operation["get"].get("parameters", [])), slug
@@ -38,6 +38,22 @@ def verify(slug, metadata_url):
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
         assert document(base + "/" + code) == [row for row in rows if row["lg_code"] == code], slug
     files = metadata["jsonFiles"]
+    if base + "/by-lg-code/{lg_code}" in spec["paths"]:
+        detail = metadata["detail"]
+        template = urlsplit(detail["urlTemplate"]).path
+        assert detail["key"] == "lg_code" and template == base + "/by-lg-code/{lg_code}", slug
+        first_path = urlsplit(files[0]["url"]).path
+        first_rows = document(urljoin(metadata_url, first_path))
+        code = first_rows[0]["lg_code"]
+        detail_url = urljoin(metadata_url, template.replace("{lg_code}", code))
+        with request(detail_url, "HEAD") as response:
+            assert response.status == 200, slug
+    detail = metadata.get("detail", {})
+    if (gateway or urlsplit(origin).hostname not in {"localhost", "127.0.0.1"}) and detail.get("shards"):
+        for shard in detail["shards"]:
+            path = detail["urlTemplate"].replace("{sha256}", shard["first"])
+            with request(urljoin(shard["origin"], path), "HEAD") as response:
+                assert response.status == 200, (slug, shard["origin"])
     if urlsplit(metadata_url).hostname in {None, urlsplit(origin).hostname}:
         assert (base + "/all" in spec["paths"]) == (len(files) == 1), slug
         if len(files) == 1:

@@ -22,6 +22,8 @@ const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cit
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string, hasSingleFile = false) {
   const base = `/v1/${slug}`;
+  const parcelDetail = slug === "parcels" || slug === "parcels-position";
+  const codePath = base + (parcelDetail ? "/by-lg-code/{lg_code}" : "/{lg_code}");
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
   });
@@ -31,7 +33,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
     externalDocs: { description: "公式データ配布元", url: source },
     servers: [{ url: origin || "/" }],
     paths: {
-      ...(verifiedCodeDetails.has(slug) ? { [base + "/{lg_code}"]: { get: {
+      ...((verifiedCodeDetails.has(slug) || parcelDetail) ? { [codePath]: { get: {
         summary: "自治体コードに一致する全行・全列を取得",
         parameters: [{
           name: "lg_code", in: "path", required: true,
@@ -39,7 +41,12 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           schema: { type: "string", pattern: "^[0-9]{6}$" },
         }],
         responses: {
-          ...response("原本順の一致行", { type: "array", items: { type: "object" } }),
+          ...response("原本順の一致行、または分割 JSON の取得先", {
+            oneOf: [
+              { type: "array", items: { type: "object" } },
+              { type: "object", properties: { jsonFiles: { type: "array", items: { type: "string" } } } },
+            ],
+          }),
           "404": { description: "一致する自治体コードがありません" },
         },
       } } } : {}),
@@ -98,6 +105,9 @@ export async function publishStaticDataset(
   const target = join(out, "v1-static", slug);
   await mkdir(join(target, "download"), { recursive: true });
   const files: { url: string; rowCount: number }[] = [];
+  const reuseMunicipalityFiles = sourceKey === "lg_code" && (slug === "parcels" || slug === "parcels-position");
+  const municipalityFiles = new Map<string, number[]>();
+  let municipality = "";
   let rows = 0;
   let bytes = 2;
   let pending = "";
@@ -113,10 +123,21 @@ export async function publishStaticDataset(
     await flush();
     await appendFile(file(), "]");
     files.push({ url: `${origin}/v1/${slug}/download/${files.length + 1}`, rowCount: rows });
+    if (reuseMunicipalityFiles) {
+      const numbers = municipalityFiles.get(municipality) ?? [];
+      numbers.push(files.length);
+      municipalityFiles.set(municipality, numbers);
+    }
     rows = 0;
     bytes = 2;
   }
   async function add(row: unknown) {
+    if (reuseMunicipalityFiles) {
+      const code = (row as { lg_code?: string }).lg_code;
+      if (!code || !/^[0-9]{6}$/.test(code)) throw new Error(`${slug}: invalid municipality code`);
+      if (municipality !== code && rows) await finish();
+      municipality = code;
+    }
     const line = JSON.stringify(row);
     const size = Buffer.byteLength(line);
     if (size + 2 > maxBytes) throw new Error(`${slug}: a source row exceeds the static asset limit`);
@@ -200,7 +221,20 @@ export async function publishStaticDataset(
     metadata.detail = { key: "lg_code", urlTemplate: `${origin}/v1/${slug}/{lg_code}` };
   }
 
-  if (!verifiedCodeDetails.has(slug)) {
+  if (reuseMunicipalityFiles) {
+    const detailDirectory = join(target, "by-lg-code");
+    await mkdir(detailDirectory, { recursive: true });
+    for (const [code, numbers] of municipalityFiles) {
+      const destination = join(detailDirectory, code);
+      if (numbers.length === 1) {
+        await link(join(target, "download", String(numbers[0])), destination);
+      } else {
+        const jsonFiles = numbers.map(number => `/v1/${slug}/download/${number}`);
+        await writeFile(destination, JSON.stringify({ jsonFiles }));
+      }
+    }
+    metadata.detail = { key: "lg_code", urlTemplate: `${origin}/v1/${slug}/by-lg-code/{lg_code}` };
+  } else if (!verifiedCodeDetails.has(slug)) {
     const key = sourceKey ?? metadata.lookupKey ?? (slug === "corporations" ? "corporateNumber" : undefined);
     if (key) {
       const archives = join(out + "-details", slug);
