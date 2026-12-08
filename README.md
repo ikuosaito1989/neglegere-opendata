@@ -16,11 +16,13 @@
 - [住居表示-住居マスター API の Swagger UI](https://opendata.neglegere.com/apis/residences/)
 - [住居表示-住居マスター位置参照拡張 API の Swagger UI](https://opendata.neglegere.com/apis/residences-position/)
 
+公開 API 一覧は省庁・機関別にまとまっています。各カテゴリから機関の公式サイトに、各データセットから原本の配布ページに移動できます。トップページの冒頭には API 化したデータセット数、公開 API エンドポイント数、ポータルの最終更新日を表示します。件数はビルド時に集計し、最終更新日はポータルのビルド日を日本時間で表示します。
+
 Swagger UI で操作を開き、`Try it out` と `Execute` を選ぶと API にリクエストできます。コードは先頭のゼロを保持する文字列です。都道府県・市区町村とも元の列名 `lg_code` で返される全国地方公共団体コード（6桁）を URL に使います。
 
 一覧 API は、詳細取得に必要な原本キーと主要項目を返します。例えば `/v1/prefectures` は `lg_code` と `pref` を返し、その `lg_code` を `/v1/prefectures/{lg_code}` に指定すると原本の全項目を取得できます。詳細 API がないデータや項目が少ないデータは一覧で全項目を取得できます。各データセットの返却項目と取得例は OpenAPI を参照してください。
 
-変換済みの全件 JSON は、`/v1/{dataset}/metadata` の `jsonFiles` にある `url` から直接ダウンロードできます。各ファイルは全列を含みます。複数ある場合は `offset` 順に JSON 配列を結合すると原本順の全行になります。メタデータに `X-Next-Offset` がある場合は、その値を使って残りのリンクを取得できます。
+各データセットの `/v1/{dataset}/metadata` で、公式配布元、利用条件、原本ファイル情報を確認できます。変換済みの全件 JSON は、初回の応答から `jsonFiles[].url` に載る HTTP または HTTPS の絶対 URL を開いてダウンロードできます。各ファイルは全列を含みます。複数ある場合は `offset` 順に JSON 配列を結合すると原本順の全行になります。メタデータの応答ヘッダーに `X-Next-Offset` がある場合は、その値を次のリクエストの `offset` に指定します。
 
 ## 元データの全件取得
 
@@ -126,22 +128,11 @@ docker compose up -d
 
 通常の `npm run build` は Cloudflare 用のポータルを生成します。Docker ビルドと同じ構成をホストで生成する場合は `sh docker/build-static.sh` を実行します。有効なデータセットを `dist/` にまとめ、SwaggerとAPIを同じホストに向けます。原本との全件照合、APIパス、ページ分割仕様は共通です。住居データの出典・更新情報は `/v1/residences/metadata` と `/v1/residences-position/metadata` にあります。
 
-## Cloudflare Workers Builds
+## Cloudflare Workers への公開
 
 静的アセットは Workers Paid の上限（1バージョンあたり10万ファイル、1ファイルあたり25 MiB）で検査します。
 
-Cloudflare ダッシュボードで既存の `neglegere-opendata` Worker を開き、Settings → Builds → Connect からこの GitHub リポジトリを接続します。
-
-| 項目 | 設定 |
-| --- | --- |
-| リポジトリ | `ikuosaito1989/neglegere-opendata` |
-| 本番ブランチ | `main` |
-| ルートディレクトリ | `/` |
-| ビルドコマンド | `npm run check && npm run build` |
-| デプロイコマンド | `npm run deploy` |
-| ビルド環境変数 | `NODE_VERSION=24` |
-
-`main` への push で Cloudflare がデジタル庁のデータを取得してビルド・デプロイします。取得・生成・検証が失敗した場合は公開済みのデータを維持します。
+`main` への push で GitHub Actions の `Check open data` が実行されます。手動公開は Actions の `Deploy open data Workers manually` で `main` を選んで実行します。`portal_only` でポータルだけ、`all_workers` でポータルとデータ Worker 4種類を指定できます。データ Worker だけを公開する場合は `datasets_only` を指定します。ポータルとデータ Worker の公開は並行で実行され、対象の公開が成功した後に本番ポータルの API を検証します。
 
 GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23（日本時間）を目安に、デジタル庁のデータの更新日と生成データの内容を確認します。差分がある場合は README の更新情報をコミットして `main` に push します。地番2種類は全件照合後に本番のデータハッシュと比較し、内容が変わったWorkerだけを照合済みの生成物で自動デプロイします。`main` を選んで手動実行することもできます。
 
@@ -149,14 +140,14 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 公開APIとSwaggerはすべて `https://opendata.neglegere.com` を使用します。ポータルWorkerは、住居・住居位置参照・地番・地番位置参照の既存APIパスをService Bindingsで対応するWorkerに転送します。各データの更新情報は `/v1/{データ名}/metadata` です。
 
-同じリポジトリの `main` を、それぞれの Worker の Builds に接続します。日本全国の2種類を個別に生成し、47都道府県のCSVと全件照合したあとに公開します。
+住居の2種類は全国分を個別に生成し、47都道府県の CSV と全件照合してから公開します。
 
 | Worker | ビルドコマンド | デプロイコマンド |
 | --- | --- | --- |
 | `neglegere-opendata-residences` | `npm run build:residences` | `npm run deploy:residences` |
 | `neglegere-opendata-residences-position` | `npm run build:residences-position` | `npm run deploy:residences-position` |
 
-各ビルドのルートは `/` です。Cloudflare Builds に `NODE_VERSION=24` と `RESIDENCE_BUILD_JOBS=4` を設定できます。GitHub Actions はポータル・住居2種類・地番2種類を全件照合し、生成した更新情報からREADMEを更新します。ポータルと住居2種類のデプロイはCloudflare側で行います。
+GitHub Actions はポータル、住居2種類、地番2種類を全件照合し、定期更新では生成した更新情報から README を更新します。
 
 ## データの出典と利用条件
 
