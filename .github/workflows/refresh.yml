@@ -21,9 +21,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: portal
-            build: build
-            directory: dist
           - target: residences
             build: 'build:residences'
             directory: dist-residences
@@ -47,9 +44,8 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run ${{ matrix.build }}
-      - name: Compare verified parcel data with production
-        id: parcel_diff
-        if: matrix.target == 'parcels' || matrix.target == 'parcels-position'
+      - name: Compare verified dataset with production
+        id: data_diff
         env:
           DATASET: ${{ matrix.target }}
           BUILD_DIRECTORY: ${{ matrix.directory }}
@@ -68,8 +64,8 @@ jobs:
           console.log(changed ? "Verified data has changed." : "Verified and published data match.");
           appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
           JS
-      - name: Deploy changed parcel data
-        if: steps.parcel_diff.outputs.changed == 'true'
+      - name: Deploy changed dataset
+        if: steps.data_diff.outputs.changed == 'true'
         env:
           DATASET: ${{ matrix.target }}
           CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -81,8 +77,56 @@ jobs:
           path: ${{ matrix.directory }}/v1/metadata
           if-no-files-found: error
 
-  refresh:
+  portal:
     needs: verify
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Compare verified portal data with production
+        id: data_diff
+        run: |
+          set -euo pipefail
+          curl --retry 5 --retry-all-errors --max-time 60 --compressed -fsS \
+            "https://opendata.neglegere.com/v1/metadata?refresh=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/published.json"
+          node --input-type=module - dist/v1/metadata "$RUNNER_TEMP/published.json" <<'JS'
+          import { appendFileSync, readFileSync } from "node:fs";
+          const [verified, published] = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, "utf8")).dataHash);
+          if (![verified, published].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
+            throw new Error("Could not compare verified and published data hashes");
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `changed=${verified !== published}\n`);
+          JS
+      - name: Check dedicated static deployments
+        if: steps.data_diff.outputs.changed == 'true'
+        run: |
+          for dataset in residences residences-position parcels parcels-position; do
+            python3 tests/check_static_delivery.py "https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev" "$dataset"
+          done
+      - name: Deploy changed portal data
+        if: steps.data_diff.outputs.changed == 'true'
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Check portal deployment
+        if: steps.data_diff.outputs.changed == 'true'
+        run: python3 tests/check_static_delivery.py https://opendata.neglegere.com --gateway
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portal
+          path: dist/v1/metadata
+          if-no-files-found: error
+
+  refresh:
+    needs: [verify, portal]
     runs-on: ubuntu-latest
     permissions:
       contents: write
