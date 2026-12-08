@@ -87,7 +87,73 @@ const liquorTaxSource = {
 const pollutionCatalog = "https://data.e-gov.go.jp/data/dataset/bc543687-e1d5-4461-8776-5dd971cee55b";
 const radiationCatalog = "https://data.e-gov.go.jp/data/dataset/env_20140904_0079";
 
+const seaLevelSource = {
+  publisher: "気象庁",
+  terms: "https://www.jma.go.jp/jma/kishou/info/coment.html",
+  url: "https://www.data.jma.go.jp/kaiyou/shindan/a_1/sl_trend/sl_trend.html",
+  preambleRows: 0,
+  notice: "気象庁の公開CSVを neglegere がJSONに変換しています。",
+};
+
 const catalogs = {
+  "japan-sea-level-anomalies": {
+    ...seaLevelSource,
+    name: "日本沿岸の年平均海面水位偏差",
+    description: "日本沿岸の年平均海面水位偏差と5年移動平均を取得できます。",
+    tableCsv: "https://www.data.jma.go.jp/kaiyou/data/shindan/a_1/sl_trend/sl.csv",
+    key: "",
+  },
+  "coastal-station-sea-level-anomalies": {
+    ...seaLevelSource,
+    name: "沿岸13地点の年平均海面水位偏差",
+    description: "地盤の上下変動を補正した、沿岸13地点の年平均海面水位偏差を取得できます。",
+    publishedCsv: "https://www.data.jma.go.jp/kaiyou/data/shindan/a_1/sl_trend/13tide.csv",
+    key: "Year",
+    example: "2004",
+  },
+  "disease-classification": {
+    ...estatClassification,
+    url: "https://www.e-stat.go.jp/classifications/terms/50",
+    name: "疾病分類",
+    description: "政府統計の疾病分類を分類コードで取得できます。",
+    estatCategory: "50",
+    estatInfo3: "",
+    example: "01000",
+  },
+  "cause-of-death-classification": {
+    ...estatClassification,
+    url: "https://www.e-stat.go.jp/classifications/terms/60",
+    name: "死因分類",
+    description: "政府統計の死因分類を分類コードで取得できます。",
+    estatCategory: "60",
+    estatInfo3: "",
+    example: "01000",
+  },
+  "annual-world-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の世界向け輸出額（年別）",
+    description: "日本の世界向け輸出額を主要商品別・年別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d51ca.csv",
+  },
+  "annual-world-imports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の世界からの輸入額（年別）",
+    description: "日本の世界からの輸入額を主要商品別・年別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d61ca.csv",
+  },
+  "liquor-domestic-taxable-volumes": {
+    ...liquorTaxSource,
+    name: "酒類課税数量の推移表（国税局分）",
+    description: "国税局分の酒類課税数量を品目別に取得できます。",
+    tableWorkbook: "酒類課税数量の推移表（国税局分）",
+  },
+  "liquor-domestic-tax-amounts": {
+    ...liquorTaxSource,
+    name: "酒税課税額の推移表（国税局分）",
+    description: "国税局分の酒税課税額を品目別に取得できます。",
+    tableWorkbook: "酒税課税額の推移表（国税局分）",
+  },
+
   "liquor-taxable-volumes": {
     ...liquorTaxSource,
     name: "酒類課税数量の推移表",
@@ -1251,8 +1317,19 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") ? "utf-8" : table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
-      const parser = parse({ skip_empty_lines: !table, relax_column_count: table || catalog.preambleRows > 0 });
+      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const parser = parse({
+        skip_empty_lines: !table,
+        relax_column_count: table || catalog.preambleRows > 0,
+        ...(kind === "japan-sea-level-anomalies" ? {
+          record_delimiter: ["\r\n", "\n"],
+          raw: true,
+          on_record: (value: unknown) => {
+            const { record, raw } = value as { record: string[]; raw: string };
+            return /^[\r\n]*$/.test(raw) ? [] : record;
+          },
+        } : {}),
+      });
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
       const preamble: string[][] = [];

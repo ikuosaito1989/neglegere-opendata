@@ -324,3 +324,15 @@ PCR検査実施人数の全件データは `/v1/covid-19-pcr-tested-persons`、�
 環境省の公害健康被害補償制度の現存被認定者数は `/v1/pollution-compensation-certified-patients` で取得できます。一覧の `全国地方公共団体コード` を詳細取得に指定します。[公式配布元](https://data.e-gov.go.jp/data/dataset/bc543687-e1d5-4461-8776-5dd971cee55b)
 
 環境省の環境放射線モニタリングの日別集計は `/v1/environmental-radiation-daily-summary` で取得できます。直近7日の日別CSVを収録し、日付と列見出しもセル配列に含めます。[公式配布元](https://data.e-gov.go.jp/data/dataset/env_20140904_0079)
+
+追加の全国データは、各APIの `/metadata` から原本と全件JSONを確認できます。
+
+| 出典 | データ | API |
+| --- | --- | --- |
+| 気象庁 | 日本沿岸の年平均海面水位偏差 | `/v1/japan-sea-level-anomalies` |
+| 気象庁 | 沿岸13地点の年平均海面水位偏差（地盤変動補正後） | `/v1/coastal-station-sea-level-anomalies` |
+| 総務省（e-Stat） | 疾病分類、死因分類 | `/v1/disease-classification`、`/v1/cause-of-death-classification` |
+| 財務省税関 | 主要商品別・年別の世界向け輸出額と世界からの輸入額 | `/v1/annual-world-exports-by-commodity`、`/v1/annual-world-imports-by-commodity` |
+| 国税庁 | 国税局分の酒類課税数量と酒税課税額の推移表（公開XLSX版） | `/v1/liquor-domestic-taxable-volumes`、`/v1/liquor-domestic-tax-amounts` |
+
+沿岸13地点の海面水位は `Year`、疾病分類・死因分類は `分類コード` を一覧からそのまま詳細取得に指定できます。その他の表は、見出しや注記を含む元の順序のセル配列を返します。

@@ -201,6 +201,30 @@ for dataset, key in catalogs:
     assert all(matches_projection(item, full) for item, full in zip(listed, result))
 
 
+new_catalogs = {
+    "japan-sea-level-anomalies": None,
+    "coastal-station-sea-level-anomalies": "Year",
+    "disease-classification": "分類コード",
+    "cause-of-death-classification": "分類コード",
+    "annual-world-exports-by-commodity": None,
+    "annual-world-imports-by-commodity": None,
+    "liquor-domestic-taxable-volumes": None,
+    "liquor-domestic-tax-amounts": None,
+}
+for dataset, key in new_catalogs.items():
+    base = "/v1/" + dataset
+    metadata = get(base + "/metadata")
+    rows, total = sample(base, 2)
+    assert len(rows) == 2 and total == metadata["rowCount"], dataset
+    assert sample(base, 1, 1)[0] == rows[1:], dataset
+    if key:
+        matches = get(f"{base}/lookup?{urlencode({key: rows[0][key]})}")
+        assert matches and all(match[key] == rows[0][key] for match in matches), dataset
+        assert all(item in matches[0].items() for item in rows[0].items()), dataset
+    else:
+        assert all(isinstance(row, list) for row in rows), dataset
+
+
 agency_catalog = (
     "liquor-taxable-volumes", "special-designation-sake-taxable-volumes",
     "liquor-tax-amounts", "pollution-compensation-certified-patients",
