@@ -20,11 +20,12 @@ on:
         type: boolean
         default: false
       dataset:
-        description: Publish a single dataset without publishing the portal
+        description: Select a single dataset or both masters followed by the portal
         type: choice
         default: default
         options:
           - default
+          - masters-and-portal
           - residences
           - residences-position
           - parcels
@@ -40,7 +41,7 @@ concurrency:
 jobs:
   portal:
     needs: deploy
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.datasets_only && inputs.dataset == 'default' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.datasets_only && (inputs.dataset == 'default' || inputs.dataset == 'masters-and-portal') && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -68,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dataset: ${{ fromJSON(inputs.dataset != 'default' && format('["{0}"]', inputs.dataset) || inputs.all_workers && '["residences", "residences-position", "parcels", "parcels-position"]' || inputs.parcels_only && '["parcels"]' || '["parcels", "parcels-position"]') }}
+        dataset: ${{ fromJSON(inputs.dataset == 'masters-and-portal' && '["residences", "parcels"]' || inputs.dataset != 'default' && format('["{0}"]', inputs.dataset) || inputs.all_workers && '["residences", "residences-position", "parcels", "parcels-position"]' || inputs.parcels_only && '["parcels"]' || '["parcels", "parcels-position"]') }}
     env:
       RESIDENCE_BUILD_JOBS: '4'
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
