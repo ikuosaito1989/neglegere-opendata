@@ -25,12 +25,25 @@ def document(url):
 def verify(slug, metadata_url):
     spec = document(f"/apis/{slug}/openapi")
     base = f"/v1/{slug}"
-    assert set(spec["paths"]) == {base + "/metadata", base + "/download/{file}"}, slug
+    expected_paths = {base + "/metadata", base + "/download/{file}"}
+    assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/all", base + "/{lg_code}"}, slug
     assert all(parameter["in"] != "query"
                for operation in spec["paths"].values()
                for parameter in operation["get"].get("parameters", [])), slug
     metadata = document(metadata_url)
+    if base + "/{lg_code}" in spec["paths"]:
+        rows = document(base + "/all")
+        code = rows[0]["lg_code"]
+        assert metadata["detail"]["key"] == "lg_code", slug
+        assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
+        assert document(base + "/" + code) == [row for row in rows if row["lg_code"] == code], slug
     files = metadata["jsonFiles"]
+    if urlsplit(metadata_url).hostname in {None, urlsplit(origin).hostname}:
+        assert (base + "/all" in spec["paths"]) == (len(files) == 1), slug
+        if len(files) == 1:
+            assert urlsplit(metadata["allRowsUrl"]).path == base + "/all", slug
+            with request(base + "/all", "HEAD") as response:
+                assert response.status == 200, slug
     assert files and sum(file["rowCount"] for file in files) == metadata["rowCount"], slug
     for number, file in enumerate(files, 1):
         path = f"{base}/download/{number}"

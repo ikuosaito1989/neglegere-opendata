@@ -105,8 +105,6 @@ if (code || stage) {
   const dataHash = createHash("sha256").update(JSON.stringify(all.flatMap(prefecture => prefecture.hashes))).digest("hex");
   await json(out, directory + ".json", { rowCount, parts });
 
-  await json(out, "apis/" + slug + "/openapi",
-    staticDataSpec(dataset.slug, "", dataset.title, dataset.source.url));
   await save(out, "apis/" + slug + "/index.html", `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${dataset.title} | neglegere</title>
@@ -132,9 +130,11 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
     processing: "CSVの列名と値を保持し、都道府県コード順と各CSVの行順で静的JSONを公開します。",
     sourceUrl: dataset.source.url,
     sources: [{ ...dataset.source, lastModified, files }],
-    rowCount, dataHash, prefectureCount: all.length, generatedAt: new Date().toISOString(),
+    rowCount, columns, dataHash, prefectureCount: all.length, generatedAt: new Date().toISOString(),
   });
-  await publishStaticDataset(out, dataset.slug, publicDataOrigin(dataset.slug), maxStaticAssetBytes(), "v1/metadata.json");
+  const hasSingleFile = await publishStaticDataset(out, dataset.slug, publicDataOrigin(dataset.slug), maxStaticAssetBytes(), "v1/metadata.json", "lg_code");
+  await json(out, "apis/" + slug + "/openapi",
+    staticDataSpec(dataset.slug, "", dataset.title, dataset.source.url, hasSingleFile));
   await finishStaticData(out);
   const assetCount = await validateStaticAssets(out);
   console.log(`Verified ${rowCount.toLocaleString()} rows from ${all.length} prefectures (${files.length} CSV files), ${assetCount} static assets.`);

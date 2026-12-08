@@ -1,8 +1,12 @@
-import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { detailHostName } from "./deploy-static.ts";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { appendFile, link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+const execute = promisify(execFile);
 const assetLimit = 25 * 1024 * 1024;
-const assetCountLimit = 20_000;
+const assetCountLimit = 100_000;
 const writeBatchBytes = 256 * 1024;
 
 type Part = { path: string; start: number; count: number };
@@ -13,7 +17,10 @@ export function publicDataOrigin(slug?: string) {
   return slug ? `https://neglegere-opendata-${slug}.ikuosaito1989.workers.dev` : "https://opendata.neglegere.com";
 }
 
-export function staticDataSpec(slug: string, origin: string, title: string, source: string) {
+// These datasets already build and verify one source-order JSON file per official code.
+const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cities", "cities-position"]);
+
+export function staticDataSpec(slug: string, origin: string, title: string, source: string, hasSingleFile = false) {
   const base = `/v1/${slug}`;
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
@@ -24,12 +31,43 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
     externalDocs: { description: "公式データ配布元", url: source },
     servers: [{ url: origin || "/" }],
     paths: {
+      ...(verifiedCodeDetails.has(slug) ? { [base + "/{lg_code}"]: { get: {
+        summary: "自治体コードに一致する全行・全列を取得",
+        parameters: [{
+          name: "lg_code", in: "path", required: true,
+          description: "全件JSONに含まれる原本の6桁の自治体コードをそのまま指定します。",
+          schema: { type: "string", pattern: "^[0-9]{6}$" },
+        }],
+        responses: {
+          ...response("原本順の一致行", { type: "array", items: { type: "object" } }),
+          "404": { description: "一致する自治体コードがありません" },
+        },
+      } } } : {}),
+      ...(hasSingleFile ? { [base + "/all"]: { get: {
+        summary: "パラメータなしで全件JSONを取得",
+        responses: response("原本順の全行を含むJSON配列", { type: "array", items: {} }),
+      } } } : {}),
       [base + "/metadata"]: { get: {
         summary: "出典・更新情報・全件JSONのURLを取得",
         responses: response("原本とJSONの配布情報", {
           type: "object", required: ["rowCount", "jsonFiles"],
           properties: {
             rowCount: { type: "integer", minimum: 0 },
+            detail: { type: "object", properties: {
+              key: { type: "string" },
+              urlTemplate: { type: "string" },
+              encoding: { type: "string", description: "sha256-utf8-hex の場合は原本キーの SHA-256 を使用" },
+              shards: { type: "array", items: { type: "object", properties: {
+                first: { type: "string" }, origin: { type: "string" },
+              } } },
+            } },
+            allRowsUrl: { type: "string", description: "1ファイルに収まる場合の全件取得URL" },
+            columnSchemas: { type: "array", description: "原本の列名を列順で示す。単一の列見出しがない表は columns が null。", items: {
+              type: "object", properties: {
+                columns: { type: "array", nullable: true, items: { type: "string" } },
+                files: { type: "array", items: { type: "string" } },
+              },
+            } },
             jsonFiles: { type: "array", items: {
               type: "object", required: ["url", "rowCount"],
               properties: { url: { type: "string" }, rowCount: { type: "integer", minimum: 0 } },
@@ -52,6 +90,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
 export async function publishStaticDataset(
   out: string, slug: string, origin: string, maxBytes = assetLimit,
   metadataPath = `v1/${slug}/metadata.json`,
+  sourceKey?: string,
 ) {
   const indexPath = slug === "cities" ? "v1/source/cities.json" : `v1/${slug}.json`;
   const index = JSON.parse(await readFile(join(out, indexPath), "utf8")) as Index;
@@ -121,11 +160,74 @@ export async function publishStaticDataset(
   if (rowCount !== (Array.isArray(index) ? index.length : index.rowCount)) {
     throw new Error(`${slug}: static files do not cover the verified index`);
   }
+  // Keep the original column order and distinguish tables without a single header row.
+  const schemas: { columns: string[] | null; files: string[] }[] = [];
+  const addSchema = (columns: string[] | null, source?: string) => {
+    let schema = schemas.find(item => JSON.stringify(item.columns) === JSON.stringify(columns));
+    if (!schema) {
+      schema = { columns, files: [] };
+      schemas.push(schema);
+    }
+    if (source) schema.files.push(source);
+  };
+  if (Array.isArray(metadata.columns) && metadata.columns.length) {
+    addSchema(metadata.columns);
+  } else if (Array.isArray(metadata.files) && metadata.files.length) {
+    for (const source of metadata.files) {
+      const schema = metadata.schemas?.find((item: { id: number }) => item.id === source.schema);
+      const columns = schema?.columns ?? source.columns;
+      addSchema(Array.isArray(columns) && columns.length ? columns : null, source.url);
+    }
+  } else {
+    throw new Error(`${slug}: source column information is missing`);
+  }
+  metadata.columnSchemas = schemas;
+  const hasSingleFile = files.length === 1;
+  if (hasSingleFile) {
+    await link(join(target, "download", "1"), join(target, "all"));
+    metadata.allRowsUrl = `${origin}/v1/${slug}/all`;
+  }
+
+  if (verifiedCodeDetails.has(slug)) {
+    const source = join(out, "v1", slug);
+    const detailFiles = (await readdir(source)).filter(name => /^[0-9]{6}\.json$/.test(name));
+    if (!detailFiles.length) throw new Error(`${slug}: verified detail JSON is missing`);
+    for (const name of detailFiles) {
+      const path = join(source, name);
+      if ((await stat(path)).size > maxBytes) throw new Error(`${slug}: detail JSON exceeds the asset size limit`);
+      await rename(path, join(target, name.slice(0, -5)));
+    }
+    metadata.detail = { key: "lg_code", urlTemplate: `${origin}/v1/${slug}/{lg_code}` };
+  }
+
+  if (!verifiedCodeDetails.has(slug)) {
+    const key = sourceKey ?? metadata.lookupKey ?? (slug === "corporations" ? "corporateNumber" : undefined);
+    if (key) {
+      const archives = join(out + "-details", slug);
+      await rm(archives, { recursive: true, force: true });
+      await mkdir(archives, { recursive: true });
+      const local = process.env.BUILD_PROFILE === "self-hosted";
+      await execute("python3", [
+        "src/build-static-details.py", join(target, "download"), slug, key, archives,
+        local ? target : "", String(maxBytes),
+      ]);
+      const ranges = JSON.parse(await readFile(join(archives, "shards.json"), "utf8")) as { first: string }[];
+      metadata.detail = {
+        key, encoding: "sha256-utf8-hex",
+        urlTemplate: `/v1/${slug}/detail/{sha256}`,
+        shards: ranges.map(({ first }, i) => ({
+          first, origin: `https://${detailHostName(slug, i + 1)}.ikuosaito1989.workers.dev`,
+        })),
+      };
+    }
+  }
+
   // These fields describe the retired runtime lookup routes.
   delete metadata.lookupKey;
   await writeFile(join(target, "metadata"), JSON.stringify({ ...metadata, rowCount, jsonFiles: files }));
   await rm(join(out, "v1", slug), { recursive: true, force: true });
   await rm(join(out, indexPath), { force: true });
+  return hasSingleFile;
 }
 
 export async function finishStaticData(out: string) {

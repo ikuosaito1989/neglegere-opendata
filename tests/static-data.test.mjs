@@ -13,7 +13,7 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     assert.ok(maxBytes > 1024 * 1024);
     await mkdir(join(out, "v1/example/pages"), { recursive: true });
     await writeFile(join(out, "v1/metadata.json"), "{}");
-    await writeFile(join(out, "v1/example/metadata.json"), '{"lookupKey":"code"}');
+    await writeFile(join(out, "v1/example/metadata.json"), '{"lookupKey":"code","columns":["code","value"]}');
     await writeFile(join(out, "v1/example/pages/1.json"), JSON.stringify(rows));
     await writeFile(join(out, "v1/example.json"), JSON.stringify({
       rowCount: 2,
@@ -25,7 +25,13 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     await publishStaticDataset(out, "example", "", maxBytes);
     await finishStaticData(out);
     const meta = JSON.parse(await readFile(join(out, "v1/example/metadata"), "utf8"));
-    assert.deepEqual(meta, {
+    assert.equal(meta.detail.key, "code");
+    assert.equal(meta.detail.urlTemplate, "/v1/example/detail/{sha256}");
+    assert.equal(meta.detail.shards.length, 1);
+    const { detail, ...manifest } = meta;
+    assert.deepEqual(manifest, {
+      columns: ["code", "value"],
+      columnSchemas: [{ columns: ["code", "value"], files: [] }],
       rowCount: 2,
       jsonFiles: [
         { url: "/v1/example/download/1", rowCount: 1 },

@@ -110,6 +110,8 @@ GitHub Actions は毎月1日・11日・21日にポータル、住居2種類、�
 
 ## データの出典と利用条件
 
+各データセットのメタデータの `columnSchemas` には、原本の列名を列順の `columns` 配列で掲載します。複数の列構成がある場合は、それぞれの原本URLを `files` に掲載します。単一の見出し行を持たない統計表は `columns: null` とし、原本の表をそのまま取得できます。
+
 各データセットのAPIページとメタデータに、公式配布元および利用条件を掲載しています。デジタル庁の住所データは [アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp/) を加工して作成しています。[利用規約](https://www.digital.go.jp/policies/base_registry_address_tos)と[出典・更新情報](https://opendata.neglegere.com/v1/metadata)を参照してください。
 
 ポータルのビルドは国税庁の全国版Unicode CSVを取り込みます。法人番号の取り込みを省く場合は `ENABLE_CORPORATIONS=0` を指定します。
@@ -118,3 +120,9 @@ GitHub Actions は毎月1日・11日・21日にポータル、住居2種類、�
 | --- | --- | --- |
 | `neglegere-opendata-parcels` | `npm run build:parcels` | `npm run deploy:parcels` |
 | `neglegere-opendata-parcels-position` | `npm run build:parcels-position` | `npm run deploy:parcels-position` |
+
+全件 JSON が 25 MiB 以下のデータセットは、メタデータの `allRowsUrl`（`/v1/{slug}/all`）をパラメータなしで取得できます。25 MiB を超えるデータセットは、メタデータの `jsonFiles` に記載された URL を順に取得します。
+
+原本キーで取得できるデータセットでは、メタデータの `detail` にキー名と詳細取得先を掲載します。都道府県・市区町村では `urlTemplate` に原本の `lg_code` をそのまま入れます。
+
+`encoding` が `sha256-utf8-hex` の場合は、原本キーを UTF-8 で SHA-256 にかけ、小文字の16進数にします。`shards` から、そのハッシュ以下で最大の `first` を持つ要素の `origin` を選び、`urlTemplate` の `{sha256}` を置き換えたパスを取得します。セルフホスティングでは `shards` は空配列で、同じオリジンから取得します。詳細が1ファイルの上限を超える場合は `jsonFiles` に同じホスト上の分割パスが並びます。

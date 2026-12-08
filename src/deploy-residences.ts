@@ -1,5 +1,5 @@
 import { checkStaticAssets } from "../scripts/check-static-assets.ts";
-import { spawnSync } from "node:child_process";
+import { deployStatic } from "./deploy-static.ts";
 import { readFile } from "node:fs/promises";
 import { residenceDatasets } from "./residence-datasets.ts";
 
@@ -11,6 +11,4 @@ const metadata = JSON.parse(await readFile("dist-" + slug + "/v1/metadata", "utf
 if (!metadata.dataHash || (metadata.prefectureCount ?? metadata.sources[0]?.files.length) !== 47) {
   throw new Error("Build and verify all 47 prefectures before deploying");
 }
-const result = spawnSync("wrangler", ["deploy", "--config", "wrangler." + slug + ".jsonc"], { stdio: "inherit" });
-if (result.error) throw result.error;
-process.exitCode = result.status ?? 1;
+deployStatic("dist-" + slug, "wrangler." + slug + ".jsonc");

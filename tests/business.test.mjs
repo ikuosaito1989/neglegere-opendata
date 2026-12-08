@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -36,11 +37,24 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     const metadata = JSON.parse(await readFile(join(assets, "v1/corporations/metadata"), "utf8"));
     assert.equal(metadata.publisher, "国税庁");
     assert.equal(metadata.files[0].filename, "corporations.csv");
+    assert.equal(metadata.allRowsUrl, "https://example.test/v1/corporations/all");
+    assert.deepEqual(
+      await readFile(join(assets, "v1/corporations/all")),
+      await readFile(join(assets, "v1/corporations/download/1")),
+    );
     assert.deepEqual(metadata.jsonFiles, [{ url: "https://example.test/v1/corporations/download/1", rowCount: businessPageRows + 1 }]);
     const rows = JSON.parse(await readFile(join(assets, "v1/corporations/download/1"), "utf8"));
     assert.equal(rows.length, businessPageRows + 1);
     assert.equal(rows[0].corporateNumber, code);
     assert.deepEqual(rows[0], rows.at(-1));
+    assert.equal(metadata.detail.key, "corporateNumber");
+    const digest = createHash("sha256").update(code).digest("hex");
+    const detail = execFileSync("python3", ["-c", `
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    sys.stdout.buffer.write(archive.read("v1/corporations/detail/" + sys.argv[2]))
+`, join(assets + "-details", "corporations/1.zip"), digest]);
+    assert.deepEqual(JSON.parse(detail), [rows[0], rows.at(-1)]);
     await assert.rejects(readFile(join(assets, "v1/corporations/pages/1.json")), { code: "ENOENT" });
     await assert.rejects(readFile(join(assets, "v1/corporations.json")), { code: "ENOENT" });
   } finally {

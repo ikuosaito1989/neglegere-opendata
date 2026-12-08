@@ -42,6 +42,7 @@ jobs:
             dataset="${BUILD_TARGET#build:}"
             directory="dist-$dataset"
           fi
+          python3 tests/check_detail_assets.py "$directory"
           node src/serve.ts "$directory" 8080 &
           server=$!
           trap 'kill "$server"' EXIT

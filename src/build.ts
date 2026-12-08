@@ -18,6 +18,7 @@ if (process.env.BUILD_PROFILE && !["cloudflare", "self-hosted"].includes(process
 }
 
 await rm(out, { recursive: true, force: true });
+await rm(out + "-details", { recursive: true, force: true });
 const [prefSource, prefPositionSource, citySource, cityPositionSource, townSource] = await Promise.all([
   download("pref"),
   download("pref_pos"),
@@ -491,7 +492,11 @@ for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
   const origin = publicDataOrigin(dedicated ? dataset.slug : undefined);
   const base = "apis/" + dataset.slug;
-  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url);
+  const hasSingleFile = !dedicated && await publishStaticDataset(
+    out, dataset.slug, origin, maxStaticAssetBytes(), undefined,
+    dataset.slug in registryMetadataSources ? "lg_code" : undefined,
+  );
+  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile);
   for (const path of Object.keys(spec.paths)) apiPaths.add(path);
   if (selfHosted && dedicated) continue;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
@@ -507,7 +512,6 @@ for (const dataset of portalDatasets) {
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
   await json(base + "/openapi", spec);
-  if (!dedicated) await publishStaticDataset(out, dataset.slug, origin, maxStaticAssetBytes());
 }
 
 const generatedAt = new Date().toISOString();
