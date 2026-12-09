@@ -23,6 +23,7 @@ const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cit
 export function staticDataSpec(slug: string, origin: string, title: string, source: string, hasSingleFile = false) {
   const base = `/v1/${slug}`;
   const parcelDetail = slug === "parcels" || slug === "parcels-position";
+  const defaultCode = parcelDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
   const codePath = base + (parcelDetail ? "/by-lg-code/{lg_code}" : "/{lg_code}");
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
@@ -38,7 +39,8 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
         parameters: [{
           name: "lg_code", in: "path", required: true,
           description: "全件JSONに含まれる原本の6桁の自治体コードをそのまま指定します。",
-          schema: { type: "string", pattern: "^[0-9]{6}$" },
+          schema: { type: "string", pattern: "^[0-9]{6}$", default: defaultCode },
+          example: defaultCode,
         }],
         responses: {
           ...response("原本順の一致行、または分割 JSON の取得先", {

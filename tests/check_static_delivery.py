@@ -33,18 +33,18 @@ def verify(slug, metadata_url):
     metadata = document(metadata_url)
     if base + "/{lg_code}" in spec["paths"]:
         rows = document(base + "/all")
-        code = rows[0]["lg_code"]
+        code = spec["paths"][base + "/{lg_code}"]["get"]["parameters"][0]["schema"]["default"]
         assert metadata["detail"]["key"] == "lg_code", slug
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
-        assert document(base + "/" + code) == [row for row in rows if row["lg_code"] == code], slug
+        matching = [row for row in rows if row["lg_code"] == code]
+        assert matching and document(base + "/" + code) == matching, slug
     files = metadata["jsonFiles"]
     if base + "/by-lg-code/{lg_code}" in spec["paths"]:
         detail = metadata["detail"]
         template = urlsplit(detail["urlTemplate"]).path
         assert detail["key"] == "lg_code" and template == base + "/by-lg-code/{lg_code}", slug
-        first_path = urlsplit(files[0]["url"]).path
-        first_rows = document(urljoin(metadata_url, first_path))
-        code = first_rows[0]["lg_code"]
+        operation = spec["paths"][base + "/by-lg-code/{lg_code}"]["get"]
+        code = operation["parameters"][0]["schema"]["default"]
         detail_url = urljoin(metadata_url, template.replace("{lg_code}", code))
         with request(detail_url, "HEAD") as response:
             assert response.status == 200, slug
