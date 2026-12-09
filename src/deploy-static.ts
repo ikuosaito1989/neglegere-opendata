@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,26 +11,61 @@ export function detailHostName(slug: string, shard: number) {
 }
 
 function run(command: string, args: string[]) {
-  const result = spawnSync(command, args, { stdio: "inherit" });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${command} failed with status ${result.status}`);
+  return new Promise<void>((accept, reject) => {
+    const child = spawn(command, args, { stdio: ["inherit", "inherit", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      process.stderr.write(chunk);
+      stderr = (stderr + chunk.toString()).slice(-16_384);
+    });
+    child.once("error", reject);
+    child.once("close", (status, signal) => {
+      if (status === 0) accept();
+      else reject(new Error(`${command} failed with ${signal ?? `status ${status}`}\n${stderr}`));
+    });
+  });
 }
 
-export function deployStatic(directory: string, configPath: string) {
+async function publish(configPath: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await run("wrangler", ["deploy", "--config", configPath]);
+      return;
+    } catch (error) {
+      const uploadFailed = error instanceof Error &&
+        /Upload took too long\.|\/workers\/assets\/upload[/?)]/.test(error.message);
+      if (!uploadFailed || attempt === 4) throw error;
+      console.log("Static asset upload failed before publication. Opening a new upload session.");
+      await new Promise(resolve => setTimeout(resolve, 15_000));
+    }
+  }
+}
+
+export async function deployStatic(directory: string, configPath: string) {
   checkStaticAssets();
   const config = JSON.parse(readFileSync(configPath, "utf8"));
   const details = resolve(directory + "-details");
+  const pending: { name: string; archive: string }[] = [];
   for (const slug of existsSync(details) ? readdirSync(details) : []) {
     const folder = join(details, slug);
     const shards = JSON.parse(readFileSync(join(folder, "shards.json"), "utf8")) as unknown[];
     for (const [index] of shards.entries()) {
+      pending.push({ name: detailHostName(slug, index + 1), archive: join(folder, `${index + 1}.zip`) });
+    }
+  }
+
+  const queue = pending.values();
+  let failure: unknown;
+  async function deployDetails() {
+    while (!failure) {
+      const { value: detail, done } = queue.next();
+      if (done) return;
       const temp = mkdtempSync(join(tmpdir(), "neglegere-detail-"));
       try {
         const assets = join(temp, "assets");
-        const archive = join(folder, `${index + 1}.zip`);
-        run("python3", ["-m", "zipfile", "-e", archive, assets]);
+        await run("python3", ["-m", "zipfile", "-e", detail.archive, assets]);
         const shardConfig = {
-          name: detailHostName(slug, index + 1),
+          name: detail.name,
           compatibility_date: config.compatibility_date,
           workers_dev: true,
           assets: { directory: assets, html_handling: "none" },
@@ -38,11 +73,21 @@ export function deployStatic(directory: string, configPath: string) {
         const shardConfigPath = join(temp, "wrangler.json");
         assertStaticAssetsConfig(shardConfig, shardConfigPath);
         writeFileSync(shardConfigPath, JSON.stringify(shardConfig));
-        run("wrangler", ["deploy", "--config", shardConfigPath]);
+        await publish(shardConfigPath);
+      } catch (error) {
+        failure ??= error;
       } finally {
         rmSync(temp, { recursive: true, force: true });
       }
     }
   }
-  run("wrangler", ["deploy", "--config", configPath]);
+
+  // Allow independent detail hosts to upload together while bounding temporary storage.
+  const uploads = Array.from({ length: Math.min(3, pending.length) }, deployDetails);
+  const settled = await Promise.allSettled(uploads);
+  for (const result of settled) {
+    if (result.status === "rejected") throw result.reason;
+  }
+  if (failure) throw failure;
+  await publish(configPath);
 }

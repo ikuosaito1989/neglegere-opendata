@@ -11,4 +11,4 @@ const metadata = JSON.parse(await readFile("dist-" + slug + "/v1/metadata", "utf
 if (!metadata.dataHash || (metadata.prefectureCount ?? metadata.sources[0]?.files.length) !== 47) {
   throw new Error("Build and verify all 47 prefectures before deploying");
 }
-deployStatic("dist-" + slug, "wrangler." + slug + ".jsonc");
+await deployStatic("dist-" + slug, "wrangler." + slug + ".jsonc");
