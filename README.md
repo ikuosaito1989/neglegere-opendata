@@ -64,7 +64,7 @@ docker compose up -d --build
 
 - API 一覧: http://localhost:8080/
 - Swagger UI: http://localhost:8080/apis/prefectures/
-- API: http://localhost:8080/v1/prefectures/download/1
+- API: http://localhost:8080/v1/prefectures/all
 - 出典・更新情報: http://localhost:8080/v1/metadata
 
 Cloudflare アカウントや API キーは不要です。ビルド時に公式データを取得・変換し、全件照合に成功したファイルを単一のコンテナで配信します。NginxがJSONとメタデータを静的ファイルとして直接配信します。初回ビルドにはインターネット接続と十分なメモリ・ディスク容量が必要です。住居の2データセットだけで生成物は約16 GiBあり、法人番号の全国版は約4 GiBです。Dockerのビルドレイヤーや作業領域にも追加容量が必要です。ホスト側で Node.js や Python をインストールする必要はありません。ドメインのルートで配信してください。公開する場合は別途 HTTPS を設定してください。

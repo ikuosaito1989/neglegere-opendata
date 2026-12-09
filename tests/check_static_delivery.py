@@ -25,7 +25,7 @@ def document(url):
 def verify(slug, metadata_url):
     spec = document(f"/apis/{slug}/openapi")
     base = f"/v1/{slug}"
-    expected_paths = {base + "/metadata", base + "/download/{file}"}
+    expected_paths = {base + "/metadata"}
     assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/all", base + "/{lg_code}", base + "/by-lg-code/{lg_code}"}, slug
     assert all(parameter["in"] != "query"
                for operation in spec["paths"].values()
@@ -33,18 +33,18 @@ def verify(slug, metadata_url):
     metadata = document(metadata_url)
     if base + "/{lg_code}" in spec["paths"]:
         rows = document(base + "/all")
-        code = rows[0]["lg_code"]
+        code = spec["paths"][base + "/{lg_code}"]["get"]["parameters"][0]["schema"]["default"]
         assert metadata["detail"]["key"] == "lg_code", slug
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
-        assert document(base + "/" + code) == [row for row in rows if row["lg_code"] == code], slug
+        matching = [row for row in rows if row["lg_code"] == code]
+        assert matching and document(base + "/" + code) == matching, slug
     files = metadata["jsonFiles"]
     if base + "/by-lg-code/{lg_code}" in spec["paths"]:
         detail = metadata["detail"]
         template = urlsplit(detail["urlTemplate"]).path
         assert detail["key"] == "lg_code" and template == base + "/by-lg-code/{lg_code}", slug
-        first_path = urlsplit(files[0]["url"]).path
-        first_rows = document(urljoin(metadata_url, first_path))
-        code = first_rows[0]["lg_code"]
+        operation = spec["paths"][base + "/by-lg-code/{lg_code}"]["get"]
+        code = operation["parameters"][0]["schema"]["default"]
         detail_url = urljoin(metadata_url, template.replace("{lg_code}", code))
         with request(detail_url, "HEAD") as response:
             assert response.status == 200, slug
@@ -62,7 +62,7 @@ def verify(slug, metadata_url):
                 assert response.status == 200, slug
     assert files and sum(file["rowCount"] for file in files) == metadata["rowCount"], slug
     for number, file in enumerate(files, 1):
-        path = f"{base}/download/{number}"
+        path = f"{base}/all" if len(files) == 1 else f"{base}/files/{number}"
         assert urlsplit(file["url"]).path == path, (slug, file)
         assert "offset" not in file
     # Read one actual file per dataset over HTTP without downloading the whole catalog.

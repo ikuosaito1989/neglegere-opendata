@@ -23,6 +23,7 @@ const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cit
 export function staticDataSpec(slug: string, origin: string, title: string, source: string, hasSingleFile = false) {
   const base = `/v1/${slug}`;
   const parcelDetail = slug === "parcels" || slug === "parcels-position";
+  const defaultCode = parcelDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
   const codePath = base + (parcelDetail ? "/by-lg-code/{lg_code}" : "/{lg_code}");
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
@@ -38,7 +39,8 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
         parameters: [{
           name: "lg_code", in: "path", required: true,
           description: "全件JSONに含まれる原本の6桁の自治体コードをそのまま指定します。",
-          schema: { type: "string", pattern: "^[0-9]{6}$" },
+          schema: { type: "string", pattern: "^[0-9]{6}$", default: defaultCode },
+          example: defaultCode,
         }],
         responses: {
           ...response("原本順の一致行、または分割 JSON の取得先", {
@@ -82,13 +84,6 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           },
         }),
       } },
-      [base + "/download/{file}"]: { get: {
-        summary: "全件JSONのファイルを取得",
-        parameters: [{ name: "file", in: "path", required: true, schema: { type: "integer", minimum: 1, default: 1 } }],
-        responses: response("原本順の全項目を含むJSON配列", {
-          type: "array", items: { oneOf: [{ type: "object" }, { type: "array", items: { type: "string" } }] },
-        }),
-      } },
     },
   };
 }
@@ -103,7 +98,7 @@ export async function publishStaticDataset(
   const index = JSON.parse(await readFile(join(out, indexPath), "utf8")) as Index;
   const metadata = JSON.parse(await readFile(join(out, metadataPath), "utf8"));
   const target = join(out, "v1-static", slug);
-  await mkdir(join(target, "download"), { recursive: true });
+  await mkdir(join(target, "files"), { recursive: true });
   const files: { url: string; rowCount: number }[] = [];
   const reuseMunicipalityFiles = sourceKey === "lg_code" && (slug === "parcels" || slug === "parcels-position");
   const municipalityFiles = new Map<string, number[]>();
@@ -112,7 +107,7 @@ export async function publishStaticDataset(
   let bytes = 2;
   let pending = "";
   let pendingBytes = 0;
-  const file = () => join(target, "download", String(files.length + 1));
+  const file = () => join(target, "files", String(files.length + 1));
 
   async function flush() {
     if (pending) await appendFile(file(), pending);
@@ -122,7 +117,7 @@ export async function publishStaticDataset(
   async function finish() {
     await flush();
     await appendFile(file(), "]");
-    files.push({ url: `${origin}/v1/${slug}/download/${files.length + 1}`, rowCount: rows });
+    files.push({ url: `${origin}/v1/${slug}/files/${files.length + 1}`, rowCount: rows });
     if (reuseMunicipalityFiles) {
       const numbers = municipalityFiles.get(municipality) ?? [];
       numbers.push(files.length);
@@ -175,7 +170,7 @@ export async function publishStaticDataset(
   if (rows) await finish();
   if (!files.length) {
     await writeFile(file(), "[]");
-    files.push({ url: `${origin}/v1/${slug}/download/1`, rowCount: 0 });
+    files.push({ url: `${origin}/v1/${slug}/files/1`, rowCount: 0 });
   }
   const rowCount = files.reduce((total, part) => total + part.rowCount, 0);
   if (rowCount !== (Array.isArray(index) ? index.length : index.rowCount)) {
@@ -204,10 +199,6 @@ export async function publishStaticDataset(
   }
   metadata.columnSchemas = schemas;
   const hasSingleFile = files.length === 1;
-  if (hasSingleFile) {
-    await link(join(target, "download", "1"), join(target, "all"));
-    metadata.allRowsUrl = `${origin}/v1/${slug}/all`;
-  }
 
   if (verifiedCodeDetails.has(slug)) {
     const source = join(out, "v1", slug);
@@ -227,9 +218,9 @@ export async function publishStaticDataset(
     for (const [code, numbers] of municipalityFiles) {
       const destination = join(detailDirectory, code);
       if (numbers.length === 1) {
-        await link(join(target, "download", String(numbers[0])), destination);
+        await link(join(target, "files", String(numbers[0])), destination);
       } else {
-        const jsonFiles = numbers.map(number => `/v1/${slug}/download/${number}`);
+        const jsonFiles = numbers.map(number => `/v1/${slug}/files/${number}`);
         await writeFile(destination, JSON.stringify({ jsonFiles }));
       }
     }
@@ -242,7 +233,7 @@ export async function publishStaticDataset(
       await mkdir(archives, { recursive: true });
       const local = process.env.BUILD_PROFILE === "self-hosted";
       await execute("python3", [
-        "src/build-static-details.py", join(target, "download"), slug, key, archives,
+        "src/build-static-details.py", join(target, "files"), slug, key, archives,
         local ? target : "", String(maxBytes),
       ]);
       const ranges = JSON.parse(await readFile(join(archives, "shards.json"), "utf8")) as { first: string }[];
@@ -254,6 +245,13 @@ export async function publishStaticDataset(
         })),
       };
     }
+  }
+
+  if (hasSingleFile) {
+    await rename(join(target, "files", "1"), join(target, "all"));
+    await rm(join(target, "files"), { recursive: true });
+    metadata.allRowsUrl = `${origin}/v1/${slug}/all`;
+    files[0].url = metadata.allRowsUrl;
   }
 
   // These fields describe the retired runtime lookup routes.

@@ -34,16 +34,17 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
       columnSchemas: [{ columns: ["code", "value"], files: [] }],
       rowCount: 2,
       jsonFiles: [
-        { url: "/v1/example/download/1", rowCount: 1 },
-        { url: "/v1/example/download/2", rowCount: 1 },
+        { url: "/v1/example/files/1", rowCount: 1 },
+        { url: "/v1/example/files/2", rowCount: 1 },
       ],
     });
+    await assert.rejects(readFile(join(out, "v1/example/download/1")), { code: "ENOENT" });
     const first = await readFile(join(out, meta.jsonFiles[0].url));
     assert.equal(first.byteLength, maxBytes);
     const second = await readFile(join(out, meta.jsonFiles[1].url));
     assert.deepEqual([...JSON.parse(first), ...JSON.parse(second)], rows);
     assert.deepEqual(Object.keys(staticDataSpec("example", "", "テスト", "https://example.test").paths),
-      ["/v1/example/metadata", "/v1/example/download/{file}"]);
+      ["/v1/example/metadata"]);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
