@@ -84,13 +84,13 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           },
         }),
       } },
-      [base + "/download/{file}"]: { get: {
+      ...(hasSingleFile ? { [base + "/download/{file}"]: { get: {
         summary: "全件JSONのファイルを取得",
         parameters: [{ name: "file", in: "path", required: true, schema: { type: "integer", minimum: 1, default: 1 } }],
         responses: response("原本順の全項目を含むJSON配列", {
           type: "array", items: { oneOf: [{ type: "object" }, { type: "array", items: { type: "string" } }] },
         }),
-      } },
+      } } } : {}),
     },
   };
 }
@@ -206,6 +206,13 @@ export async function publishStaticDataset(
   }
   metadata.columnSchemas = schemas;
   const hasSingleFile = files.length === 1;
+  const fileDirectory = hasSingleFile ? "download" : "files";
+  if (!hasSingleFile) {
+    await rename(join(target, "download"), join(target, fileDirectory));
+    for (const [i, file] of files.entries()) {
+      file.url = `${origin}/v1/${slug}/files/${i + 1}`;
+    }
+  }
   if (hasSingleFile) {
     await link(join(target, "download", "1"), join(target, "all"));
     metadata.allRowsUrl = `${origin}/v1/${slug}/all`;
@@ -229,9 +236,9 @@ export async function publishStaticDataset(
     for (const [code, numbers] of municipalityFiles) {
       const destination = join(detailDirectory, code);
       if (numbers.length === 1) {
-        await link(join(target, "download", String(numbers[0])), destination);
+        await link(join(target, fileDirectory, String(numbers[0])), destination);
       } else {
-        const jsonFiles = numbers.map(number => `/v1/${slug}/download/${number}`);
+        const jsonFiles = numbers.map(number => `/v1/${slug}/${fileDirectory}/${number}`);
         await writeFile(destination, JSON.stringify({ jsonFiles }));
       }
     }
@@ -244,7 +251,7 @@ export async function publishStaticDataset(
       await mkdir(archives, { recursive: true });
       const local = process.env.BUILD_PROFILE === "self-hosted";
       await execute("python3", [
-        "src/build-static-details.py", join(target, "download"), slug, key, archives,
+        "src/build-static-details.py", join(target, fileDirectory), slug, key, archives,
         local ? target : "", String(maxBytes),
       ]);
       const ranges = JSON.parse(await readFile(join(archives, "shards.json"), "utf8")) as { first: string }[];

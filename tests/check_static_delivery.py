@@ -25,8 +25,8 @@ def document(url):
 def verify(slug, metadata_url):
     spec = document(f"/apis/{slug}/openapi")
     base = f"/v1/{slug}"
-    expected_paths = {base + "/metadata", base + "/download/{file}"}
-    assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/all", base + "/{lg_code}", base + "/by-lg-code/{lg_code}"}, slug
+    expected_paths = {base + "/metadata"}
+    assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/download/{file}", base + "/all", base + "/{lg_code}", base + "/by-lg-code/{lg_code}"}, slug
     assert all(parameter["in"] != "query"
                for operation in spec["paths"].values()
                for parameter in operation["get"].get("parameters", [])), slug
@@ -56,13 +56,15 @@ def verify(slug, metadata_url):
                 assert response.status == 200, (slug, shard["origin"])
     if urlsplit(metadata_url).hostname in {None, urlsplit(origin).hostname}:
         assert (base + "/all" in spec["paths"]) == (len(files) == 1), slug
+        assert (base + "/download/{file}" in spec["paths"]) == (len(files) == 1), slug
         if len(files) == 1:
             assert urlsplit(metadata["allRowsUrl"]).path == base + "/all", slug
             with request(base + "/all", "HEAD") as response:
                 assert response.status == 200, slug
     assert files and sum(file["rowCount"] for file in files) == metadata["rowCount"], slug
+    directory = "download" if len(files) == 1 else "files"
     for number, file in enumerate(files, 1):
-        path = f"{base}/download/{number}"
+        path = f"{base}/{directory}/{number}"
         assert urlsplit(file["url"]).path == path, (slug, file)
         assert "offset" not in file
     # Read one actual file per dataset over HTTP without downloading the whole catalog.
