@@ -25,11 +25,11 @@ def verify(root, manifest):
     keyed_count = 0
     municipality_files = {}
     reuses_downloads = detail and "/by-lg-code/" in detail["urlTemplate"]
-    directory = "download" if len(files) == 1 else "files"
-    assert not (manifest.parent / ("files" if len(files) == 1 else "download")).exists(), slug
+    assert not (manifest.parent / "download").exists(), slug
     for number, entry in enumerate(files, 1):
         path = urlsplit(entry["url"]).path
-        assert path == f"{base}{directory}/{number}", slug
+        expected_path = f"{base}all" if len(files) == 1 else f"{base}files/{number}"
+        assert path == expected_path, slug
         rows = load(root / path.lstrip("/"))
         assert isinstance(rows, list) and len(rows) == entry["rowCount"], slug
         expected_count += len(rows)
@@ -51,7 +51,7 @@ def verify(root, manifest):
     assert expected_count == metadata["rowCount"], slug
     if "allRowsUrl" in metadata:
         assert len(files) == 1 and urlsplit(metadata["allRowsUrl"]).path == f"{base}all", slug
-        assert load(manifest.parent / "all") == load(manifest.parent / "download/1"), slug
+        assert metadata["allRowsUrl"] == files[0]["url"], slug
     if detail and "encoding" in detail:
         ranges = detail["shards"]
         assert ranges == sorted(ranges, key=lambda item: item["first"]), slug

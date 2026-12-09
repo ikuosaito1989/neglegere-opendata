@@ -38,12 +38,9 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     assert.equal(metadata.publisher, "国税庁");
     assert.equal(metadata.files[0].filename, "corporations.csv");
     assert.equal(metadata.allRowsUrl, "https://example.test/v1/corporations/all");
-    assert.deepEqual(
-      await readFile(join(assets, "v1/corporations/all")),
-      await readFile(join(assets, "v1/corporations/download/1")),
-    );
-    assert.deepEqual(metadata.jsonFiles, [{ url: "https://example.test/v1/corporations/download/1", rowCount: businessPageRows + 1 }]);
-    const rows = JSON.parse(await readFile(join(assets, "v1/corporations/download/1"), "utf8"));
+    await assert.rejects(readFile(join(assets, "v1/corporations/download/1")), { code: "ENOENT" });
+    assert.deepEqual(metadata.jsonFiles, [{ url: "https://example.test/v1/corporations/all", rowCount: businessPageRows + 1 }]);
+    const rows = JSON.parse(await readFile(join(assets, "v1/corporations/all"), "utf8"));
     assert.equal(rows.length, businessPageRows + 1);
     assert.equal(rows[0].corporateNumber, code);
     assert.deepEqual(rows[0], rows.at(-1));
