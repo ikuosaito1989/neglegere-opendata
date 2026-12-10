@@ -1143,9 +1143,20 @@ const catalogs = {
   },
 };
 
+class OfficialDownloadError extends Error {
+  readonly status: number;
+  readonly url: string;
+
+  constructor(status: number, url: string) {
+    super(`Official download returned ${status}: ${url}`);
+    this.status = status;
+    this.url = url;
+  }
+}
+
 async function checkedFetch(url: string) {
   const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`Official download returned ${response.status}: ${url}`);
+  if (!response.ok) throw new OfficialDownloadError(response.status, url);
   return response;
 }
 
@@ -1198,6 +1209,53 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
     yield decoder.decode(chunk, { stream: true });
   }
   yield decoder.decode();
+}
+
+async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs) {
+  const catalog = catalogs[kind];
+  const origin = "https://opendata.neglegere.com";
+  const prefix = `/v1/${kind}`;
+  const metadataUrl = origin + prefix + "/metadata";
+  const snapshot = await (await checkedFetch(metadataUrl)).text();
+  const metadata = JSON.parse(snapshot);
+  if (metadata.sourceUrl !== catalog.url || !Array.isArray(metadata.files) || !metadata.files.length ||
+      !Array.isArray(metadata.jsonFiles) || !metadata.jsonFiles.length ||
+      !Number.isSafeInteger(metadata.rowCount) || metadata.rowCount < 1) {
+    throw new Error(`${kind}: invalid published metadata`);
+  }
+  const rows: string[][] = [];
+  const hash = createHash("sha256");
+  for (const [index, file] of metadata.jsonFiles.entries()) {
+    const expected = [`/download/${index + 1}`, `/files/${index + 1}`];
+    if (metadata.jsonFiles.length === 1) expected.push("/all");
+    if (!expected.some(path => file.url === origin + prefix + path)) {
+      throw new Error(`${kind}: unexpected published JSON URL`);
+    }
+    const response = await checkedFetch(file.url);
+    if (response.url !== file.url) throw new Error(`${kind}: unexpected published JSON redirect`);
+    const body = await response.text();
+    const values = JSON.parse(body);
+    if (!Array.isArray(values) || values.length !== file.rowCount ||
+        !values.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) {
+      throw new Error(`${kind}: published JSON does not match its manifest`);
+    }
+    hash.update(body);
+    for (const row of values) rows.push(row);
+  }
+  if (rows.length !== metadata.rowCount || await (await checkedFetch(metadataUrl)).text() !== snapshot) {
+    throw new Error(`${kind}: published data changed during reuse or has inconsistent row counts`);
+  }
+  const publishedSha256 = hash.digest("hex");
+  const retainedPublication = { metadataUrl, reason: "official-source-http-503", publishedSha256 };
+  delete metadata.allRowsUrl;
+  delete metadata.jsonFiles;
+  await json(out, prefix.slice(1) + ".json", rows);
+  await json(out, prefix.slice(1) + "/metadata.json", { ...metadata, retainedPublication });
+  console.log(`${kind}: retained ${rows.length} rows from the published version (official source HTTP 503)`);
+  return {
+    kind, key: catalog.key, columns: [], hash: publishedSha256, retainedPublication,
+    source: { ...catalog, lastModified: metadata.lastModified as string | null },
+  };
 }
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
@@ -1509,6 +1567,13 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       source: { ...catalog, lastModified },
       hash: createHash("sha256").update(JSON.stringify(hashes)).digest("hex"),
     };
+  } catch (error) {
+    if (process.env.ALLOW_PUBLISHED_LIQUOR_FALLBACK === "1" && "tableWorkbook" in catalog &&
+        error instanceof OfficialDownloadError && error.status === 503 &&
+        error.url.startsWith("https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/")) {
+      return await reusePublishedLiquor(out, kind);
+    }
+    throw error;
   } finally {
     await rm(work, { recursive: true, force: true });
   }

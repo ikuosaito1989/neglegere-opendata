@@ -450,7 +450,7 @@ const verificationEntries = await Promise.all(portalDatasets.map(async dataset =
   const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
   const verifiedAt = new Date(record?.verifiedAt ?? verification.verifiedAt);
   const verifiedDate = verificationDateFormat.format(verifiedAt);
-  return { dataset, indexPath: metadataUrl, delegate, rowCount, record, current, verifiedAt, verifiedDate };
+  return { dataset, retainedPublication: built && "retainedPublication" in built ? built.retainedPublication : undefined, indexPath: metadataUrl, delegate, rowCount, record, current, verifiedAt, verifiedDate };
 }));
 
 await save("verification/index.html", page(
@@ -462,10 +462,11 @@ await save("verification/index.html", page(
   <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式原本の照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
   <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
   <ul class="verification-list">
-    ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate, verifiedAt, verifiedDate }) => `<li id="${dataset.slug}">
+    ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate, verifiedAt, verifiedDate, retainedPublication }) => `<li id="${dataset.slug}">
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
       <p><strong>ビルド時の原本照合</strong> ${delegate
         ? `配信Workerで照合済み · <a href="${indexPath}">行数・データハッシュ・生成日時</a>`
+        : retainedPublication ? "公開済みの前回版を引き継ぎ（原本配布元が HTTP 503）"
         : `照合済み${rowCount === null ? "" : `（${rowCount.toLocaleString("ja-JP")}行）`}`}</p>
       <p><strong>本番APIからの全件取得・照合</strong> ${record
         ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
@@ -475,13 +476,14 @@ await save("verification/index.html", page(
       ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
     </li>`).join("\n")}
   </ul>`));
-await json("verification/coverage", verificationEntries.map(({ dataset, indexPath, rowCount, record, current }) => ({
+await json("verification/coverage", verificationEntries.map(({ dataset, indexPath, rowCount, record, current, retainedPublication }) => ({
   slug: dataset.slug,
   sourceUrl: dataset.source.url,
   indexPath,
   buildVerification: {
     rowCount,
     metadataPath: indexPath,
+    retainedPublication,
   },
   productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash, currentSource: current } : null,
 })));
