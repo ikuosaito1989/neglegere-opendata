@@ -1,4 +1,4 @@
-name: Refresh open data
+name: Check open data schemas
 
 on:
   schedule:
@@ -7,9 +7,10 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
-  group: deploy-parcel-workers
+  group: check-open-data-schemas
   cancel-in-progress: false
 
 jobs:
@@ -21,18 +22,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - target: portal
+            build: build
+            directory: dist
+            origin: https://opendata.neglegere.com
           - target: residences
             build: 'build:residences'
             directory: dist-residences
+            origin: https://neglegere-opendata-residences.ikuosaito1989.workers.dev
           - target: residences-position
             build: 'build:residences-position'
             directory: dist-residences-position
+            origin: https://neglegere-opendata-residences-position.ikuosaito1989.workers.dev
           - target: parcels
             build: 'build:parcels'
             directory: dist-parcels
+            origin: https://neglegere-opendata-parcels.ikuosaito1989.workers.dev
           - target: parcels-position
             build: 'build:parcels-position'
             directory: dist-parcels-position
+            origin: https://neglegere-opendata-parcels-position.ikuosaito1989.workers.dev
     env:
       RESIDENCE_BUILD_JOBS: '4'
     steps:
@@ -44,110 +53,9 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run ${{ matrix.build }}
-      - name: Compare verified dataset with production
-        id: data_diff
+      - name: Report source schema changes
         env:
-          DATASET: ${{ matrix.target }}
+          GH_TOKEN: ${{ github.token }}
           BUILD_DIRECTORY: ${{ matrix.directory }}
-        run: |
-          set -euo pipefail
-          host="https://neglegere-opendata-$DATASET.ikuosaito1989.workers.dev"
-          curl --retry 5 --retry-all-errors --max-time 60 --compressed -fsS \
-            "$host/v1/metadata?refresh=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/published.json"
-          node --input-type=module - "$BUILD_DIRECTORY/v1/metadata" "$RUNNER_TEMP/published.json" <<'JS'
-          import { appendFileSync, readFileSync } from "node:fs";
-          const [verified, published] = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, "utf8")).dataHash);
-          if (![verified, published].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
-            throw new Error("Could not compare verified and published data hashes");
-          }
-          const changed = verified !== published;
-          console.log(changed ? "Verified data has changed." : "Verified and published data match.");
-          appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
-          JS
-      - name: Deploy changed dataset
-        if: steps.data_diff.outputs.changed == 'true'
-        env:
-          DATASET: ${{ matrix.target }}
-          CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: bash scripts/deploy-dataset.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.target }}
-          path: ${{ matrix.directory }}/v1/metadata
-          if-no-files-found: error
-
-  portal:
-    needs: verify
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
-      - name: Compare verified portal data with production
-        id: data_diff
-        run: |
-          set -euo pipefail
-          curl --retry 5 --retry-all-errors --max-time 60 --compressed -fsS \
-            "https://opendata.neglegere.com/v1/metadata?refresh=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/published.json"
-          node --input-type=module - dist/v1/metadata "$RUNNER_TEMP/published.json" <<'JS'
-          import { appendFileSync, readFileSync } from "node:fs";
-          const [verified, published] = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, "utf8")).dataHash);
-          if (![verified, published].every(hash => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash))) {
-            throw new Error("Could not compare verified and published data hashes");
-          }
-          appendFileSync(process.env.GITHUB_OUTPUT, `changed=${verified !== published}\n`);
-          JS
-      - name: Check dedicated static deployments
-        if: steps.data_diff.outputs.changed == 'true'
-        run: |
-          for dataset in residences residences-position parcels parcels-position; do
-            python3 tests/check_static_delivery.py "https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev" "$dataset"
-          done
-      - name: Deploy changed portal data
-        if: steps.data_diff.outputs.changed == 'true'
-        run: npm run deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Check portal deployment
-        if: steps.data_diff.outputs.changed == 'true'
-        run: python3 tests/check_static_delivery.py https://opendata.neglegere.com --gateway
-      - uses: actions/upload-artifact@v4
-        with:
-          name: portal
-          path: dist/v1/metadata
-          if-no-files-found: error
-
-  refresh:
-    needs: [verify, portal]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          path: updates
-      - run: node src/update-readme.ts updates/portal/metadata updates/residences/metadata updates/residences-position/metadata updates/parcels/metadata updates/parcels-position/metadata
-      - name: Commit updated data information
-        shell: bash
-        run: |
-          if git diff --quiet -- README.md; then
-            echo "Official data information is current."
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- README.md
-          git commit -m "Update official open data information"
-          git push origin HEAD:main
+          PUBLIC_ORIGIN: ${{ matrix.origin }}
+        run: python3 scripts/report-schema-changes.py "$BUILD_DIRECTORY" "$PUBLIC_ORIGIN"

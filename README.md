@@ -106,7 +106,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 | `neglegere-opendata-residences` | `npm run build:residences` | `npm run deploy:residences` |
 | `neglegere-opendata-residences-position` | `npm run build:residences-position` | `npm run deploy:residences-position` |
 
-GitHub Actions は毎月1日・11日・21日にポータル、住居2種類、地番2種類の原本を取得して全件照合します。検証済みデータのハッシュが本番と異なる配信先を自動更新し、専用配信先の検証後にポータルを更新します。検証や公開に失敗した場合は該当処理を停止します。原本のスキーマ変更も現在の検証を通過すれば反映されます。
+GitHub Actions は毎月1日・11日・21日（UTC）に原本を取得して全件照合します。列名と列順を本番メタデータと比較し、差分を検知したデータセットの GitHub Issue を作成します。公開は手動デプロイで行います。列見出しを持たない表の列名は比較対象外です。
 
 ## データの出典と利用条件
 
