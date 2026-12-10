@@ -133,8 +133,9 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
     rowCount, columns, dataHash, prefectureCount: all.length, generatedAt: new Date().toISOString(),
   });
   const hasSingleFile = await publishStaticDataset(out, dataset.slug, publicDataOrigin(dataset.slug), maxStaticAssetBytes(), "v1/metadata.json", "lg_code");
+  const { detail } = JSON.parse(await readFile(join(out, "v1-static", slug, "metadata"), "utf8"));
   await json(out, "apis/" + slug + "/openapi",
-    staticDataSpec(dataset.slug, "", dataset.title, dataset.source.url, hasSingleFile));
+    staticDataSpec(dataset.slug, "", dataset.title, dataset.source.url, hasSingleFile, detail));
   await finishStaticData(out);
   const assetCount = await validateStaticAssets(out);
   console.log(`Verified ${rowCount.toLocaleString()} rows from ${all.length} prefectures (${files.length} CSV files), ${assetCount} static assets.`);

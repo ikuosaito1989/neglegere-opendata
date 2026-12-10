@@ -25,12 +25,16 @@ def document(url):
 def verify(slug, metadata_url):
     spec = document(f"/apis/{slug}/openapi")
     base = f"/v1/{slug}"
-    expected_paths = {base + "/metadata"}
-    assert expected_paths <= set(spec["paths"]) <= expected_paths | {base + "/all", base + "/{lg_code}", base + "/by-lg-code/{lg_code}"}, slug
+    metadata = document(metadata_url)
+    files = metadata["jsonFiles"]
+    detail = metadata.get("detail", {})
+    expected_paths = {base + "/metadata", base + ("/all" if len(files) == 1 else "/files/{file}")}
+    if detail:
+        expected_paths.add(urlsplit(detail["urlTemplate"]).path)
+    assert set(spec["paths"]) == expected_paths, (slug, sorted(expected_paths), sorted(spec["paths"]))
     assert all(parameter["in"] != "query"
                for operation in spec["paths"].values()
                for parameter in operation["get"].get("parameters", [])), slug
-    metadata = document(metadata_url)
     if base + "/{lg_code}" in spec["paths"]:
         rows = document(base + "/all")
         code = spec["paths"][base + "/{lg_code}"]["get"]["parameters"][0]["schema"]["default"]
@@ -38,7 +42,6 @@ def verify(slug, metadata_url):
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
         matching = [row for row in rows if row["lg_code"] == code]
         assert matching and document(base + "/" + code) == matching, slug
-    files = metadata["jsonFiles"]
     if base + "/by-lg-code/{lg_code}" in spec["paths"]:
         detail = metadata["detail"]
         template = urlsplit(detail["urlTemplate"]).path

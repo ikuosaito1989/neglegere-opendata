@@ -20,7 +20,11 @@ export function publicDataOrigin(slug?: string) {
 // These datasets already build and verify one source-order JSON file per official code.
 const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cities", "cities-position"]);
 
-export function staticDataSpec(slug: string, origin: string, title: string, source: string, hasSingleFile = false) {
+type DetailShard = { first: string; origin: string };
+type DetailMetadata = { key: string; encoding?: string; shards?: DetailShard[] };
+
+export function staticDataSpec(slug: string, origin: string, title: string, source: string,
+  hasSingleFile = false, detail?: DetailMetadata) {
   const base = `/v1/${slug}`;
   const parcelDetail = slug === "parcels" || slug === "parcels-position";
   const defaultCode = parcelDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
@@ -28,6 +32,8 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
   });
+  const shards = detail?.shards ?? [];
+  const firstShard = shards[0];
   return {
     openapi: "3.0.3",
     info: { title, version: "2.0.0", description: "メタデータの jsonFiles に並ぶ URL を順に取得すると原本の全行を取得できます。" },
@@ -55,6 +61,37 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
       ...(hasSingleFile ? { [base + "/all"]: { get: {
         summary: "パラメータなしで全件JSONを取得",
         responses: response("原本順の全行を含むJSON配列", { type: "array", items: {} }),
+      } } } : {}),
+      ...(!hasSingleFile ? { [base + "/files/{file}"]: { get: {
+        summary: "分割された全件 JSON のファイルを取得",
+        description: "メタデータの jsonFiles に記載された順に取得します。",
+        parameters: [{
+          name: "file", in: "path", required: true,
+          schema: { type: "integer", minimum: 1, default: 1 },
+        }],
+        responses: response("分割 JSON", { type: "array", items: {} }),
+      } } } : {}),
+      ...(detail?.encoding === "sha256-utf8-hex" ? { [base + "/detail/{sha256}"]: { get: {
+        summary: `${detail.key} に一致する全行・全列を取得`,
+        description: "原本キーを UTF-8 の SHA-256 に変換します。メタデータの detail.shards で、ハッシュ以下の最大の first に対応するホストを選びます。",
+        ...(firstShard ? { servers: [{
+          url: "https://{host}",
+          variables: { host: {
+            default: new URL(firstShard.origin).host,
+            enum: shards.map(shard => new URL(shard.origin).host),
+          } },
+        }] } : {}),
+        parameters: [{
+          name: "sha256", in: "path", required: true,
+          schema: { type: "string", pattern: "^[0-9a-f]{64}$", ...(firstShard ? { default: firstShard.first } : {}) },
+          ...(firstShard ? { example: firstShard.first } : {}),
+        }],
+        responses: response("一致行、または分割 JSON の取得先", {
+          oneOf: [
+            { type: "array", items: { type: "object" } },
+            { type: "object", properties: { jsonFiles: { type: "array", items: { type: "string" } } } },
+          ],
+        }),
       } } } : {}),
       [base + "/metadata"]: { get: {
         summary: "出典・更新情報・全件JSONのURLを取得",

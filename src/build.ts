@@ -494,11 +494,22 @@ for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
   const origin = publicDataOrigin(dedicated ? dataset.slug : undefined);
   const base = "apis/" + dataset.slug;
-  const hasSingleFile = !dedicated && await publishStaticDataset(
+  let hasSingleFile = !dedicated && await publishStaticDataset(
     out, dataset.slug, origin, maxStaticAssetBytes(), undefined,
     dataset.slug in registryMetadataSources ? "lg_code" : undefined,
   );
-  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile);
+  const metadataPath = `v1/${dataset.slug}/metadata`;
+  let detail;
+  if (!dedicated) {
+    detail = JSON.parse(await readFile(join(out, "v1-static", dataset.slug, "metadata"), "utf8")).detail;
+  } else if (!selfHosted) {
+    const response = await fetch(`${origin}/${metadataPath}`, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) throw new Error(`${dataset.slug}: published metadata returned ${response.status}`);
+    const metadata = await response.json();
+    hasSingleFile = Boolean(metadata.allRowsUrl);
+    detail = metadata.detail;
+  }
+  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail);
   for (const path of Object.keys(spec.paths)) apiPaths.add(path);
   if (selfHosted && dedicated) continue;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";

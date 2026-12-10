@@ -44,7 +44,7 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     const second = await readFile(join(out, meta.jsonFiles[1].url));
     assert.deepEqual([...JSON.parse(first), ...JSON.parse(second)], rows);
     assert.deepEqual(Object.keys(staticDataSpec("example", "", "テスト", "https://example.test").paths),
-      ["/v1/example/metadata"]);
+      ["/v1/example/files/{file}", "/v1/example/metadata"]);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
