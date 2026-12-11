@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,10 +15,13 @@ export function assertStaticAssetsConfig(config: Record<string, unknown>, file: 
   if ("routes" in config) {
     const dataset = /^neglegere-opendata-(residences|residences-position|parcels|parcels-position)$/.exec(String(config.name))?.[1];
     const routes = config.routes as { pattern?: string; zone_name?: string }[] | undefined;
-    if (!dataset || !Array.isArray(routes) || routes.length !== 1 ||
-        routes[0]?.pattern !== `opendata.neglegere.com/v1/${dataset}/*` ||
-        routes[0].zone_name !== "neglegere.com" || Object.keys(routes[0]).length !== 2) {
-      fail("expected exactly one route scoped to the dedicated dataset");
+    const route = Array.isArray(routes) && routes.length === 1 ? routes[0] : undefined;
+    const shard = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\/([1-9]\d*)\/\*$/.exec(route?.pattern ?? "");
+    const shardName = shard && `nl-detail-r2-${createHash("sha256").update(shard[1]).digest("hex").slice(0, 16)}-${shard[2]}`;
+    const validDataset = dataset && route?.pattern === `opendata.neglegere.com/v1/${dataset}/*`;
+    if (!route || route.zone_name !== "neglegere.com" || Object.keys(route).length !== 2 ||
+        !(validDataset || (shardName && config.name === shardName))) {
+      fail("expected exactly one route scoped to the static dataset or detail shard");
     }
   }
   const assets = config.assets as Record<string, unknown> | undefined;

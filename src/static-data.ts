@@ -1,4 +1,3 @@
-import { detailHostName } from "./deploy-static.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -20,8 +19,8 @@ export function publicDataOrigin(slug?: string) {
 // These datasets already build and verify one source-order JSON file per official code.
 const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cities", "cities-position"]);
 
-type DetailShard = { first: string; origin: string };
-type DetailMetadata = { key: string; encoding?: string; shards?: DetailShard[] };
+type DetailShard = { first: string; origin: string; number?: number };
+type DetailMetadata = { key: string; encoding?: string; urlTemplate?: string; shards?: DetailShard[] };
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string,
   hasSingleFile = false, detail?: DetailMetadata) {
@@ -34,6 +33,8 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
   });
   const shards = detail?.shards ?? [];
   const firstShard = shards[0];
+  const numberedShards = detail?.urlTemplate?.includes("{shard}") === true;
+  const detailPath = numberedShards ? base + "/detail/{shard}/{sha256}" : base + "/detail/{sha256}";
   return {
     openapi: "3.0.3",
     info: { title, version: "2.0.0", description: "メタデータの jsonFiles に並ぶ URL を順に取得すると原本の全行を取得できます。" },
@@ -71,10 +72,12 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
         }],
         responses: response("分割 JSON", { type: "array", items: {} }),
       } } } : {}),
-      ...(detail?.encoding === "sha256-utf8-hex" ? { [base + "/detail/{sha256}"]: { get: {
+      ...(detail?.encoding === "sha256-utf8-hex" ? { [detailPath]: { get: {
         summary: `${detail.key} に一致する全行・全列を取得`,
-        description: "原本キーを UTF-8 の SHA-256 に変換します。メタデータの detail.shards で、ハッシュ以下の最大の first に対応するホストを選びます。",
-        ...(firstShard ? { servers: [{
+        description: numberedShards
+          ? "原本キーを UTF-8 の SHA-256 に変換し、メタデータでハッシュ以下の最大の first に対応する number を shard に指定します。"
+          : "原本キーを UTF-8 の SHA-256 に変換します。メタデータの detail.shards で、ハッシュ以下の最大の first に対応するホストを選びます。",
+        ...(firstShard && !numberedShards ? { servers: [{
           url: "https://{host}",
           variables: { host: {
             default: new URL(firstShard.origin).host,
@@ -85,7 +88,9 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           name: "sha256", in: "path", required: true,
           schema: { type: "string", pattern: "^[0-9a-f]{64}$", ...(firstShard ? { default: firstShard.first } : {}) },
           ...(firstShard ? { example: firstShard.first } : {}),
-        }],
+        }, ...(numberedShards ? [{ name: "shard", in: "path", required: true,
+          schema: { type: "integer", minimum: 1, default: 1 },
+        }] : [])],
         responses: response("一致行、または分割 JSON の取得先", {
           oneOf: [
             { type: "array", items: { type: "object" } },
@@ -104,7 +109,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
               urlTemplate: { type: "string" },
               encoding: { type: "string", description: "sha256-utf8-hex の場合は原本キーの SHA-256 を使用" },
               shards: { type: "array", items: { type: "object", properties: {
-                first: { type: "string" }, origin: { type: "string" },
+                first: { type: "string" }, origin: { type: "string" }, number: { type: "integer" },
               } } },
             } },
             allRowsUrl: { type: "string", description: "1ファイルに収まる場合の全件取得URL" },
@@ -276,9 +281,9 @@ export async function publishStaticDataset(
       const ranges = JSON.parse(await readFile(join(archives, "shards.json"), "utf8")) as { first: string }[];
       metadata.detail = {
         key, encoding: "sha256-utf8-hex",
-        urlTemplate: `/v1/${slug}/detail/{sha256}`,
+        urlTemplate: local ? `/v1/${slug}/detail/{sha256}` : `${origin}/v1/${slug}/detail/{shard}/{sha256}`,
         shards: ranges.map(({ first }, i) => ({
-          first, origin: `https://${detailHostName(slug, i + 1)}.ikuosaito1989.workers.dev`,
+          first, origin, number: i + 1,
         })),
       };
     }

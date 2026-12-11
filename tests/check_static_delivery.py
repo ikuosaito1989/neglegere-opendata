@@ -55,6 +55,9 @@ def verify(slug, metadata_url):
     if (gateway or urlsplit(origin).hostname not in {"localhost", "127.0.0.1"}) and detail.get("shards"):
         for shard in detail["shards"]:
             path = detail["urlTemplate"].replace("{sha256}", shard["first"])
+            if "{shard}" in path:
+                path = path.replace("{shard}", str(shard["number"]))
+                assert urlsplit(path).netloc == urlsplit(shard["origin"]).netloc == "opendata.neglegere.com", slug
             with request(urljoin(shard["origin"], path), "HEAD") as response:
                 assert response.status == 200, (slug, shard["origin"])
     if urlsplit(metadata_url).hostname in {None, urlsplit(origin).hostname}:
