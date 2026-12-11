@@ -55,18 +55,25 @@ def verify(root, manifest):
     if detail and "encoding" in detail:
         ranges = detail["shards"]
         assert ranges == sorted(ranges, key=lambda item: item["first"]), slug
+        template = urlsplit(detail["urlTemplate"])
+        assert template.path == f"{base}detail/{{shard}}/{{sha256}}", slug
+        release_origin = urlsplit(files[0]["url"])
+        assert (template.scheme, template.netloc) == (release_origin.scheme, release_origin.netloc), slug
         actual_count = 0
-        for index, shard in enumerate(ranges):
+        for number, shard in enumerate(ranges, 1):
+            expected_origin = f"{template.scheme}://{template.netloc}" if template.netloc else ""
+            assert shard["number"] == number and shard["origin"] == expected_origin, slug
+            entry_template = template.path.lstrip("/").replace("{shard}", str(number))
             count = 0
-            with ZipFile(archives / f"{index + 1}.zip") as archive:
+            with ZipFile(archives / f"{number}.zip") as archive:
                 names = set(archive.namelist()) - {"_headers"}
                 assert len(names) <= 100_000, slug
                 entries = sorted(name for name in names if "-part-" not in name)
                 assert entries[0].rsplit("/", 1)[-1] == shard["first"], slug
                 for entry in entries:
                     digest = entry.rsplit("/", 1)[-1]
-                    assert entry == f"{base[1:]}detail/{digest}", slug
-                    assert index + 1 == len(ranges) or digest < ranges[index + 1]["first"], slug
+                    assert entry == entry_template.replace("{sha256}", digest), slug
+                    assert number == len(ranges) or digest < ranges[number]["first"], slug
                     payload = json.loads(archive.read(entry))
                     names.remove(entry)
                     if isinstance(payload, dict):
