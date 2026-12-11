@@ -466,7 +466,7 @@ await save("verification/index.html", page(
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
       <p><strong>ビルド時の原本照合</strong> ${delegate
         ? `配信Workerで照合済み · <a href="${indexPath}">行数・データハッシュ・生成日時</a>`
-        : retainedPublication ? "公開済みの前回版を引き継ぎ（原本配布元が HTTP 503）"
+        : retainedPublication ? `公開済みの前回版を引き継ぎ（原本配布元が HTTP ${retainedPublication.httpStatus}）`
         : `照合済み${rowCount === null ? "" : `（${rowCount.toLocaleString("ja-JP")}行）`}`}</p>
       <p><strong>本番APIからの全件取得・照合</strong> ${record
         ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`

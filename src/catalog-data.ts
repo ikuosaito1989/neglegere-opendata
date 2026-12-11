@@ -1154,21 +1154,21 @@ class OfficialDownloadError extends Error {
   }
 }
 
-async function checkedFetch(url: string) {
+async function checkedFetch(url: string, require200 = false) {
   const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new OfficialDownloadError(response.status, url);
+  if (require200 ? response.status !== 200 : !response.ok) throw new OfficialDownloadError(response.status, url);
   return response;
 }
 
 async function loadLiquorEditionPages() {
-  const archive = await (await checkedFetch(liquorTaxSource.url)).text();
+  const archive = await (await checkedFetch(liquorTaxSource.url, true)).text();
   const editions = [...new Set(Array.from(archive.matchAll(
     /href="(\/taxes\/sake\/shiori-gaikyo\/shiori\/\d{4}\/[^"]+\.htm)"/gi),
     match => match[1]))].sort();
   const pages: { editionUrl: URL; html: string }[] = [];
   for (const edition of editions) {
     const editionUrl = new URL(edition, liquorTaxSource.url);
-    const response = await checkedFetch(editionUrl.href);
+    const response = await checkedFetch(editionUrl.href, true);
     pages.push({ editionUrl, html: new TextDecoder("shift_jis").decode(await response.arrayBuffer()) });
   }
   return pages;
@@ -1181,8 +1181,8 @@ function liquorEditionPages() {
 
 type Input = { url: string; filename: string; path: string; lastModified: string | null };
 
-async function downloadCsv(url: string, work: string, i: number): Promise<Input> {
-  const response = await checkedFetch(url);
+async function downloadCsv(url: string, work: string, i: number, require200 = false): Promise<Input> {
+  const response = await checkedFetch(url, require200);
   if (!response.body) throw new Error(`Empty download: ${url}`);
   const path = join(work, `source-${i}.csv`);
   await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path));
@@ -1211,7 +1211,7 @@ async function* decode(path: string, encoding: string, hash: ReturnType<typeof c
   yield decoder.decode();
 }
 
-async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs) {
+async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, status: number) {
   const catalog = catalogs[kind];
   const origin = "https://opendata.neglegere.com";
   const prefix = `/v1/${kind}`;
@@ -1246,12 +1246,12 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs) {
     throw new Error(`${kind}: published data changed during reuse or has inconsistent row counts`);
   }
   const publishedSha256 = hash.digest("hex");
-  const retainedPublication = { metadataUrl, reason: "official-source-http-503", publishedSha256 };
+  const retainedPublication = { metadataUrl, reason: `official-source-http-${status}`, httpStatus: status, publishedSha256 };
   delete metadata.allRowsUrl;
   delete metadata.jsonFiles;
   await json(out, prefix.slice(1) + ".json", rows);
   await json(out, prefix.slice(1) + "/metadata.json", { ...metadata, retainedPublication });
-  console.log(`${kind}: retained ${rows.length} rows from the published version (official source HTTP 503)`);
+  console.log(`${kind}: retained ${rows.length} rows from the published version (official source HTTP ${status})`);
   return {
     kind, key: catalog.key, columns: [], hash: publishedSha256, retainedPublication,
     source: { ...catalog, lastModified: metadata.lastModified as string | null },
@@ -1282,7 +1282,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
             match => new URL(match[1], editionUrl).href)));
       if (!urls.length) throw new Error(`No matching official XLSX tables: ${kind}`);
       inputs = await Promise.all([...new Set(urls)].map(async (url, i) => {
-        const workbook = await downloadCsv(url, work, i);
+        const workbook = await downloadCsv(url, work, i, true);
         const path = join(work, `worksheet-${i}.utf8.csv`);
         await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path]);
         return { ...workbook, path, filename: `${new URL(url).pathname.split("/").at(-3)}/${workbook.filename}` };
@@ -1569,9 +1569,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
   } catch (error) {
     if (process.env.ALLOW_PUBLISHED_LIQUOR_FALLBACK === "1" && "tableWorkbook" in catalog &&
-        error instanceof OfficialDownloadError && error.status === 503 &&
+        error instanceof OfficialDownloadError && error.status !== 200 &&
         error.url.startsWith("https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/")) {
-      return await reusePublishedLiquor(out, kind);
+      return await reusePublishedLiquor(out, kind, error.status);
     }
     throw error;
   } finally {
