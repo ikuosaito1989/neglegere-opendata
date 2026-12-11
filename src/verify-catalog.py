@@ -63,6 +63,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
         "weather-3-hour-precipitation", "weather-6-hour-precipitation",
         "weather-12-hour-precipitation", "weather-48-hour-precipitation",
         "weather-72-hour-precipitation", "government-bond-interest-rates",
+        "typhoon-formation-counts", "typhoon-landfall-counts",
         "japan-annual-temperature-anomaly",
         "global-annual-temperature-anomaly",
         "japan-monthly-temperature-anomaly",
