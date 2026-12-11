@@ -2,6 +2,7 @@
   "name": "neglegere-opendata-residences",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
+  "routes": [{ "pattern": "opendata.neglegere.com/v1/residences/*", "zone_name": "neglegere.com" }],
   "assets": {
     "directory": "./dist-residences",
     "html_handling": "force-trailing-slash"

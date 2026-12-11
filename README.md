@@ -101,7 +101,7 @@ GitHub Actions の `Refresh open data` は毎月2日・12日・22日の朝5:23�
 
 ### 住居データの専用Worker
 
-ポータルのAPIページは、住居・住居位置参照・地番・地番位置参照の専用Static Assets配信先を案内します。初回移行は4つの専用配信先を更新してからポータルを公開してください。GitHub Actions の手動デプロイでは `all_workers=true` を指定します。
+住居・住居位置参照・地番・地番位置参照の API は、パス別の Workers Routes で対応する Static Assets 配信先に割り当てます。ポータルの Swagger とメタデータは `https://opendata.neglegere.com` を使います。公開用トークンには `neglegere.com` ゾーンで Workers Routes の編集権限が必要です。初回移行は4つの専用配信先を更新してからポータルを公開してください。GitHub Actions の手動デプロイでは `all_workers=true` を指定します。
 
 住居の2種類は全国分を個別に生成し、47都道府県のCSVと全件照合したあとに公開します。
 
