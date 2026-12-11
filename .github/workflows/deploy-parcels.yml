@@ -6,7 +6,7 @@ on:
       retain_liquor_on_503:
         description: Retain the published liquor datasets if the official source returns 503
         type: boolean
-        default: false
+        default: true
       all_workers:
         description: Deploy all four dataset Workers and optionally the portal
         type: boolean

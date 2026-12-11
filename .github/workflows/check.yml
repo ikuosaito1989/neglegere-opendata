@@ -32,6 +32,8 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run ${{ matrix.build }}
+        env:
+          ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ matrix.build == 'build' && '1' || '0' }}
       - name: Check static API delivery
         env:
           BUILD_TARGET: ${{ matrix.build }}
