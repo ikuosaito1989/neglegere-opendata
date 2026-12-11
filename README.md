@@ -25,6 +25,10 @@
 
 元データの列・値・行順を保持します。全件が25 MiB以下なら1ファイルで配信し、それを超える場合はCloudflareの上限に収まるようビルド時に分割します。メタデータとJSONは静的ファイルとして配信し、`limit`・`offset` や1 MiB制限はありません。旧APIの検索・絞り込み・詳細取得を利用していた場合は、全件JSONを読み込んでアプリ側で処理してください。
 
+財務省税関の主要商品別輸出額（年別）は、米国・EU・アジア・中国・韓国を対象とし、各配布 CSV に含まれる全期間を収録します。メタデータは `/v1/annual-{us,eu,asia,china,south-korea}-exports-by-commodity/metadata` にあります。
+
+気象庁の台風発生数と上陸数は、`/v1/typhoon-formation-counts/metadata` と `/v1/typhoon-landfall-counts/metadata` から取得できます。各 CSV の全期間を収録し、原本の「年」を指定して詳細を取得できます。
+
 ## デジタル庁のデータ更新日
 
 <!-- open-data-updates:start -->
