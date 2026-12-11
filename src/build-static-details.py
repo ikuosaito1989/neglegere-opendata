@@ -57,7 +57,7 @@ def build(downloads, slug, key, archives, local, max_bytes):
                     shards.append({"first": digest})
                     count = 0
                     archive_bytes = 0
-                prefix = f"{path}/{digest}"
+                prefix = f"{path}/{digest}" if local else f"{path}/{len(shards)}/{digest}"
                 parts = []
                 body = bytearray(b"[")
                 for _, record in group:

@@ -444,7 +444,7 @@ const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
 const verificationEntries = await Promise.all(portalDatasets.map(async dataset => {
   const delegate = "binding" in dataset;
   const legacyIndexPath = dataset.slug === "cities" ? "v1/source/cities.json" : `v1/${dataset.slug}.json`;
-  const metadataUrl = `${delegate ? publicDataOrigin(dataset.slug) : ""}/v1/${dataset.slug}/metadata`;
+  const metadataUrl = `${delegate ? publicDataOrigin() : ""}/v1/${dataset.slug}/metadata`;
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
   const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
@@ -499,7 +499,7 @@ await copyFile("site/verification.json", join(out, "verification/result"));
 const apiPaths = new Set<string>();
 for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
-  const origin = publicDataOrigin(dedicated ? dataset.slug : undefined);
+  const origin = publicDataOrigin();
   const base = "apis/" + dataset.slug;
   let hasSingleFile = !dedicated && await publishStaticDataset(
     out, dataset.slug, origin, maxStaticAssetBytes(), undefined,
@@ -510,7 +510,7 @@ for (const dataset of portalDatasets) {
   if (!dedicated) {
     detail = JSON.parse(await readFile(join(out, "v1-static", dataset.slug, "metadata"), "utf8")).detail;
   } else if (!selfHosted) {
-    const response = await fetch(`${origin}/${metadataPath}`, { signal: AbortSignal.timeout(30_000) });
+    const response = await fetch(`${publicDataOrigin(dataset.slug)}/${metadataPath}`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`${dataset.slug}: published metadata returned ${response.status}`);
     const metadata = await response.json();
     hasSingleFile = Boolean(metadata.allRowsUrl);

@@ -46,11 +46,14 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     assert.deepEqual(rows[0], rows.at(-1));
     assert.equal(metadata.detail.key, "corporateNumber");
     const digest = createHash("sha256").update(code).digest("hex");
+    const shard = metadata.detail.shards[0];
+    const detailPath = new URL(metadata.detail.urlTemplate.replace("{shard}", String(shard.number)).replace("{sha256}", digest)).pathname.slice(1);
+    assert.equal(shard.origin, "https://example.test");
     const detail = execFileSync("python3", ["-c", `
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
-    sys.stdout.buffer.write(archive.read("v1/corporations/detail/" + sys.argv[2]))
-`, join(assets + "-details", "corporations/1.zip"), digest]);
+    sys.stdout.buffer.write(archive.read(sys.argv[2]))
+`, join(assets + "-details", "corporations/1.zip"), detailPath]);
     assert.deepEqual(JSON.parse(detail), [rows[0], rows.at(-1)]);
     await assert.rejects(readFile(join(assets, "v1/corporations/pages/1.json")), { code: "ENOENT" });
     await assert.rejects(readFile(join(assets, "v1/corporations.json")), { code: "ENOENT" });

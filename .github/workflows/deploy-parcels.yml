@@ -64,6 +64,14 @@ jobs:
           for dataset in residences residences-position parcels parcels-position; do
             host="https://neglegere-opendata-$dataset.ikuosaito1989.workers.dev"
             python3 tests/check_static_delivery.py "$host" "$dataset"
+            metadata="/v1/$dataset/metadata"
+            upstream=$(curl --compressed -fsS "$host$metadata")
+            public=$(curl --compressed -fsS "https://opendata.neglegere.com$metadata")
+            test "$upstream" = "$public"
+            jq -e 'all(.detail.shards[]?; .origin == "https://opendata.neglegere.com" and (.number | type) == "number")' <<< "$public" > /dev/null
+            first_url=$(jq -er '.jsonFiles[0].url' <<< "$public")
+            test "${first_url%%/v1/*}" = "https://opendata.neglegere.com"
+            curl --head -fsS "$first_url" -o /dev/null
           done
       - run: npm run deploy
         env:

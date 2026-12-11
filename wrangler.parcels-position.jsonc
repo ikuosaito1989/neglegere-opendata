@@ -2,6 +2,7 @@
   "name": "neglegere-opendata-parcels-position",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
+  "routes": [{ "pattern": "opendata.neglegere.com/v1/parcels-position/*", "zone_name": "neglegere.com" }],
   "assets": {
     "directory": "./dist-parcels-position",
     "html_handling": "force-trailing-slash"

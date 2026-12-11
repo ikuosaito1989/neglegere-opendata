@@ -26,7 +26,7 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     await finishStaticData(out);
     const meta = JSON.parse(await readFile(join(out, "v1/example/metadata"), "utf8"));
     assert.equal(meta.detail.key, "code");
-    assert.equal(meta.detail.urlTemplate, "/v1/example/detail/{sha256}");
+    assert.equal(meta.detail.urlTemplate, "/v1/example/detail/{shard}/{sha256}");
     assert.equal(meta.detail.shards.length, 1);
     const { detail, ...manifest } = meta;
     assert.deepEqual(manifest, {
