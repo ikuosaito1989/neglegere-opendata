@@ -3,8 +3,8 @@ name: Deploy open data Workers manually
 on:
   workflow_dispatch:
     inputs:
-      retain_liquor_on_503:
-        description: Retain the published liquor datasets if the official source returns 503
+      retain_liquor_on_http_error:
+        description: Retain the published liquor datasets if the official source returns a status other than HTTP 200
         type: boolean
         default: true
       all_workers:
@@ -58,7 +58,7 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ inputs.retain_liquor_on_503 && '1' || '0' }}
+          ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ inputs.retain_liquor_on_http_error && '1' || '0' }}
       - name: Check dedicated static deployments
         run: |
           for dataset in residences residences-position parcels parcels-position; do
