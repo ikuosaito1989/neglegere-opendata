@@ -3,6 +3,10 @@ name: Deploy open data Workers manually
 on:
   workflow_dispatch:
     inputs:
+      preflight_only:
+        description: Check route API access without building or deploying
+        type: boolean
+        default: false
       retain_liquor_on_http_error:
         description: Retain the published liquor datasets if the official source returns a status other than HTTP 200
         type: boolean
@@ -43,9 +47,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' || inputs.preflight_only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-worker-routes.ts
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   portal:
-    needs: deploy
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.datasets_only && (inputs.dataset == 'default' || inputs.dataset == 'masters-and-portal') && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    needs: [preflight, deploy]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.datasets_only && (inputs.dataset == 'default' || inputs.dataset == 'masters-and-portal') && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
@@ -77,7 +93,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   deploy:
-    if: github.ref == 'refs/heads/main' && !inputs.portal_only
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.portal_only
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
