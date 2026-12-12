@@ -158,6 +158,36 @@ const catalogs = {
     description: "日本から韓国への輸出額を主要商品別・年別に取得できます。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d52ca005.csv",
   },
+  "monthly-us-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の米国向け輸出額（月別）",
+    description: "日本から米国への輸出額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d52ma001.csv",
+  },
+  "monthly-eu-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別のEU向け輸出額（月別）",
+    description: "日本からEUへの輸出額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d52ma002.csv",
+  },
+  "monthly-asia-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別のアジア向け輸出額（月別）",
+    description: "日本からアジアへの輸出額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d52ma003.csv",
+  },
+  "monthly-china-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の中国向け輸出額（月別）",
+    description: "日本から中国への輸出額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d52ma004.csv",
+  },
+  "monthly-south-korea-exports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の韓国向け輸出額（月別）",
+    description: "日本から韓国への輸出額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d52ma005.csv",
+  },
   "monthly-world-exports-by-commodity": {
     ...customsTradeSeries,
     name: "主要商品別の世界向け輸出額（月別）",
