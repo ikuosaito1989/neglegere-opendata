@@ -105,7 +105,9 @@ def verify(root, manifest):
             else:
                 assert load(details / code) == {"jsonFiles": paths}, (slug, code)
     elif detail and sample_key is not None:
-        path = urlsplit(detail["urlTemplate"]).path.replace("{lg_code}", sample_key)
+        path = urlsplit(detail["urlTemplate"]).path
+        parameter = "{station_number}" if "/by-station/" in path else "{lg_code}"
+        path = path.replace(parameter, sample_key)
         assert load(root / path.lstrip("/")) == sample_rows, slug
     print(f"{slug}: {expected_count:,} full rows, {'detail verified' if detail else 'no source key'}", flush=True)
 

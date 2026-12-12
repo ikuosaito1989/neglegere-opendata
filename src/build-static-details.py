@@ -33,8 +33,8 @@ def encoded_rows(file):
         start = whitespace.match(data, separator + 1).end()
 
 
-def build(downloads, slug, key, archives, local, max_bytes):
-    path = f"v1/{slug}/detail"
+def build(downloads, slug, key, archives, local, max_bytes, by_station=False):
+    path = f"v1/{slug}/" + ("by-station" if by_station else "detail")
     with tempfile.TemporaryDirectory(dir=archives.parent) as scratch:
         db = sqlite3.connect(Path(scratch) / "rows.sqlite")
         db.execute("PRAGMA journal_mode=OFF")
@@ -46,7 +46,9 @@ def build(downloads, slug, key, archives, local, max_bytes):
                     raise ValueError(f"{slug}: missing original key {key}")
                 value = row[key]
                 if value:
-                    digest = hashlib.sha256(value.encode()).hexdigest()
+                    if by_station and not re.fullmatch(r"[0-9]{5}", value):
+                        raise ValueError(f"{slug}: invalid station number {value!r}")
+                    digest = value if by_station else hashlib.sha256(value.encode()).hexdigest()
                     records.append((digest, zlib.compress(body, level=1)))
             db.executemany("INSERT INTO rows VALUES (?, ?)", records)
             db.commit()
@@ -67,8 +69,11 @@ def build(downloads, slug, key, archives, local, max_bytes):
             else:
                 archive.writestr(name, content)
 
+        first = None
         try:
             for digest, group in groups:
+                if first is None:
+                    first = digest
                 if not local and (archive is None or count >= 90_000 or archive_bytes >= 2 * 1024**3):
                     if archive is not None:
                         archive.close()
@@ -104,9 +109,14 @@ def build(downloads, slug, key, archives, local, max_bytes):
             if archive is not None:
                 archive.close()
             db.close()
-        (archives / "shards.json").write_text(json.dumps(shards))
+        if by_station:
+            if first is None:
+                raise ValueError(f"{slug}: no station numbers")
+            print(first)
+        else:
+            (archives / "shards.json").write_text(json.dumps(shards))
 
 
 if __name__ == "__main__":
-    downloads, slug, key, archives, local, max_bytes = sys.argv[1:]
-    build(Path(downloads), slug, key, Path(archives), Path(local) if local else None, float(max_bytes))
+    downloads, slug, key, archives, local, max_bytes, *mode = sys.argv[1:]
+    build(Path(downloads), slug, key, Path(archives), Path(local) if local else None, float(max_bytes), mode == ["by-station"])

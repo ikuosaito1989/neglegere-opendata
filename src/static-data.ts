@@ -22,7 +22,7 @@ export function publicDataOrigin(slug?: string) {
 const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cities", "cities-position"]);
 
 type DetailShard = { first: string; origin: string; number?: number };
-type DetailMetadata = { key: string; encoding?: string; urlTemplate?: string; shards?: DetailShard[] };
+type DetailMetadata = { key: string; encoding?: string; urlTemplate?: string; shards?: DetailShard[]; example?: string };
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string,
   hasSingleFile = false, detail?: DetailMetadata, geoJson = false) {
@@ -33,7 +33,16 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
   });
-  const rowSchema = geoJson ? {
+  const stationPath = base + "/by-station/{station_number}";
+  const byStation = detail?.urlTemplate?.endsWith(stationPath);
+  const stationResponseLink = {
+    links: { stationDetails: { operationId: `station-details-${slug}`, parameters: {
+      station_number: "$response.body#/0/観測所番号",
+    } } },
+  };
+  const rowSchema = byStation ? {
+    type: "object", properties: { 観測所番号: { type: "string", example: detail?.example } }, additionalProperties: true,
+  } : geoJson ? {
     type: "object", required: ["layer", "feature"], properties: {
       layer: { type: "integer", description: "メタデータ geoLayers[].id と一致する原本レイヤー番号" },
       feature: { type: "object", description: "属性（properties）と形状（geometry）を含む原本のGeoJSONフィーチャ" },
@@ -69,7 +78,11 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
       } } } : {}),
       ...(hasSingleFile ? { [base + "/all"]: { get: {
         summary: "パラメータなしで全件JSONを取得",
-        responses: response("原本順の全行を含むJSON配列", { type: "array", items: rowSchema }),
+        ...(byStation ? { description: "レスポンスの「観測所番号」を詳細APIの station_number にそのまま指定できます。" } : {}),
+        responses: { "200": {
+          ...response("原本順の全行を含むJSON配列", { type: "array", items: rowSchema })["200"],
+          ...(byStation ? stationResponseLink : {}),
+        } },
       } } } : {}),
       ...(!hasSingleFile ? { [base + "/files/{file}"]: { get: {
         summary: "分割された全件 JSON のファイルを取得",
@@ -79,6 +92,24 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           schema: { type: "integer", minimum: 1, default: 1 },
         }],
         responses: response("分割 JSON", { type: "array", items: rowSchema }),
+      } } } : {}),
+      ...(byStation ? { [stationPath]: { get: {
+        operationId: `station-details-${slug}`,
+        summary: "観測所番号に一致する全行・全列を取得",
+        parameters: [{
+          name: "station_number", in: "path", required: true,
+          description: "全件JSONの「観測所番号」をそのまま指定します。",
+          schema: { type: "string", pattern: "^[0-9]{5}$", default: detail?.example },
+        }],
+        responses: {
+          ...response("原本順の一致行、または分割JSONの取得先", {
+            oneOf: [
+              { type: "array", items: rowSchema },
+              { type: "object", properties: { jsonFiles: { type: "array", items: { type: "string" } } } },
+            ],
+          }),
+          "404": { description: "一致する観測所番号がありません" },
+        },
       } } } : {}),
       ...(detail?.encoding === "sha256-utf8-hex" ? { [detailPath]: { get: {
         summary: `${detail.key} に一致する全行・全列を取得`,
@@ -302,7 +333,15 @@ export async function publishStaticDataset(
     metadata.detail = { key: "lg_code", urlTemplate: `${origin}/v1/${slug}/by-lg-code/{lg_code}` };
   } else if (!verifiedCodeDetails.has(slug)) {
     const key = sourceKey ?? metadata.lookupKey ?? (slug === "corporations" ? "corporateNumber" : undefined);
-    if (key) {
+    if (key === "観測所番号" && metadata.publisher === "気象庁") {
+      const { stdout } = await execute("python3", [
+        "src/build-static-details.py", join(target, "files"), slug, key, target,
+        target, String(maxBytes), "by-station",
+      ]);
+      metadata.detail = {
+        key, urlTemplate: `${origin}/v1/${slug}/by-station/{station_number}`, example: stdout.trim(),
+      };
+    } else if (key) {
       const archives = join(out + "-details", slug);
       await rm(archives, { recursive: true, force: true });
       await mkdir(archives, { recursive: true });

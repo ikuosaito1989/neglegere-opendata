@@ -42,6 +42,12 @@ def verify(slug, metadata_url):
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
         matching = [row for row in rows if row["lg_code"] == code]
         assert matching and document(base + "/" + code) == matching, slug
+    if base + "/by-station/{station_number}" in spec["paths"]:
+        assert detail["key"] == "観測所番号", slug
+        code = detail["example"]
+        matching = [row for entry in files for row in document(urlsplit(entry["url"]).path)
+                    if row[detail["key"]] == code]
+        assert matching and document(base + "/by-station/" + code) == matching, slug
     if base + "/by-lg-code/{lg_code}" in spec["paths"]:
         detail = metadata["detail"]
         template = urlsplit(detail["urlTemplate"]).path

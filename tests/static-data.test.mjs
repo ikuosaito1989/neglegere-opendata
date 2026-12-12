@@ -108,3 +108,37 @@ test("GIS downloads and keyed details preserve original coordinate precision", a
     await rm(out + "-details", { recursive: true, force: true });
   }
 });
+
+test("weather details accept the exact station number from the complete dataset", async () => {
+  const out = await mkdtemp(join(tmpdir(), "weather-detail-"));
+  try {
+    const slug = "weather-maximum-temperature";
+    const folder = join(out, "v1", slug);
+    const rows = [
+      { 観測所番号: "01001", 地点: "観測所A", 気温: "6.2" },
+      { 観測所番号: "11001", 地点: "観測所B", 気温: "8.1" },
+      { 観測所番号: "01001", 地点: "観測所A", 気温: "7.4" },
+    ];
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(out, "v1", slug + ".json"), JSON.stringify(rows));
+    await writeFile(join(folder, "metadata.json"), JSON.stringify({
+      publisher: "気象庁", columns: Object.keys(rows[0]), lookupKey: "観測所番号",
+    }));
+    assert.equal(await publishStaticDataset(out, slug, ""), true);
+    await writeFile(join(out, "v1/metadata.json"), "{}");
+    await finishStaticData(out);
+    const root = out;
+    const read = async path => JSON.parse(await readFile(join(root, path), "utf8"));
+    const metadata = await read(`v1/${slug}/metadata`);
+    const all = await read(metadata.allRowsUrl);
+    const code = all[0].観測所番号;
+    assert.equal(metadata.detail.example, code);
+    assert.deepEqual(await read(metadata.detail.urlTemplate.replace("{station_number}", code)), [rows[0], rows[2]]);
+    const spec = staticDataSpec(slug, "", "最高気温", "https://example.test", true, metadata.detail);
+    const station = spec.paths[`/v1/${slug}/by-station/{station_number}`];
+    assert.equal(station.get.parameters[0].schema.default, code);
+    assert.equal(spec.paths[metadata.allRowsUrl].get.responses["200"].links.stationDetails.operationId, station.get.operationId);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
