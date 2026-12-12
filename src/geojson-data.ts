@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 import { gzip } from "node:zlib";
 import { unzipSync } from "fflate";
 import { json } from "./municipal-data.ts";
@@ -25,7 +26,14 @@ const datasets = [
 ] as const;
 
 async function fetchOfficial(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+  let response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+  for (const waitMs of [1_000, 3_000, 9_000]) {
+    if (![502, 503, 504].includes(response.status)) break;
+    console.warn(`${url}: HTTP ${response.status}, retrying the official source`);
+    await response.body?.cancel();
+    await delay(waitMs);
+    response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+  }
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   return response;
 }
