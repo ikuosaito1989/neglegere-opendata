@@ -67,45 +67,45 @@ function* layers(bytes: Uint8Array, parent = ""): Generator<{ member: string; by
   }
 }
 
-function featureEnd(text: string, start: number) {
-  let depth = 0;
-  let quoted = false;
-  for (let index = start; index < text.length; index++) {
-    const char = text[index];
-    if (quoted) {
-      if (char === "\\") index++;
-      else if (char === '"') quoted = false;
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === "{") {
-      depth++;
-    } else if (char === "}" && --depth === 0) {
-      return index + 1;
-    }
+function* lines(bytes: Uint8Array) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const chunkBytes = 1024 * 1024;
+  let pending = "";
+  for (let start = 0; start < bytes.length; start += chunkBytes) {
+    pending += decoder.decode(bytes.subarray(start, start + chunkBytes), { stream: true });
+    const pieces = pending.split("\n");
+    pending = pieces.pop()!;
+    yield* pieces;
   }
-  throw new Error("Incomplete GeoJSON feature");
+  pending += decoder.decode();
+  if (pending) yield pending;
 }
 
-function* readFeatures(text: string, start: number) {
-  const space = /\s*/y;
-  let position = start;
-  let separator = false;
-  while (position < text.length) {
-    space.lastIndex = position;
-    space.exec(text);
-    position = space.lastIndex;
-    if (text[position] === "]") return position;
-    if (separator) {
-      if (text[position] !== ",") throw new Error("Missing GeoJSON feature separator");
-      space.lastIndex = position + 1;
-      space.exec(text);
-      position = space.lastIndex;
+function* readFeatures(bytes: Uint8Array) {
+  const input = lines(bytes);
+  const header: string[] = [];
+  for (let item = input.next(); !item.done; item = input.next()) {
+    header.push(item.value);
+    if (/^\s*"features"\s*:\s*\[\s*$/.test(item.value)) break;
+  }
+  let comma: boolean | undefined;
+  for (const line of input) {
+    const text = line.trim();
+    if (!text) continue;
+    if (/^\]\s*,?$/.test(text)) {
+      if (comma) throw new Error("Unexpected trailing GeoJSON feature separator");
+      const { features, ...collection } = parseExactJson([...header, line, ...input].join("\n"));
+      if (collection.type !== "FeatureCollection" || !Array.isArray(features) || features.length !== 0) {
+        throw new Error("Invalid GeoJSON feature collection");
+      }
+      return collection;
     }
-    if (text[position] !== "{") throw new Error("Invalid GeoJSON feature");
-    const end = featureEnd(text, position);
-    yield parseExactJson(text.slice(position, end));
-    position = end;
-    separator = true;
+    if (comma === false) throw new Error("Missing GeoJSON feature separator");
+    comma = text.endsWith(",");
+    const raw = comma ? text.slice(0, -1) : text;
+    const feature = JSON.parse(raw);
+    if (feature.type !== "Feature") throw new Error("Invalid GeoJSON feature");
+    yield { feature, raw };
   }
   throw new Error("Incomplete GeoJSON feature collection");
 }
@@ -137,37 +137,32 @@ export async function buildGeoJsonData(out: string) {
       await writeFile(join(staging, filename), bytes);
       files.push({ filename, url: archive, sha256, retrievedAt, lastModified, terms: source.terms, columns: [] });
       for (const layer of layers(bytes)) {
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(layer.bytes);
-        const field = /^\s*"features"\s*:\s*\[/m.exec(text);
-        if (!field) throw new Error(`${archive}: missing features array in ${layer.member}`);
-        const start = field.index + field[0].length;
-        const features = readFeatures(text, start);
+        const features = readFeatures(layer.bytes);
         const id = geoLayers.length + 1;
         const columns = new Set<string>();
         let count = 0;
-        let rows: object[] = [];
+        let rows: string[] = [];
         async function flush() {
           const path = `v1/${kind}/features-${parts.length + 1}.json.gz`;
-          await writeFile(join(out, path), await compress(JSON.stringify(rows), { level: 1 }));
+          await writeFile(join(out, path), await compress("[" + rows.join(",") + "]", { level: 1 }));
           parts.push({ path: "/" + path, start: 0, count: rows.length });
           rows = [];
         }
         let item = features.next();
         while (!item.done) {
-          const feature = item.value;
-          if (feature.type !== "Feature") throw new Error(`${archive}: invalid feature in ${layer.member}`);
+          const { feature, raw } = item.value;
           for (const column of Object.keys(feature.properties ?? {})) columns.add(column);
-          rows.push({ layer: id, feature, ...(key ? { [key]: feature.properties?.[key] ?? "" } : {}) });
+          const lookup = key ? "," + JSON.stringify(key) + ":" + JSON.stringify(feature.properties?.[key] ?? "") : "";
+          rows.push(`{"layer":${id},"feature":${raw}${lookup}}`);
           count++;
           if (rows.length === 500) await flush();
           item = features.next();
         }
         if (rows.length) await flush();
-        const { features: empty, ...collection } = parseExactJson(text.slice(0, start) + text.slice(item.value));
-        if (collection.type !== "FeatureCollection" || !Array.isArray(empty)) {
-          throw new Error(`${archive}: invalid feature collection ${layer.member}`);
-        }
-        geoLayers.push({ id, file: filename, member: layer.member, collection, columns: [...columns], count, start: rowCount });
+        geoLayers.push({
+          id, file: filename, member: layer.member, collection: item.value,
+          columns: [...columns], count, start: rowCount,
+        });
         rowCount += count;
       }
     }

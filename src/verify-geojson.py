@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 from hashlib import file_digest
-from io import BytesIO
+from io import BytesIO, TextIOWrapper
 from itertools import zip_longest
 import json
 from pathlib import Path
@@ -27,24 +27,27 @@ def layers(archive, prefix=""):
                 yield from layers(nested, member + "!/")
         elif name.lower().endswith(".geojson") and "Shift-JIS/" not in name:
             with archive.open(name) as stream:
-                yield member, stream.read().decode("utf-8-sig")
+                yield member, TextIOWrapper(stream, encoding="utf-8-sig")
 
 
-def read_features(text, start, bounds):
-    decoder = json.JSONDecoder(parse_float=Decimal)
-    whitespace = re.compile(r"\s*")
-    position = whitespace.match(text, start).end()
-    if text[position] != "]":
-        while True:
-            feature, end = decoder.raw_decode(text, position)
-            yield feature
-            position = whitespace.match(text, end).end()
-            if text[position] != ",":
-                break
-            position = whitespace.match(text, position + 1).end()
-    if text[position] != "]":
-        raise ValueError("Invalid GeoJSON feature array")
-    bounds.append(position)
+def read_features(stream, header, suffix):
+    for line in stream:
+        header.append(line)
+        if re.fullmatch(r'\s*"features"\s*:\s*\[\s*', line):
+            break
+    else:
+        raise ValueError("Missing GeoJSON feature array")
+
+    for line in stream:
+        text = line.strip()
+        if not text:
+            continue
+        if re.fullmatch(r"\]\s*,?", text):
+            suffix.append(line)
+            suffix.extend(stream)
+            return
+        yield json.loads(text.removesuffix(","), parse_float=Decimal)
+    raise ValueError("Incomplete GeoJSON feature collection")
 
 
 def original_rows(staging, metadata, key):
@@ -56,15 +59,13 @@ def original_rows(staging, metadata, key):
             if file_digest(stream, "sha256").hexdigest() != source["sha256"]:
                 raise ValueError(f"{path.name}: source checksum mismatch")
         with ZipFile(path) as archive:
-            for member, text in layers(archive):
-                field = re.search(r'^\s*"features"\s*:\s*\[', text, re.MULTILINE)
-                if not field:
-                    raise ValueError(f"{member}: missing features array")
+            for member, stream in layers(archive):
                 index += 1
                 count = 0
                 columns = {}
-                bounds = []
-                for feature in read_features(text, field.end(), bounds):
+                header = []
+                suffix = []
+                for feature in read_features(stream, header, suffix):
                     count += 1
                     columns.update(dict.fromkeys(feature["properties"] or {}))
                     row = dict(layer=index, feature=feature)
@@ -72,7 +73,7 @@ def original_rows(staging, metadata, key):
                         value = (feature["properties"] or {}).get(key)
                         row[key] = "" if value is None else value
                     yield row
-                collection = json.loads(text[:field.end()] + text[bounds[0]:], parse_float=Decimal)
+                collection = json.loads("".join(header + suffix), parse_float=Decimal)
                 del collection["features"]
                 expected = dict(id=index, file=path.name, member=member, collection=collection,
                                 count=count, start=start, columns=list(columns))
