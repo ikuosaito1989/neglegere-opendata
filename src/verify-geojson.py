@@ -6,6 +6,7 @@ from io import BytesIO
 from itertools import zip_longest
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -26,7 +27,24 @@ def layers(archive, prefix=""):
                 yield from layers(nested, member + "!/")
         elif name.lower().endswith(".geojson") and "Shift-JIS/" not in name:
             with archive.open(name) as stream:
-                yield member, load(stream)
+                yield member, stream.read().decode("utf-8-sig")
+
+
+def read_features(text, start, bounds):
+    decoder = json.JSONDecoder(parse_float=Decimal)
+    whitespace = re.compile(r"\s*")
+    position = whitespace.match(text, start).end()
+    if text[position] != "]":
+        while True:
+            feature, end = decoder.raw_decode(text, position)
+            yield feature
+            position = whitespace.match(text, end).end()
+            if text[position] != ",":
+                break
+            position = whitespace.match(text, position + 1).end()
+    if text[position] != "]":
+        raise ValueError("Invalid GeoJSON feature array")
+    bounds.append(position)
 
 
 def original_rows(staging, metadata, key):
@@ -38,25 +56,29 @@ def original_rows(staging, metadata, key):
             if file_digest(stream, "sha256").hexdigest() != source["sha256"]:
                 raise ValueError(f"{path.name}: source checksum mismatch")
         with ZipFile(path) as archive:
-            for member, collection in layers(archive):
-                features = collection.pop("features")
+            for member, text in layers(archive):
+                field = re.search(r'^\s*"features"\s*:\s*\[', text, re.MULTILINE)
+                if not field:
+                    raise ValueError(f"{member}: missing features array")
                 index += 1
-                expected = dict(id=index, file=path.name, member=member,
-                                collection=collection, count=len(features), start=start)
-                layer = metadata["geoLayers"][index - 1]
-                if "columns" in layer:
-                    expected["columns"] = list(dict.fromkeys(
-                        key for feature in features for key in (feature["properties"] or {})
-                    ))
-                if expected != layer:
-                    raise ValueError(f"{member}: layer metadata mismatch")
-                for feature in features:
+                count = 0
+                columns = {}
+                bounds = []
+                for feature in read_features(text, field.end(), bounds):
+                    count += 1
+                    columns.update(dict.fromkeys(feature["properties"] or {}))
                     row = dict(layer=index, feature=feature)
                     if key:
-                        value = feature["properties"].get(key)
+                        value = (feature["properties"] or {}).get(key)
                         row[key] = "" if value is None else value
                     yield row
-                start += len(features)
+                collection = json.loads(text[:field.end()] + text[bounds[0]:], parse_float=Decimal)
+                del collection["features"]
+                expected = dict(id=index, file=path.name, member=member, collection=collection,
+                                count=count, start=start, columns=list(columns))
+                if expected != metadata["geoLayers"][index - 1]:
+                    raise ValueError(f"{member}: layer metadata mismatch")
+                start += count
     if index != len(metadata["geoLayers"]) or start != metadata["rowCount"]:
         raise ValueError("GeoJSON coverage mismatch")
 
