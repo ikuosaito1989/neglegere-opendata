@@ -115,7 +115,7 @@ ${socialMetadata(dataset.title + " | neglegere", dataset.description, "/apis/" +
 <h1>${dataset.title}</h1><p class="intro">${dataset.description}</p>
 <p>出典 <a href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
 <p><a href="/${directory}/metadata">出典・更新情報・全件 JSON</a> · <a href="openapi">OpenAPI JSON</a> · <a href="${portal}verification/#${dataset.slug}">データの検証結果</a></p>
-<p>メタデータの <code>jsonFiles</code> の URL を順に取得すると、原本の全行を取得できます。</p>
+<p><a href="${portal}api-guide/#metadata">メタデータの読み方</a> · <a href="${dataset.source.url}">原本の配布ページ</a> · <a href="#swagger-ui">Swaggerで試す</a></p>
 <div id="swagger-ui"></div><script src="/swagger-ui-bundle.js" defer></script><script src="/swagger-init.js" defer></script></main>
 <footer class="shell">デジタル庁の<a href="${catalog}">アドレス・ベース・レジストリ</a>を neglegere が加工して作成。
 <a href="${terms}">利用規約</a> · <a href="/v1/${selfHosted ? dataset.slug + "/" : ""}metadata">データの出典と更新情報</a> · <a href="https://profile-frontend.ikuosaito1989.workers.dev">運営者情報</a></footer></body></html>`);

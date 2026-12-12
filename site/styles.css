@@ -94,3 +94,10 @@ footer { border-top: 1px solid var(--rule); padding-block: 1.4rem; color: var(--
 .verification-list p { margin: .4rem 0; }
 .verification-list summary { cursor: pointer; }
 .verification-list code { overflow-wrap: anywhere; }
+
+.api-guide { max-width: 52rem; }
+.api-guide h2 { margin-top: 2rem; }
+.api-guide dt { margin-top: 1rem; font-weight: 700; }
+.api-guide dd { margin-inline-start: 0; }
+.api-guide pre { padding: 1rem; overflow-x: auto; background: var(--surface); }
+.api-guide code { overflow-wrap: anywhere; }
