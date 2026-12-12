@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -29,8 +28,8 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     await finishStaticData(out);
     const meta = JSON.parse(await readFile(join(out, "v1/example/metadata"), "utf8"));
     assert.equal(meta.detail.key, "code");
-    assert.equal(meta.detail.urlTemplate, "/v1/example/detail/{shard}/{sha256}");
-    assert.equal(meta.detail.shards.length, 1);
+    assert.equal(meta.detail.urlTemplate, "/v1/example/by-key/{key}");
+    assert.equal(meta.detail.example, "001");
     const { detail, ...manifest } = meta;
     assert.deepEqual(manifest, {
       columns: ["code", "value"],
@@ -97,10 +96,9 @@ test("GIS downloads and keyed details preserve original coordinate precision", a
     }));
     await publishStaticDataset(out, "example", "");
     assert.equal(await readFile(join(out, "v1-static/example/all"), "utf8"), rows);
-    const digest = createHash("sha256").update("001").digest("hex");
     const detail = execFileSync("python3", [
       "-c", "from sys import argv; from zipfile import ZipFile; print(ZipFile(argv[1]).read(argv[2]).decode())",
-      join(out + "-details", "example/1.zip"), `v1/example/detail/1/${digest}`,
+      join(out + "-details", "example/1.zip"), "v1/example/by-key/001",
     ], { encoding: "utf8" });
     assert.equal(detail.trim(), rows);
   } finally {
@@ -137,8 +135,34 @@ test("weather details accept the exact station number from the complete dataset"
     const spec = staticDataSpec(slug, "", "最高気温", "https://example.test", true, metadata.detail);
     const station = spec.paths[`/v1/${slug}/by-station/{station_number}`];
     assert.equal(station.get.parameters[0].schema.default, code);
-    assert.equal(spec.paths[metadata.allRowsUrl].get.responses["200"].links.stationDetails.operationId, station.get.operationId);
+    assert.equal(spec.paths[metadata.allRowsUrl].get.responses["200"].links.detail.operationId, station.get.operationId);
   } finally {
     await rm(out, { recursive: true, force: true });
+  }
+});
+
+test("details preserve date and Japanese keys as URL path parameters", async () => {
+  const out = await mkdtemp(join(tmpdir(), "source-key-detail-"));
+  try {
+    const slug = "source-keys";
+    const folder = join(out, "v1", slug);
+    const rows = [{ code: "2026/1/2" }, { code: "生第001号" }, { code: "#ref-1" }];
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(out, "v1", slug + ".json"), JSON.stringify(rows));
+    await writeFile(join(folder, "metadata.json"), JSON.stringify({ columns: ["code"], lookupKey: "code" }));
+    await publishStaticDataset(out, slug, "https://example.test");
+    const metadata = JSON.parse(await readFile(join(out, "v1-static", slug, "metadata"), "utf8"));
+    for (const row of rows) {
+      const url = new URL(metadata.detail.urlTemplate.replace("{key}", encodeURIComponent(row.code)));
+      const entry = decodeURIComponent(url.pathname).slice(1);
+      const detail = execFileSync("python3", [
+        "-c", "from sys import argv; from zipfile import ZipFile; print(ZipFile(argv[1]).read(argv[2]).decode())",
+        join(out + "-details", slug, "1.zip"), entry,
+      ], { encoding: "utf8" });
+      assert.deepEqual(JSON.parse(detail), [row]);
+    }
+  } finally {
+    await rm(out, { recursive: true, force: true });
+    await rm(out + "-details", { recursive: true, force: true });
   }
 });

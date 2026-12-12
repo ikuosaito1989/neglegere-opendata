@@ -21,44 +21,46 @@ export function publicDataOrigin(slug?: string) {
 // These datasets already build and verify one source-order JSON file per official code.
 const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cities", "cities-position"]);
 
-type DetailShard = { first: string; origin: string; number?: number };
-type DetailMetadata = { key: string; encoding?: string; urlTemplate?: string; shards?: DetailShard[]; example?: string };
+type DetailMetadata = { key: string; urlTemplate: string; example?: string };
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string,
   hasSingleFile = false, detail?: DetailMetadata, geoJson = false) {
   const base = `/v1/${slug}`;
-  const parcelDetail = slug === "parcels" || slug === "parcels-position";
-  const defaultCode = parcelDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
-  const codePath = base + (parcelDetail ? "/by-lg-code/{lg_code}" : "/{lg_code}");
+  const municipalityDetail = /^(parcels|residences)(-position)?$/.test(slug);
+  const defaultCode = municipalityDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
+  const codePath = base + (municipalityDetail ? "/by-lg-code/{lg_code}" : "/{lg_code}");
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
   });
-  const stationPath = base + "/by-station/{station_number}";
-  const byStation = detail?.urlTemplate?.endsWith(stationPath);
-  const stationResponseLink = {
-    links: { stationDetails: { operationId: `station-details-${slug}`, parameters: {
-      station_number: "$response.body#/0/観測所番号",
+  const byStation = detail?.urlTemplate.endsWith("/by-station/{station_number}");
+  const parameter = byStation ? "station_number" : "key";
+  const lookupPath = base + (byStation ? "/by-station/{station_number}" : "/by-key/{key}");
+  const byKey = byStation || detail?.urlTemplate.endsWith("/by-key/{key}");
+  const operationId = `detail-${slug}`;
+  const detailLink = byKey && detail ? {
+    links: { detail: { operationId, parameters: {
+      [parameter]: "$response.body#/0/" + detail.key.replaceAll("~", "~0").replaceAll("/", "~1"),
     } } },
-  };
-  const rowSchema = byStation ? {
-    type: "object", properties: { 観測所番号: { type: "string", example: detail?.example } }, additionalProperties: true,
-  } : geoJson ? {
-    type: "object", required: ["layer", "feature"], properties: {
-      layer: { type: "integer", description: "メタデータ geoLayers[].id と一致する原本レイヤー番号" },
-      feature: { type: "object", description: "属性（properties）と形状（geometry）を含む原本のGeoJSONフィーチャ" },
-    },
   } : {};
-  const shards = detail?.shards ?? [];
-  const firstShard = shards[0];
-  const numberedShards = detail?.urlTemplate?.includes("{shard}") === true;
-  const detailPath = numberedShards ? base + "/detail/{shard}/{sha256}" : base + "/detail/{sha256}";
+  const rowSchema = byKey && detail ? {
+    type: "object", properties: {
+      [detail.key]: { type: "string", example: detail.example },
+      ...(geoJson ? {
+        layer: { type: "integer", description: "メタデータの geoLayers[].id と一致する原本レイヤー番号" },
+        feature: { type: "object", description: "属性と形状を含む原本のGeoJSONフィーチャ" },
+      } : {}),
+    }, additionalProperties: true,
+  } : {};
+  const lookupDescription = detail
+    ? `全件JSONの「${detail.key}」をそのまま詳細APIに指定します。`
+    : undefined;
   return {
     openapi: "3.0.3",
     info: { title, version: "2.0.0", description: "メタデータの jsonFiles に並ぶ URL を順に取得すると原本の全行を取得できます。" },
     externalDocs: { description: "公式データ配布元", url: source },
     servers: [{ url: origin || "/" }],
     paths: {
-      ...((verifiedCodeDetails.has(slug) || parcelDetail) ? { [codePath]: { get: {
+      ...((verifiedCodeDetails.has(slug) || municipalityDetail) ? { [codePath]: { get: {
         summary: "自治体コードに一致する全行・全列を取得",
         parameters: [{
           name: "lg_code", in: "path", required: true,
@@ -78,28 +80,28 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
       } } } : {}),
       ...(hasSingleFile ? { [base + "/all"]: { get: {
         summary: "パラメータなしで全件JSONを取得",
-        ...(byStation ? { description: "レスポンスの「観測所番号」を詳細APIの station_number にそのまま指定できます。" } : {}),
+        ...(lookupDescription ? { description: lookupDescription } : {}),
         responses: { "200": {
           ...response("原本順の全行を含むJSON配列", { type: "array", items: rowSchema })["200"],
-          ...(byStation ? stationResponseLink : {}),
+          ...detailLink,
         } },
       } } } : {}),
       ...(!hasSingleFile ? { [base + "/files/{file}"]: { get: {
         summary: "分割された全件 JSON のファイルを取得",
-        description: "メタデータの jsonFiles に記載された順に取得します。",
+        description: ["メタデータの jsonFiles に記載された順に取得します。", lookupDescription].filter(Boolean).join(" "),
         parameters: [{
           name: "file", in: "path", required: true,
           schema: { type: "integer", minimum: 1, default: 1 },
         }],
-        responses: response("分割 JSON", { type: "array", items: rowSchema }),
+        responses: { "200": { ...response("分割 JSON", { type: "array", items: rowSchema })["200"], ...detailLink } },
       } } } : {}),
-      ...(byStation ? { [stationPath]: { get: {
-        operationId: `station-details-${slug}`,
-        summary: "観測所番号に一致する全行・全列を取得",
+      ...(byKey && detail ? { [lookupPath]: { get: {
+        operationId,
+        summary: `${detail.key} に一致する全行・全列を取得`,
         parameters: [{
-          name: "station_number", in: "path", required: true,
-          description: "全件JSONの「観測所番号」をそのまま指定します。",
-          schema: { type: "string", pattern: "^[0-9]{5}$", default: detail?.example },
+          name: parameter, in: "path", required: true,
+          description: `全件JSONにある「${detail.key}」の文字列を指定します。URLのパス成分としてエンコードしてください。`,
+          schema: { type: "string", ...(byStation ? { pattern: "^[0-9]{5}$" } : {}), default: detail.example },
         }],
         responses: {
           ...response("原本順の一致行、または分割JSONの取得先", {
@@ -108,34 +110,8 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
               { type: "object", properties: { jsonFiles: { type: "array", items: { type: "string" } } } },
             ],
           }),
-          "404": { description: "一致する観測所番号がありません" },
+          "404": { description: "一致する原本キーがありません" },
         },
-      } } } : {}),
-      ...(detail?.encoding === "sha256-utf8-hex" ? { [detailPath]: { get: {
-        summary: `${detail.key} に一致する全行・全列を取得`,
-        description: numberedShards
-          ? "原本キーを UTF-8 の SHA-256 に変換し、メタデータでハッシュ以下の最大の first に対応する number を shard に指定します。"
-          : "原本キーを UTF-8 の SHA-256 に変換します。メタデータの detail.shards で、ハッシュ以下の最大の first に対応するホストを選びます。",
-        ...(firstShard && !numberedShards ? { servers: [{
-          url: "https://{host}",
-          variables: { host: {
-            default: new URL(firstShard.origin).host,
-            enum: shards.map(shard => new URL(shard.origin).host),
-          } },
-        }] } : {}),
-        parameters: [{
-          name: "sha256", in: "path", required: true,
-          schema: { type: "string", pattern: "^[0-9a-f]{64}$", ...(firstShard ? { default: firstShard.first } : {}) },
-          ...(firstShard ? { example: firstShard.first } : {}),
-        }, ...(numberedShards ? [{ name: "shard", in: "path", required: true,
-          schema: { type: "integer", minimum: 1, default: 1 },
-        }] : [])],
-        responses: response("一致行、または分割 JSON の取得先", {
-          oneOf: [
-            { type: "array", items: { type: "object" } },
-            { type: "object", properties: { jsonFiles: { type: "array", items: { type: "string" } } } },
-          ],
-        }),
       } } } : {}),
       [base + "/metadata"]: { get: {
         summary: "出典・更新情報・全件JSONのURLを取得",
@@ -158,10 +134,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
             detail: { type: "object", properties: {
               key: { type: "string" },
               urlTemplate: { type: "string" },
-              encoding: { type: "string", description: "sha256-utf8-hex の場合は原本キーの SHA-256 を使用" },
-              shards: { type: "array", items: { type: "object", properties: {
-                first: { type: "string" }, origin: { type: "string" }, number: { type: "integer" },
-              } } },
+              example: { type: "string", description: "全件JSONにある原本キーの例" },
             } },
             allRowsUrl: { type: "string", description: "1ファイルに収まる場合の全件取得URL" },
             columnSchemas: { type: "array", description: "原本の列名を列順で示す。単一の列見出しがない表は columns が null。", items: {
@@ -201,7 +174,7 @@ export async function publishStaticDataset(
   const target = join(out, "v1-static", slug);
   await mkdir(join(target, "files"), { recursive: true });
   const files: { url: string; rowCount: number }[] = [];
-  const reuseMunicipalityFiles = sourceKey === "lg_code" && (slug === "parcels" || slug === "parcels-position");
+  const reuseMunicipalityFiles = sourceKey === "lg_code" && /^(parcels|residences)(-position)?$/.test(slug);
   const municipalityFiles = new Map<string, number[]>();
   let municipality = "";
   let rows = 0;
@@ -339,24 +312,19 @@ export async function publishStaticDataset(
         target, String(maxBytes), "by-station",
       ]);
       metadata.detail = {
-        key, urlTemplate: `${origin}/v1/${slug}/by-station/{station_number}`, example: stdout.trim(),
+        key, urlTemplate: `${origin}/v1/${slug}/by-station/{station_number}`, example: JSON.parse(stdout),
       };
     } else if (key) {
       const archives = join(out + "-details", slug);
       await rm(archives, { recursive: true, force: true });
       await mkdir(archives, { recursive: true });
       const local = process.env.BUILD_PROFILE === "self-hosted";
-      await execute("python3", [
+      const { stdout } = await execute("python3", [
         "src/build-static-details.py", join(target, "files"), slug, key, archives,
         local ? target : "", String(maxBytes),
       ]);
-      const ranges = JSON.parse(await readFile(join(archives, "shards.json"), "utf8")) as { first: string }[];
       metadata.detail = {
-        key, encoding: "sha256-utf8-hex",
-        urlTemplate: local ? `/v1/${slug}/detail/{sha256}` : `${origin}/v1/${slug}/detail/{shard}/{sha256}`,
-        shards: ranges.map(({ first }, i) => ({
-          first, origin, number: i + 1,
-        })),
+        key, urlTemplate: `${origin}/v1/${slug}/by-key/{key}`, example: JSON.parse(stdout),
       };
     }
   }
