@@ -1,4 +1,5 @@
 import { socialMetadata } from "./social-metadata.ts";
+import { buildGeoJsonData, verifyGeoJsonData } from "./geojson-data.ts";
 import { buildCatalogData } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { finishStaticData, maxStaticAssetBytes, publicDataOrigin, publishStaticDataset, staticDataSpec, validateStaticAssets } from "./static-data.ts";
@@ -39,6 +40,7 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
   businessSources.push(await buildBusinessData(out, process.env.CORPORATIONS_ZIP));
 }
 
+const geoSources = await buildGeoJsonData(out);
 const catalogSources = await Promise.all([
   buildCatalogData(out, "leading-business-cycle-series"),
   buildCatalogData(out, "coincident-business-cycle-series"),
@@ -258,7 +260,7 @@ const businessDatasets = businessSources.map(({ kind, source }) => ({
   description: "国税庁の法人番号公表データを全件取得できます。",
   source,
 }));
-const catalogDatasets = catalogSources.map(({ kind, source }) => ({
+const catalogDatasets = [...catalogSources, ...geoSources].map(({ kind, source }) => ({
   slug: kind, title: source.name + " API", description: source.description, source,
 }));
 
@@ -552,9 +554,11 @@ for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
   const origin = publicDataOrigin();
   const base = "apis/" + dataset.slug;
+  const isGeoJson = geoSources.some(source => source.kind === dataset.slug);
   let hasSingleFile = !dedicated && await publishStaticDataset(
     out, dataset.slug, origin, maxStaticAssetBytes(), undefined,
     dataset.slug in registryMetadataSources ? "lg_code" : undefined,
+    isGeoJson ? () => verifyGeoJsonData(out, dataset.slug) : undefined,
   );
   const metadataPath = `v1/${dataset.slug}/metadata`;
   let detail;
@@ -567,7 +571,7 @@ for (const dataset of portalDatasets) {
     hasSingleFile = Boolean(metadata.allRowsUrl);
     detail = metadata.detail;
   }
-  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail);
+  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail, isGeoJson);
   for (const path of Object.keys(spec.paths)) apiPaths.add(path);
   if (selfHosted && dedicated) continue;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
@@ -628,7 +632,7 @@ await json("v1/metadata.json", {
   license: "PDL 1.0",
   processedBy: "neglegere",
   processing: "JSON はデジタル庁の元データの列名と値を保持し、全行を原本順で静的配信する。",
-  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...catalogSources.map(dataset => dataset.source)],
+  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geoSources].map(dataset => dataset.source)],
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
@@ -639,7 +643,7 @@ await json("v1/metadata.json", {
       ...blockSource.hashes,
       ...blockPositionSource.hashes,
       ...businessSources.map(dataset => dataset.hash),
-      ...catalogSources.map(dataset => dataset.hash),
+      ...[...catalogSources, ...geoSources].map(dataset => dataset.hash),
     ]))
     .digest("hex"),
 });

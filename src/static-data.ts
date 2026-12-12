@@ -23,7 +23,7 @@ type DetailShard = { first: string; origin: string; number?: number };
 type DetailMetadata = { key: string; encoding?: string; urlTemplate?: string; shards?: DetailShard[] };
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string,
-  hasSingleFile = false, detail?: DetailMetadata) {
+  hasSingleFile = false, detail?: DetailMetadata, geoJson = false) {
   const base = `/v1/${slug}`;
   const parcelDetail = slug === "parcels" || slug === "parcels-position";
   const defaultCode = parcelDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
@@ -31,6 +31,12 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
   });
+  const rowSchema = geoJson ? {
+    type: "object", required: ["layer", "feature"], properties: {
+      layer: { type: "integer", description: "メタデータ geoLayers[].id と一致する原本レイヤー番号" },
+      feature: { type: "object", description: "属性（properties）と形状（geometry）を含む原本のGeoJSONフィーチャ" },
+    },
+  } : {};
   const shards = detail?.shards ?? [];
   const firstShard = shards[0];
   const numberedShards = detail?.urlTemplate?.includes("{shard}") === true;
@@ -61,7 +67,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
       } } } : {}),
       ...(hasSingleFile ? { [base + "/all"]: { get: {
         summary: "パラメータなしで全件JSONを取得",
-        responses: response("原本順の全行を含むJSON配列", { type: "array", items: {} }),
+        responses: response("原本順の全行を含むJSON配列", { type: "array", items: rowSchema }),
       } } } : {}),
       ...(!hasSingleFile ? { [base + "/files/{file}"]: { get: {
         summary: "分割された全件 JSON のファイルを取得",
@@ -70,7 +76,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           name: "file", in: "path", required: true,
           schema: { type: "integer", minimum: 1, default: 1 },
         }],
-        responses: response("分割 JSON", { type: "array", items: {} }),
+        responses: response("分割 JSON", { type: "array", items: rowSchema }),
       } } } : {}),
       ...(detail?.encoding === "sha256-utf8-hex" ? { [detailPath]: { get: {
         summary: `${detail.key} に一致する全行・全列を取得`,
@@ -104,6 +110,17 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
           type: "object", required: ["rowCount", "jsonFiles"],
           properties: {
             rowCount: { type: "integer", minimum: 0 },
+            ...(geoJson ? {
+              sourceEdition: { type: "string", description: "公式配布アーカイブの版" },
+              geoLayers: { type: "array", items: { type: "object", properties: {
+                id: { type: "integer" },
+                file: { type: "string", description: "files に掲載した公式アーカイブ名" },
+                member: { type: "string", description: "アーカイブ内のGeoJSONファイル名" },
+                collection: { type: "object", description: "座標参照系など、features 以外の原本の情報" },
+                count: { type: "integer" },
+                start: { type: "integer", description: "全件データでこのレイヤーが始まる位置（0始まり）" },
+              } } },
+            } : {}),
             detail: { type: "object", properties: {
               key: { type: "string" },
               urlTemplate: { type: "string" },
@@ -131,10 +148,18 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
 }
 
 /** Repack already verified rows as the public, extensionless static assets. */
+// Preserve the decimal coordinate tokens supplied in official GeoJSON.
+export function parseExactJson(text: string) {
+  const native = JSON as JSON & { rawJSON(source: string): object };
+  return native.parse(text, (_key: string, value: unknown, context?: { source: string }) =>
+    typeof value === "number" ? native.rawJSON(context!.source) : value);
+}
+
 export async function publishStaticDataset(
   out: string, slug: string, origin: string, maxBytes = assetLimit,
   metadataPath = `v1/${slug}/metadata.json`,
   sourceKey?: string,
+  verifyOutput?: () => Promise<void>,
 ) {
   const indexPath = slug === "cities" ? "v1/source/cities.json" : `v1/${slug}.json`;
   const index = JSON.parse(await readFile(join(out, indexPath), "utf8")) as Index;
@@ -196,7 +221,8 @@ export async function publishStaticDataset(
     let page: unknown[] = [];
     for (const { path, start, count } of index.parts) {
       if (path !== lastPath) {
-        page = JSON.parse(await readFile(join(out, path), "utf8"));
+        const text = await readFile(join(out, path), "utf8");
+        page = metadata.geoLayers ? parseExactJson(text) : JSON.parse(text);
         lastPath = path;
       }
       if (!Array.isArray(page) || start < 0 || count < 0 || start + count > page.length) {
@@ -299,6 +325,7 @@ export async function publishStaticDataset(
   // These fields describe the retired runtime lookup routes.
   delete metadata.lookupKey;
   await writeFile(join(target, "metadata"), JSON.stringify({ ...metadata, rowCount, jsonFiles: files }));
+  await verifyOutput?.();
   await rm(join(out, "v1", slug), { recursive: true, force: true });
   await rm(join(out, indexPath), { force: true });
   return hasSingleFile;
