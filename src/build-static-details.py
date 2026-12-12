@@ -2,12 +2,35 @@
 import hashlib
 import itertools
 import json
+import re
 import sqlite3
 import sys
 import tempfile
 import zlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+
+
+def encoded_rows(file):
+    # Keep the source number tokens, which can exceed binary floating-point precision.
+    data = file.read_text(encoding="utf-8")
+    decoder = json.JSONDecoder()
+    whitespace = re.compile(r"\s*")
+    start = whitespace.match(data).end()
+    if data[start] != "[":
+        raise ValueError(f"{file}: expected a JSON array")
+    start = whitespace.match(data, start + 1).end()
+    if data[start] == "]":
+        return
+    while True:
+        row, end = decoder.raw_decode(data, start)
+        yield row, data[start:end].encode()
+        separator = whitespace.match(data, end).end()
+        if data[separator] == "]":
+            return
+        if data[separator] != ",":
+            raise ValueError(f"{file}: missing row separator")
+        start = whitespace.match(data, separator + 1).end()
 
 
 def build(downloads, slug, key, archives, local, max_bytes):
@@ -17,16 +40,13 @@ def build(downloads, slug, key, archives, local, max_bytes):
         db.execute("PRAGMA journal_mode=OFF")
         db.execute("CREATE TABLE rows (digest TEXT, body BLOB)")
         for file in sorted(downloads.iterdir(), key=lambda file: int(file.name)):
-            with file.open() as stream:
-                rows = json.load(stream)
             records = []
-            for row in rows:
+            for row, body in encoded_rows(file):
                 if not isinstance(row, dict) or not isinstance(row.get(key), str):
                     raise ValueError(f"{slug}: missing original key {key}")
                 value = row[key]
                 if value:
                     digest = hashlib.sha256(value.encode()).hexdigest()
-                    body = json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode()
                     records.append((digest, zlib.compress(body, level=1)))
             db.executemany("INSERT INTO rows VALUES (?, ?)", records)
             db.commit()
