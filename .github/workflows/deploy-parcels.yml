@@ -84,7 +84,7 @@ jobs:
             upstream=$(curl --compressed -fsS "$host$metadata")
             public=$(curl --compressed -fsS "https://opendata.neglegere.com$metadata")
             test "$upstream" = "$public"
-            jq -e 'all(.detail.shards[]?; .origin == "https://opendata.neglegere.com" and (.number | type) == "number")' <<< "$public" > /dev/null
+            jq -e --arg dataset "$dataset" '(.detail.key == "lg_code") and (.detail.urlTemplate == ("https://opendata.neglegere.com/v1/" + $dataset + "/by-lg-code/{lg_code}"))' <<< "$public" > /dev/null
             first_url=$(jq -er '.jsonFiles[0].url' <<< "$public")
             test "${first_url%%/v1/*}" = "https://opendata.neglegere.com"
             curl --head -fsS "$first_url" -o /dev/null

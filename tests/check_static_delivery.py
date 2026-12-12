@@ -2,7 +2,7 @@
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 origin = sys.argv[1].rstrip("/")
@@ -42,6 +42,12 @@ def verify(slug, metadata_url):
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
         matching = [row for row in rows if row["lg_code"] == code]
         assert matching and document(base + "/" + code) == matching, slug
+    if base + "/by-station/{station_number}" in spec["paths"]:
+        assert detail["key"] == "観測所番号", slug
+        code = detail["example"]
+        matching = [row for entry in files for row in document(urlsplit(entry["url"]).path)
+                    if row[detail["key"]] == code]
+        assert matching and document(base + "/by-station/" + code) == matching, slug
     if base + "/by-lg-code/{lg_code}" in spec["paths"]:
         detail = metadata["detail"]
         template = urlsplit(detail["urlTemplate"]).path
@@ -52,14 +58,13 @@ def verify(slug, metadata_url):
         with request(detail_url, "HEAD") as response:
             assert response.status == 200, slug
     detail = metadata.get("detail", {})
-    if (gateway or urlsplit(origin).hostname not in {"localhost", "127.0.0.1"}) and detail.get("shards"):
-        for shard in detail["shards"]:
-            path = detail["urlTemplate"].replace("{sha256}", shard["first"])
-            if "{shard}" in path:
-                path = path.replace("{shard}", str(shard["number"]))
-                assert urlsplit(path).netloc == urlsplit(shard["origin"]).netloc == "opendata.neglegere.com", slug
-            with request(urljoin(shard["origin"], path), "HEAD") as response:
-                assert response.status == 200, (slug, shard["origin"])
+    if detail:
+        template = detail["urlTemplate"]
+        assert "encoding" not in detail and "{shard}" not in template and "{sha256}" not in template, slug
+        if "/by-key/{key}" in template and (gateway or urlsplit(origin).hostname not in {"localhost", "127.0.0.1"}):
+            path = template.replace("{key}", quote(detail["example"], safe=""))
+            with request(urljoin(metadata_url, path), "HEAD") as response:
+                assert response.status == 200, (slug, path)
     if urlsplit(metadata_url).hostname in {None, urlsplit(origin).hostname}:
         assert (base + "/all" in spec["paths"]) == (len(files) == 1), slug
         if len(files) == 1:

@@ -7,7 +7,7 @@ import { assertStaticAssetsConfig, checkStaticAssets } from "../scripts/check-st
 
 export function detailHostName(slug: string, shard: number) {
   const id = createHash("sha256").update(slug).digest("hex").slice(0, 16);
-  return `nl-detail-r2-${id}-${shard}`;
+  return `nl-detail-r3-${id}-${shard}`;
 }
 
 function run(command: string, args: string[]) {
@@ -45,17 +45,48 @@ export async function deployStatic(directory: string, configPath: string) {
   checkStaticAssets();
   const config = JSON.parse(readFileSync(configPath, "utf8"));
   const details = resolve(directory + "-details");
-  const pending: { name: string; archive: string; pattern: string; first: string }[] = [];
+  const pending: { name: string; archive: string; patterns: string[]; exampleUrl: string }[] = [];
   for (const slug of existsSync(details) ? readdirSync(details) : []) {
     const folder = join(details, slug);
-    const shards = JSON.parse(readFileSync(join(folder, "shards.json"), "utf8")) as { first: string }[];
-    for (const [index, { first }] of shards.entries()) {
+    const shards = JSON.parse(readFileSync(join(folder, "shards.json"), "utf8")) as { prefixes: string[]; example: string }[];
+    const base = "opendata.neglegere.com/v1/" + slug + "/by-key/";
+    for (const [index, { prefixes, example }] of shards.entries()) {
       const number = index + 1;
       pending.push({
-        name: detailHostName(slug, number), archive: join(folder, `${number}.zip`), first,
-        pattern: `opendata.neglegere.com/v1/${slug}/detail/${number}/*`,
+        name: detailHostName(slug, number), archive: join(folder, number + ".zip"),
+        patterns: prefixes.map(prefix => base + prefix + "*"),
+        exampleUrl: "https://" + base + encodeURIComponent(example),
       });
     }
+  }
+
+  if (pending.length) {
+    const token = process.env.CLOUDFLARE_API_TOKEN;
+    if (!token) throw new Error("Cloudflare token is required to verify detail route capacity");
+    const response = await fetch("https://api.cloudflare.com/client/v4/zones/3617304c5ec3861a863671098eaa84ec/workers/routes", {
+      headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(30_000),
+    });
+    const { success, result } = await response.json() as {
+      success: boolean; result?: { pattern: string; script?: string }[];
+    };
+    if (!response.ok || !success || !Array.isArray(result)) {
+      throw new Error("Could not verify Cloudflare route capacity (HTTP " + response.status + ")");
+    }
+    const installed = new Map(result.map(route => [route.pattern.replace(/^https:\/\//, ""), route.script]));
+    const planned = new Map<string, string>();
+    for (const detail of pending) {
+      for (const pattern of detail.patterns) {
+        if (planned.has(pattern) || (installed.has(pattern) && installed.get(pattern) !== detail.name)) {
+          throw new Error("Detail route ownership conflict: " + pattern);
+        }
+        planned.set(pattern, detail.name);
+      }
+    }
+    const additional = [...planned.keys()].filter(pattern => !installed.has(pattern)).length;
+    if (result.length + additional > 1_000) {
+      throw new Error("Static detail routes would exceed the Cloudflare zone limit of 1,000");
+    }
+    console.log("Verified " + planned.size + " static detail routes against " + result.length + " existing routes.");
   }
 
   const queue = pending.values();
@@ -72,15 +103,14 @@ export async function deployStatic(directory: string, configPath: string) {
           name: detail.name,
           compatibility_date: config.compatibility_date,
           workers_dev: false,
-          routes: [{ pattern: detail.pattern, zone_name: "neglegere.com" }],
+          routes: detail.patterns.map(pattern => ({ pattern, zone_name: "neglegere.com" })),
           assets: { directory: assets, html_handling: "none" },
         };
         const shardConfigPath = join(temp, "wrangler.json");
         assertStaticAssetsConfig(shardConfig, shardConfigPath);
         writeFileSync(shardConfigPath, JSON.stringify(shardConfig));
         await publish(shardConfigPath);
-        const url = `https://${detail.pattern.slice(0, -1)}${detail.first}`;
-        await run("curl", ["--head", "--fail", "--silent", "--show-error", "--retry", "5", "--retry-all-errors", "--max-time", "20", url]);
+        await run("curl", ["--head", "--fail", "--silent", "--show-error", "--retry", "5", "--retry-all-errors", "--max-time", "20", detail.exampleUrl]);
       } catch (error) {
         failure ??= error;
       } finally {

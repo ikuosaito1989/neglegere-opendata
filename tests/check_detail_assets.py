@@ -3,12 +3,17 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
 
 def load(file):
     return json.loads(file.read_bytes())
+
+
+def extend_digest(previous, row):
+    data = json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(previous + data).digest()
 
 
 def verify(root, manifest):
@@ -20,9 +25,7 @@ def verify(root, manifest):
     files = metadata["jsonFiles"]
     assert files and metadata["columnSchemas"], slug
     expected_count = 0
-    sample_key = None
-    sample_rows = []
-    keyed_count = 0
+    expected_details = {}
     municipality_files = {}
     reuses_downloads = detail and "/by-lg-code/" in detail["urlTemplate"]
     assert not (manifest.parent / "download").exists(), slug
@@ -43,59 +46,50 @@ def verify(root, manifest):
                 value = row[key]
                 assert isinstance(value, str), slug
                 if value:
-                    keyed_count += 1
-                    if sample_key is None:
-                        sample_key = value
-                    if not reuses_downloads and value == sample_key:
-                        sample_rows.append(row)
+                    if not reuses_downloads:
+                        expected_details[value] = extend_digest(expected_details.get(value, b""), row)
     assert expected_count == metadata["rowCount"], slug
     if "allRowsUrl" in metadata:
         assert len(files) == 1 and urlsplit(metadata["allRowsUrl"]).path == f"{base}all", slug
         assert metadata["allRowsUrl"] == files[0]["url"], slug
-    if detail and "encoding" in detail:
-        ranges = detail["shards"]
-        assert ranges == sorted(ranges, key=lambda item: item["first"]), slug
-        template = urlsplit(detail["urlTemplate"])
-        assert template.path == f"{base}detail/{{shard}}/{{sha256}}", slug
-        release_origin = urlsplit(files[0]["url"])
-        assert (template.scheme, template.netloc) == (release_origin.scheme, release_origin.netloc), slug
-        actual_count = 0
-        for number, shard in enumerate(ranges, 1):
-            expected_origin = f"{template.scheme}://{template.netloc}" if template.netloc else ""
-            assert shard["number"] == number and shard["origin"] == expected_origin, slug
-            entry_template = template.path.lstrip("/").replace("{shard}", str(number))
-            count = 0
+    if detail:
+        assert "encoding" not in detail and "shards" not in detail, slug
+        assert "{sha256}" not in detail["urlTemplate"] and "{shard}" not in detail["urlTemplate"], slug
+    if archives.joinpath("shards.json").exists():
+        assert detail["urlTemplate"].endswith(f"{base}by-key/{{key}}"), slug
+        prefix = base.lstrip("/") + "by-key/"
+        covered = []
+        for number, shard in enumerate(load(archives / "shards.json"), 1):
+            for route in shard["prefixes"]:
+                assert all(not route.startswith(previous) and not previous.startswith(route)
+                           for previous in covered), (slug, route)
+                covered.append(route)
             with ZipFile(archives / f"{number}.zip") as archive:
                 names = set(archive.namelist()) - {"_headers"}
                 assert len(names) <= 100_000, slug
-                entries = sorted(name for name in names if "-part-" not in name)
-                assert entries[0].rsplit("/", 1)[-1] == shard["first"], slug
+                assert prefix + shard["example"] in names, slug
+                entries = sorted(name for name in names if "~part-" not in name)
                 for entry in entries:
-                    digest = entry.rsplit("/", 1)[-1]
-                    assert entry == entry_template.replace("{sha256}", digest), slug
-                    assert number == len(ranges) or digest < ranges[number]["first"], slug
+                    assert entry.startswith(prefix), (slug, entry)
+                    code = entry[len(prefix):]
+                    assert any(code.startswith(route) for route in shard["prefixes"]), (slug, code)
                     payload = json.loads(archive.read(entry))
                     names.remove(entry)
                     if isinstance(payload, dict):
-                        paths = payload["jsonFiles"]
-                        payloads = (json.loads(archive.read(path.lstrip("/"))) for path in paths)
-                        names.difference_update(path.lstrip("/") for path in paths)
+                        paths = [unquote(path.lstrip("/")) for path in payload["jsonFiles"]]
+                        payloads = (json.loads(archive.read(path)) for path in paths)
+                        names.difference_update(paths)
                     else:
                         payloads = (payload,)
-                    matching = []
+                    digest = b""
                     for rows in payloads:
                         assert isinstance(rows, list) and rows, slug
-                        count += len(rows)
+                        assert all(row[detail["key"]] == code for row in rows), (slug, code)
                         for row in rows:
-                            value = row[detail["key"]]
-                            assert hashlib.sha256(value.encode()).hexdigest() == digest, (slug, value)
-                            if value == sample_key:
-                                matching.append(row)
-                    if matching:
-                        assert matching == sample_rows, (slug, sample_key)
+                            digest = extend_digest(digest, row)
+                    assert digest == expected_details.pop(code), (slug, code)
                 assert not names, slug
-            actual_count += count
-        assert actual_count == keyed_count, (slug, actual_count, keyed_count)
+        assert not expected_details, (slug, len(expected_details))
     elif reuses_downloads:
         details = manifest.parent / "by-lg-code"
         assert {file.name for file in details.iterdir()} == set(municipality_files), slug
@@ -104,9 +98,23 @@ def verify(root, manifest):
                 assert (details / code).samefile(root / paths[0].lstrip("/")), (slug, code)
             else:
                 assert load(details / code) == {"jsonFiles": paths}, (slug, code)
-    elif detail and sample_key is not None:
-        path = urlsplit(detail["urlTemplate"]).path.replace("{lg_code}", sample_key)
-        assert load(root / path.lstrip("/")) == sample_rows, slug
+    elif detail:
+        template = urlsplit(detail["urlTemplate"]).path
+        parameter = next(name for name in ("{station_number}", "{lg_code}", "{key}") if name in template)
+        for code, expected in expected_details.items():
+            path = template.replace(parameter, code)
+            payload = load(root / path.lstrip("/"))
+            if isinstance(payload, dict):
+                payloads = (load(root / unquote(path.lstrip("/"))) for path in payload["jsonFiles"])
+            else:
+                payloads = (payload,)
+            digest = b""
+            for rows in payloads:
+                assert isinstance(rows, list) and rows, (slug, code)
+                for row in rows:
+                    assert row[detail["key"]] == code, (slug, code)
+                    digest = extend_digest(digest, row)
+            assert digest == expected, (slug, code)
     print(f"{slug}: {expected_count:,} full rows, {'detail verified' if detail else 'no source key'}", flush=True)
 
 

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -45,10 +44,8 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     assert.equal(rows[0].corporateNumber, code);
     assert.deepEqual(rows[0], rows.at(-1));
     assert.equal(metadata.detail.key, "corporateNumber");
-    const digest = createHash("sha256").update(code).digest("hex");
-    const shard = metadata.detail.shards[0];
-    const detailPath = new URL(metadata.detail.urlTemplate.replace("{shard}", String(shard.number)).replace("{sha256}", digest)).pathname.slice(1);
-    assert.equal(shard.origin, "https://example.test");
+    const detailPath = new URL(metadata.detail.urlTemplate.replace("{key}", encodeURIComponent(code))).pathname.slice(1);
+    assert.equal(new URL(metadata.detail.urlTemplate).origin, "https://example.test");
     const detail = execFileSync("python3", ["-c", `
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
