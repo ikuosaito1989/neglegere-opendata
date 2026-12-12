@@ -2,8 +2,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gunzip } from "node:zlib";
 
 const execute = promisify(execFile);
+const decompress = promisify(gunzip);
 const assetLimit = 25 * 1024 * 1024;
 const assetCountLimit = 100_000;
 const writeBatchBytes = 256 * 1024;
@@ -117,6 +119,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
                 file: { type: "string", description: "files に掲載した公式アーカイブ名" },
                 member: { type: "string", description: "アーカイブ内のGeoJSONファイル名" },
                 collection: { type: "object", description: "座標参照系など、features 以外の原本の情報" },
+                columns: { type: "array", items: { type: "string" }, description: "原本の属性名" },
                 count: { type: "integer" },
                 start: { type: "integer", description: "全件データでこのレイヤーが始まる位置（0始まり）" },
               } } },
@@ -221,8 +224,9 @@ export async function publishStaticDataset(
     let page: unknown[] = [];
     for (const { path, start, count } of index.parts) {
       if (path !== lastPath) {
-        const text = await readFile(join(out, path), "utf8");
-        page = metadata.geoLayers ? parseExactJson(text) : JSON.parse(text);
+        const bytes = await readFile(join(out, path));
+        const contents = path.endsWith(".json.gz") ? await decompress(bytes) : bytes;
+        page = metadata.geoLayers ? parseExactJson(contents.toString("utf8")) : JSON.parse(contents.toString("utf8"));
         lastPath = path;
       }
       if (!Array.isArray(page) || start < 0 || count < 0 || start + count > page.length) {
@@ -254,7 +258,10 @@ export async function publishStaticDataset(
     }
     if (source) schema.files.push(source);
   };
-  if (Array.isArray(metadata.columns) && metadata.columns.length) {
+  if (metadata.geoLayers) {
+    const urls = new Map(metadata.files.map((file: { filename: string; url: string }) => [file.filename, file.url]));
+    for (const layer of metadata.geoLayers) addSchema(layer.columns, urls.get(layer.file) as string);
+  } else if (Array.isArray(metadata.columns) && metadata.columns.length) {
     addSchema(metadata.columns);
   } else if (Array.isArray(metadata.files) && metadata.files.length) {
     for (const source of metadata.files) {

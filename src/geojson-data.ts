@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { unzipSync } from "fflate";
 import { json } from "./municipal-data.ts";
 import { parseExactJson } from "./static-data.ts";
 
 const execute = promisify(execFile);
+const compress = promisify(gzip);
 const mlit = "https://nlftp.mlit.go.jp";
 const terms = "https://creativecommons.org/licenses/by/4.0/deed.ja";
 const prefectures = Array.from({ length: 47 }, (_, index) => String(index + 1).padStart(2, "0"));
@@ -83,7 +85,7 @@ export async function buildGeoJsonData(out: string) {
     await mkdir(staging, { recursive: true });
     const files = [];
     const parts: { path: string; start: number; count: number }[] = [];
-    const geoLayers: { id: number; file: string; member: string; collection: object; count: number; start: number }[] = [];
+    const geoLayers: { id: number; file: string; member: string; collection: object; columns: string[]; count: number; start: number }[] = [];
     let rowCount = 0;
     const retrievedAt = new Date().toISOString();
     for await (const { url: archive, bytes, lastModified } of downloadArchives(archives)) {
@@ -97,13 +99,20 @@ export async function buildGeoJsonData(out: string) {
           throw new Error(`${archive}: invalid feature collection ${layer.member}`);
         }
         const id = geoLayers.length + 1;
-        geoLayers.push({ id, file: filename, member: layer.member, collection, count: features.length, start: rowCount });
+        const columns = new Set<string>();
+        for (const feature of features) {
+          for (const column of Object.keys(feature.properties ?? {})) columns.add(column);
+        }
+        geoLayers.push({
+          id, file: filename, member: layer.member, collection, columns: [...columns],
+          count: features.length, start: rowCount,
+        });
         for (let start = 0; start < features.length; start += 500) {
           const rows = features.slice(start, start + 500).map((feature: { properties: Record<string, unknown> }) => ({
             layer: id, feature, ...(key ? { [key]: feature.properties[key] ?? "" } : {}),
           }));
-          const path = `v1/${kind}/features-${parts.length + 1}.json`;
-          await writeFile(join(out, path), JSON.stringify(rows));
+          const path = `v1/${kind}/features-${parts.length + 1}.json.gz`;
+          await writeFile(join(out, path), await compress(JSON.stringify(rows), { level: 1 }));
           parts.push({ path: "/" + path, start: 0, count: rows.length });
         }
         rowCount += features.length;

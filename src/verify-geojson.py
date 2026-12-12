@@ -43,7 +43,12 @@ def original_rows(staging, metadata, key):
                 index += 1
                 expected = dict(id=index, file=path.name, member=member,
                                 collection=collection, count=len(features), start=start)
-                if expected != metadata["geoLayers"][index - 1]:
+                layer = metadata["geoLayers"][index - 1]
+                if "columns" in layer:
+                    expected["columns"] = list(dict.fromkeys(
+                        key for feature in features for key in (feature["properties"] or {})
+                    ))
+                if expected != layer:
                     raise ValueError(f"{member}: layer metadata mismatch")
                 for feature in features:
                     row = dict(layer=index, feature=feature)
