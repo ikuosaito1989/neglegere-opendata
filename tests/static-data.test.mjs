@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,5 +77,34 @@ test("parcel details reuse the full data without changing the original row order
     assert.deepEqual(await read("/v1/parcels/by-lg-code/011020"), [rows[1]]);
   } finally {
     await rm(out, { recursive: true, force: true });
+  }
+});
+
+test("GIS downloads and keyed details preserve original coordinate precision", async () => {
+  const out = await mkdtemp(join(tmpdir(), "gis-detail-"));
+  const rows = '[{"code":"001","feature":{"geometry":{"coordinates":[143.653343543290788,42.80978281370659]}}}]';
+  try {
+    const path = "v1/example/features-1.json.gz";
+    await mkdir(join(out, "v1/example"), { recursive: true });
+    await writeFile(join(out, path), gzipSync(rows));
+    await writeFile(join(out, "v1/example.json"), JSON.stringify({
+      rowCount: 1, parts: [{ path: "/" + path, start: 0, count: 1 }],
+    }));
+    await writeFile(join(out, "v1/example/metadata.json"), JSON.stringify({
+      files: [{ filename: "example.zip", url: "https://example.test/example.zip" }],
+      geoLayers: [{ file: "example.zip", columns: ["code"] }],
+      lookupKey: "code",
+    }));
+    await publishStaticDataset(out, "example", "");
+    assert.equal(await readFile(join(out, "v1-static/example/all"), "utf8"), rows);
+    const digest = createHash("sha256").update("001").digest("hex");
+    const detail = execFileSync("python3", [
+      "-c", "from sys import argv; from zipfile import ZipFile; print(ZipFile(argv[1]).read(argv[2]).decode())",
+      join(out + "-details", "example/1.zip"), `v1/example/detail/1/${digest}`,
+    ], { encoding: "utf8" });
+    assert.equal(detail.trim(), rows);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+    await rm(out + "-details", { recursive: true, force: true });
   }
 });
