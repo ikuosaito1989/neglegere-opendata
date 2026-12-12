@@ -342,6 +342,52 @@ function page(title: string, description: string, path: string, content: string,
 </html>`;
 }
 
+await save("api-guide/index.html", page(
+  "API利用ガイド | neglegere opendata",
+  "メタデータの項目と、全件JSON・詳細データの取得方法を説明します。",
+  "/api-guide/",
+  `<nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
+  <article class="api-guide">
+    <h1>API利用ガイド</h1>
+    <p class="intro">データセットのメタデータを開くと、公式原本と公開JSONの取得先が分かります。</p>
+    <h2 id="metadata">メタデータの読み方</h2>
+    <p>都道府県APIのレスポンス例（抜粋）。<a href="/v1/prefectures/metadata">実際のメタデータ</a></p>
+<pre><code>{
+  "lastModified": "Tue, 12 Mar 2024 07:09:33 GMT",
+  "rowCount": 47,
+  "jsonFiles": [
+    { "url": "https://opendata.neglegere.com/v1/prefectures/all", "rowCount": 47 }
+  ],
+  "allRowsUrl": "https://opendata.neglegere.com/v1/prefectures/all"
+}</code></pre>
+    <dl>
+      <dt><code>publisher</code>・<code>sourceUrl</code>・<code>terms</code></dt>
+      <dd>公式配布元、出典URL、データの利用条件です。</dd>
+      <dt><code>files</code></dt>
+      <dd>取り込んだ原本ファイルです。<code>url</code> は公式のダウンロード先です。<code>start</code> と <code>count</code> がある場合は、配信データ内の開始行（0始まり）と行数を表します。</dd>
+      <dt><code>lastModified</code>・<code>generatedAt</code></dt>
+      <dd><code>lastModified</code> は配布元が示す原本の更新日時です。<code>generatedAt</code> は、返される場合、公開用データの生成日時です。配布元がその後に更新すると、公式サイトの最新値と差が出ることがあります。</dd>
+      <dt><code>columnSchemas</code></dt>
+      <dd><code>columns</code> は原本の列名を原本順に並べたものです。<code>files</code> に記載があれば、適用される原本ファイルを示します。<code>columns: null</code> は単一の列見出しがない表です。列の意味は、各APIページにある公式配布元のリンクから、配布元の項目定義が掲載されている場合に確認できます。</dd>
+      <dt><code>rowCount</code>・<code>jsonFiles</code>・<code>allRowsUrl</code></dt>
+      <dd><code>rowCount</code> は総行数です。<code>jsonFiles</code> には配信用JSONのURLとファイルごとの行数が並びます。<code>allRowsUrl</code> がある場合は1回のリクエストで全行を取得できます。</dd>
+      <dt><code>detail</code></dt>
+      <dd>詳細APIがある場合、<code>key</code> に原本キー、<code>urlTemplate</code> にURLの組み立て方が入ります。</dd>
+      <dt><code>retainedPublication</code></dt>
+      <dd>この項目がある場合は、公式取得先のHTTPエラーにより、検証済みの公開版を引き継いでいます。</dd>
+    </dl>
+    <h2 id="download">全件を取得する</h2>
+    <p><code>allRowsUrl</code> を開くか、<code>jsonFiles</code> のURLを掲載順に取得し、JSON配列を連結します。</p>
+<pre><code>curl -fsS https://opendata.neglegere.com/v1/prefectures/metadata
+curl -fsS https://opendata.neglegere.com/v1/prefectures/all</code></pre>
+    <h2 id="detail">キーから詳細を取得する</h2>
+    <p>都道府県APIでは、原本キー <code>lg_code</code> をそのまま指定します。先頭のゼロを保つため、コードは文字列として扱います。</p>
+<pre><code>curl -fsS https://opendata.neglegere.com/v1/prefectures/140007</code></pre>
+    <p><code>encoding</code> が <code>sha256-utf8-hex</code> の場合は、原本キーをUTF-8でSHA-256に変換し、小文字の16進数を <code>{sha256}</code> に入れます。<code>{shard}</code> がある場合は、ハッシュ以下で最大の <code>first</code> を持つ要素の <code>number</code> を使います。詳細レスポンスが <code>jsonFiles</code> を返した場合は、そのURLまたは同じホスト上のパスを掲載順に取得します。</p>
+    <p>各APIページの Swagger UI で操作を開き、<code>Try it out</code> から試せます。</p>
+  </article>`,
+));
+
 await save("about/index.html", page(
   "このサイトのメリット | neglegere opendata",
   "行政オープンデータを、原本に忠実なJSONやAPIで手軽に利用できます。",
@@ -532,7 +578,7 @@ for (const dataset of portalDatasets) {
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
     ${notice ? `<p>${notice}</p>` : ""}
     <p><a href="${dedicated ? origin : ""}/v1/${dataset.slug}/metadata">出典・更新情報・全件 JSON</a> · <a href="openapi">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
-    <p>メタデータの <code>jsonFiles</code> にある URL を順に取得すると、原本の全行を取得できます。</p>
+    <p><a href="/api-guide/#metadata">メタデータの読み方</a> · <a href="${dataset.source.url}">原本の配布ページ</a> · <a href="#swagger-ui">Swaggerで試す</a></p>
     <div id="swagger-ui"></div>
     <script src="/swagger-ui-bundle.js" defer></script>
     <script src="/swagger-init.js" defer></script>`, true));
@@ -547,7 +593,7 @@ await save("index.html", page("オープンデータ API | neglegere",
   <h1>オープンデータ API</h1>
   <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p>API化したデータセット <strong>${portalDatasets.length.toLocaleString("ja-JP")}件</strong> · APIエンドポイント <strong>${apiPaths.size.toLocaleString("ja-JP")}件</strong> · 最終更新日 <time datetime="${generatedAt}">${updatedDate}</time></p>
-  <p><a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
+  <p><a href="/api-guide/">API利用ガイド</a> · <a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
   ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
     <h2>${publisher}</h2>
     <a href="${publisherUrls[publisher] ?? group[0].source.url}">${publisher}の公式サイト</a>
