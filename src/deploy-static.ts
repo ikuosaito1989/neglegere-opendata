@@ -12,6 +12,18 @@ export function isObsoleteLegacyDetailRoute(route: WorkerRoute) {
   return !!match && route.script === detailHostName(match[1], match[2]).replace("r3-", "r2-");
 }
 
+export function isOrphanedStaticDetailRoute(route: WorkerRoute, directory: string) {
+  const pattern = route.pattern.replace(/^https:\/\//, "");
+  const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/by-key\/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+\*$/.exec(pattern);
+  const shard = /^nl-detail-r3-[a-f0-9]{16}-([1-9]\d*)$/.exec(route.script ?? "");
+  if (!match || !shard || route.script !== detailHostName(match[1], shard[1])) return false;
+
+  const metadataPath = join(directory, "v1", match[1], "metadata");
+  if (!existsSync(metadataPath)) return true;
+  const metadata = JSON.parse(readFileSync(metadataPath, "utf8")) as { detail?: { urlTemplate?: string } };
+  return !metadata.detail?.urlTemplate?.includes(`/v1/${match[1]}/by-key/`);
+}
+
 function run(command: string, args: string[]) {
   return new Promise<void>((accept, reject) => {
     const child = spawn(command, args, { stdio: ["inherit", "inherit", "pipe"] });
@@ -87,7 +99,8 @@ export async function deployStatic(directory: string, configPath: string) {
     if (!response.ok || !success || !Array.isArray(result)) {
       throw new Error("Could not verify Cloudflare route capacity (HTTP " + response.status + ")");
     }
-    const obsolete = result.filter(isObsoleteLegacyDetailRoute);
+    const obsolete = result.filter(route =>
+      isObsoleteLegacyDetailRoute(route) || isOrphanedStaticDetailRoute(route, directory));
     for (const route of obsolete) {
       const pattern = route.pattern.replace(/^https:\/\//, "");
       const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\//.exec(pattern);
