@@ -55,9 +55,10 @@ def verify(root, manifest):
         assert metadata["allRowsUrl"] == files[0]["url"], slug
     if detail:
         assert "encoding" not in detail and "shards" not in detail, slug
-        assert "{sha256}" not in detail["urlTemplate"] and "{shard}" not in detail["urlTemplate"], slug
+        parameter = "{" + detail["key"] + "}"
+        assert urlsplit(detail["urlTemplate"]).path.endswith("/" + parameter), slug
     if archives.joinpath("shards.json").exists():
-        assert detail["urlTemplate"].endswith(f"{base}by-key/{{key}}"), slug
+        assert detail["urlTemplate"].endswith(f"{base}by-key/{parameter}"), slug
         prefix = base.lstrip("/") + "by-key/"
         covered = []
         for number, shard in enumerate(load(archives / "shards.json"), 1):
@@ -101,7 +102,6 @@ def verify(root, manifest):
                 assert load(details / code) == {"jsonFiles": paths}, (slug, code)
     elif detail:
         template = urlsplit(detail["urlTemplate"]).path
-        parameter = next(name for name in ("{station_number}", "{lg_code}", "{key}") if name in template)
         for code, expected in expected_details.items():
             path = template.replace(parameter, code)
             payload = load(root / path.lstrip("/"))

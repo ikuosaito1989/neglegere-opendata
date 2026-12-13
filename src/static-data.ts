@@ -32,10 +32,11 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
   const response = (description: string, schema: object) => ({
     "200": { description, content: { "application/json": { schema } } },
   });
-  const byStation = detail?.urlTemplate.endsWith("/by-station/{station_number}");
-  const parameter = byStation ? "station_number" : "key";
-  const lookupPath = base + (byStation ? "/by-station/{station_number}" : "/by-key/{key}");
-  const byKey = byStation || detail?.urlTemplate.endsWith("/by-key/{key}");
+  const parameter = detail?.key ?? "";
+  const template = detail?.urlTemplate.replace(/^https?:\/\/[^/]+/, "");
+  const byStation = template === base + `/by-station/{${parameter}}`;
+  const byKey = byStation || template === base + `/by-key/{${parameter}}`;
+  const lookupPath = base + (byStation ? "/by-station/" : "/by-key/") + `{${parameter}}`;
   const operationId = `detail-${slug}`;
   const detailLink = byKey && detail ? {
     links: { detail: { operationId, parameters: {
@@ -327,7 +328,7 @@ export async function publishStaticDataset(
         target, String(maxBytes), "by-station",
       ]);
       metadata.detail = {
-        key, urlTemplate: `${origin}/v1/${slug}/by-station/{station_number}`, example: JSON.parse(stdout),
+        key, urlTemplate: `${origin}/v1/${slug}/by-station/{${key}}`, example: JSON.parse(stdout),
       };
     } else if (key) {
       const archives = join(out + "-details", slug);
@@ -339,7 +340,7 @@ export async function publishStaticDataset(
         local ? target : "", String(maxBytes),
       ]);
       metadata.detail = {
-        key, urlTemplate: `${origin}/v1/${slug}/by-key/{key}`, example: JSON.parse(stdout),
+        key, urlTemplate: `${origin}/v1/${slug}/by-key/{${key}}`, example: JSON.parse(stdout),
       };
     }
   }

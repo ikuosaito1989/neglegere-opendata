@@ -391,7 +391,7 @@ curl -fsS https://opendata.neglegere.com/v1/prefectures/all</code></pre>
     <h2 id="detail">キーから詳細を取得する</h2>
     <p>都道府県APIでは、原本キー <code>lg_code</code> をそのまま指定します。先頭のゼロを保つため、コードは文字列として扱います。</p>
 <pre><code>curl -fsS https://opendata.neglegere.com/v1/prefectures/140007</code></pre>
-    <p>気象庁の観測所別データでは、全件JSONの「観測所番号」をそのまま <code>/by-station/{station_number}</code> に指定します。</p>
+    <p>気象庁の観測所別データでは、全件JSONの「観測所番号」をそのまま <code>/by-station/{観測所番号}</code> に指定します。</p>
     <p>全件JSONの原本キーを、メタデータの <code>detail.urlTemplate</code> に指定します。日付のスラッシュや日本語などはURLのパス成分としてエンコードします。分割詳細が <code>jsonFiles</code> を返したら、取得先を掲載順に読み込みます。</p>
     <p>各APIページの Swagger UI で操作を開き、<code>Try it out</code> から試せます。</p>
   </article>`,
