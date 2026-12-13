@@ -6,6 +6,11 @@ import { fileURLToPath } from "node:url";
 const configFields = new Set(["name", "compatibility_date", "workers_dev", "routes", "assets", "$schema"]);
 const assetFields = new Set(["directory", "html_handling", "not_found_handling"]);
 
+export function detailHostName(slug: string, shard: number | string) {
+  const id = createHash("sha256").update(slug).digest("hex").slice(0, 16);
+  return `nl-detail-r3-${id}-${shard}`;
+}
+
 export function assertStaticAssetsConfig(config: Record<string, unknown>, file: string) {
   const fail = (reason: string) => { throw new Error(`${file}: ${reason}`); };
   if (!config || typeof config !== "object" || Array.isArray(config)) fail("expected a configuration object");
@@ -15,13 +20,23 @@ export function assertStaticAssetsConfig(config: Record<string, unknown>, file: 
   if ("routes" in config) {
     const dataset = /^neglegere-opendata-(residences|residences-position|parcels|parcels-position)$/.exec(String(config.name))?.[1];
     const routes = config.routes as { pattern?: string; zone_name?: string }[] | undefined;
-    const route = Array.isArray(routes) && routes.length === 1 ? routes[0] : undefined;
-    const shard = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\/([1-9]\d*)\/\*$/.exec(route?.pattern ?? "");
-    const shardName = shard && `nl-detail-r2-${createHash("sha256").update(shard[1]).digest("hex").slice(0, 16)}-${shard[2]}`;
-    const validDataset = dataset && route?.pattern === `opendata.neglegere.com/v1/${dataset}/*`;
-    if (!route || route.zone_name !== "neglegere.com" || Object.keys(route).length !== 2 ||
-        !(validDataset || (shardName && config.name === shardName))) {
-      fail("expected exactly one route scoped to the static dataset or detail shard");
+    if (!Array.isArray(routes) || !routes.length || routes.some(route =>
+      !route || typeof route.pattern !== "string" || route.zone_name !== "neglegere.com" ||
+      Object.keys(route).length !== 2)) {
+      fail("expected route patterns in the neglegere.com zone");
+    }
+    const patterns = routes!.map(route => route.pattern!);
+    const validDataset = dataset && patterns.length === 1 && patterns[0] === `opendata.neglegere.com/v1/${dataset}/*`;
+    const legacy = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\/([1-9]\d*)\/\*$/.exec(patterns[0]);
+    const validLegacy = legacy && patterns.length === 1 &&
+      config.name === detailHostName(legacy[1], legacy[2]).replace("r3-", "r2-");
+    const shard = /^nl-detail-r3-[a-f0-9]{16}-([1-9]\d*)$/.exec(String(config.name));
+    const validDetail = shard && new Set(patterns).size === patterns.length && patterns.every(pattern => {
+      const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/by-key\/[A-Za-z0-9_-]*\*$/.exec(pattern);
+      return match && config.name === detailHostName(match[1], shard[1]);
+    });
+    if (!(validDataset || validLegacy || validDetail)) {
+      fail("expected routes scoped to one static dataset or detail shard");
     }
   }
   const assets = config.assets as Record<string, unknown> | undefined;
