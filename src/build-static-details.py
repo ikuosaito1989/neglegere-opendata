@@ -84,9 +84,10 @@ def details(db, prefixes):
 
 
 def write_detail(slug, route, code, group, max_bytes, write):
-    # Static Assets paths must stay a single path segment for source keys that
-    # contain slashes, and must match the standard encoded URL used by clients.
-    path = f"v1/{slug}/{route}/{quote(code, safe='')}"
+    # URLs keep the key in one standard encoded path segment. Cloudflare
+    # Static Assets decodes the URL before lookup, so archive paths must use
+    # the original key (including slashes), not its percent-encoded form.
+    path = f"v1/{slug}/{route}/{code}"
     url = f"/v1/{slug}/{route}/{quote(code, safe='')}"
     parts = []
     body = bytearray(b"[")

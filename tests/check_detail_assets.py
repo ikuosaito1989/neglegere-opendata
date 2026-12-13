@@ -69,17 +69,16 @@ def verify(root, manifest):
             with ZipFile(archives / f"{number}.zip") as archive:
                 names = set(archive.namelist()) - {"_headers"}
                 assert len(names) <= 100_000, slug
-                assert prefix + quote(shard["example"], safe="") in names, slug
+                assert prefix + shard["example"] in names, slug
                 entries = sorted(name for name in names if "~part-" not in name)
                 for entry in entries:
                     assert entry.startswith(prefix), (slug, entry)
-                    encoded_code = entry[len(prefix):]
-                    code = unquote(encoded_code)
-                    assert any(encoded_code.startswith(quote(route, safe="")) for route in shard["prefixes"]), (slug, code)
+                    code = entry[len(prefix):]
+                    assert any(code.startswith(route) for route in shard["prefixes"]), (slug, code)
                     payload = json.loads(archive.read(entry))
                     names.remove(entry)
                     if isinstance(payload, dict):
-                        paths = [urlsplit(path).path.lstrip("/") for path in payload["jsonFiles"]]
+                        paths = [unquote(urlsplit(path).path).lstrip("/") for path in payload["jsonFiles"]]
                         payloads = (json.loads(archive.read(path)) for path in paths)
                         names.difference_update(paths)
                     else:

@@ -156,7 +156,7 @@ test("details preserve date and Japanese keys as URL path parameters", async () 
     const metadata = JSON.parse(await readFile(join(out, "v1-static", slug, "metadata"), "utf8"));
     for (const row of rows) {
       const url = new URL(metadata.detail.urlTemplate.replace("{code}", encodeURIComponent(row.code)));
-      const entry = url.pathname.slice(1);
+      const entry = decodeURIComponent(url.pathname.slice(1));
       const detail = execFileSync("python3", [
         "-c", "from sys import argv; from zipfile import ZipFile; print(ZipFile(argv[1]).read(argv[2]).decode())",
         join(out + "-details", slug, "1.zip"), entry,
