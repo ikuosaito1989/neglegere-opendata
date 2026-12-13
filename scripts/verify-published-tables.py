@@ -112,7 +112,8 @@ def fetch_rows(path, count):
     require(files and metadata["rowCount"] == count, "Unexpected manifest")
     for number, file in enumerate(files, 1):
         url = file["url"]
-        require(url == f"{ORIGIN}{path}/download/{number}", "Unexpected static URL")
+        expected = f"{ORIGIN}{path}/" + ("all" if len(files) == 1 else f"files/{number}")
+        require(url == expected, "Unexpected static URL")
         batch = json.loads(fetch(url)[0])
         require(isinstance(batch, list) and len(batch) == file["rowCount"], "Unexpected row batch")
         rows.extend(batch)
@@ -142,7 +143,16 @@ def verify(slug):
         require(metadata["columns"] == header, "CSV columns differ")
         expected = [dict(zip(header, record, strict=True)) for record in records]
     rows, requests = fetch_rows(base, len(expected))
-    require(rows == expected, f"{slug}: published cells or row order differ from CSV")
+    if metadata.get("fieldNames"):
+        fields = metadata["fieldNames"]
+        fields_set = set(fields)
+        for index, (row, cells) in enumerate(zip(rows, expected, strict=True), 1):
+            require(isinstance(row, dict) and row.get("rowNumber") == index and
+                    set(row).intersection(fields_set) == set(fields[:len(cells)]) and
+                    [row[field] for field in fields[:len(cells)]] == cells,
+                    f"{slug}: published row {index} differs from CSV")
+    else:
+        require(rows == expected, f"{slug}: published cells or row order differ from CSV")
     require(len(rows) == metadata["count"], f"{slug}: row count differs")
     return {
         "slug": slug,

@@ -1,3 +1,4 @@
+import { namedTableRows, uniqueFieldNames } from "./table-records.ts";
 import { childcareCatalog, downloadChildcare } from "./childcare-source.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -64,7 +65,7 @@ const balanceOfPayments = {
   terms: "https://www.mof.go.jp/about_mof/notice/index.html",
   key: "",
   preambleRows: 0,
-  notice: "財務省の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含め、各行を元の順序のセル配列で返します。",
+  notice: "財務省の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含め、各行を名前付きフィールドで返します。",
 };
 
 const customsTradeSeries = {
@@ -73,7 +74,7 @@ const customsTradeSeries = {
   terms: "https://www.customs.go.jp/kyotsu/rules.htm",
   key: "",
   preambleRows: 0,
-  notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+  notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
 };
 
 const liquorTaxSource = {
@@ -101,7 +102,7 @@ const businessCycleSource = {
   url: "https://www.esri.cao.go.jp/jp/stat/di/di.html",
   key: "",
   preambleRows: 0,
-  notice: "内閣府の景気動向指数の公表用Excelを neglegere がJSONに変換しています。見出し・空欄を含むセル配列を返します。",
+  notice: "内閣府の景気動向指数の公表用Excelを neglegere がJSONに変換しています。見出しと空欄を保持し、名前付きフィールドで返します。",
 };
 
 const catalogs = {
@@ -951,7 +952,7 @@ const catalogs = {
     key: "",
     preambleRows: 0,
     description: "財務省税関が公表する世界向け輸出入額（年別）の時系列です。",
-    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d41ca.csv",
   },
   "monthly-world-trade": {
@@ -962,7 +963,7 @@ const catalogs = {
     key: "",
     preambleRows: 0,
     description: "財務省税関が公表する世界向け輸出入額（月別）の時系列です。",
-    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d41ma.csv",
   },
   "annual-asia-trade": {
@@ -973,7 +974,7 @@ const catalogs = {
     key: "",
     preambleRows: 0,
     description: "財務省税関が公表するアジアとの輸出入額（年別）の時系列です。",
-    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ca001.csv",
   },
   "monthly-asia-trade": {
@@ -984,7 +985,7 @@ const catalogs = {
     key: "",
     preambleRows: 0,
     description: "財務省税関が公表するアジアとの輸出入額（月別）の時系列です。",
-    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma001.csv",
   },
   "export-currency-share": {
@@ -995,7 +996,7 @@ const catalogs = {
     key: "",
     preambleRows: 0,
     description: "財務省税関が公表する輸出の貿易取引通貨別比率の時系列です。",
-    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
     tableCsv: "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_e.csv",
   },
   "import-currency-share": {
@@ -1006,7 +1007,7 @@ const catalogs = {
     key: "",
     preambleRows: 0,
     description: "財務省税関が公表する輸入の貿易取引通貨別比率の時系列です。",
-    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本のセル配列を返します。",
+    notice: "財務省税関の公開CSVを neglegere がJSONに変換しています。見出し、注記、空欄を含む原本の見出しに対応する名前付きフィールドで返します。",
     tableCsv: "https://www.customs.go.jp/toukei/shinbun/tuuka/timeseriesSCT_i.csv",
   },
   "annual-oceania-trade": {
@@ -1347,12 +1348,27 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
     if (response.url !== file.url) throw new Error(`${kind}: unexpected published JSON redirect`);
     const body = await response.text();
     const values = JSON.parse(body);
-    if (!Array.isArray(values) || values.length !== file.rowCount ||
-        !values.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) {
+    if (!Array.isArray(values) || values.length !== file.rowCount) {
       throw new Error(`${kind}: published JSON does not match its manifest`);
     }
     hash.update(body);
-    for (const row of values) rows.push(row);
+    for (const value of values) {
+      const source = metadata.files.find((entry: { start: number; count: number }) =>
+        rows.length >= entry.start && rows.length < entry.start + entry.count);
+      let cells: unknown[] | undefined;
+      if (Array.isArray(value)) {
+        cells = value;
+      } else if (Array.isArray(source?.fieldNames) && value?.rowNumber === rows.length - source.start + 1) {
+        const present = source.fieldNames.filter((name: string) => Object.hasOwn(value, name));
+        if (present.every((name: string, index: number) => name === source.fieldNames[index])) {
+          cells = present.map((name: string) => value[name]);
+        }
+      }
+      if (!cells || !cells.every((cell: unknown) => typeof cell === "string")) {
+        throw new Error(`${kind}: invalid cells in published fallback`);
+      }
+      rows.push(cells as string[]);
+    }
   }
   if (rows.length !== metadata.rowCount || await (await checkedFetch(metadataUrl)).text() !== snapshot) {
     throw new Error(`${kind}: published data changed during reuse or has inconsistent row counts`);
@@ -1361,7 +1377,17 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
   const retainedPublication = { metadataUrl, reason: `official-source-http-${status}`, httpStatus: status, publishedSha256 };
   delete metadata.allRowsUrl;
   delete metadata.jsonFiles;
-  await json(out, prefix.slice(1) + ".json", rows);
+  let start = 0;
+  const output = [];
+  for (const file of metadata.files) {
+    if (file.start !== start || !Number.isSafeInteger(file.count) || file.count < 1) throw new Error(`${kind}: invalid published source ranges`);
+    const named = namedTableRows(kind, rows.slice(start, start + file.count));
+    Object.assign(file, { fieldNames: named.fieldNames, headerRows: named.headerRows });
+    for (const row of named.rows) output.push(row);
+    start += file.count;
+  }
+  if (start !== rows.length) throw new Error(`${kind}: incomplete published source ranges`);
+  await json(out, prefix.slice(1) + ".json", output);
   await json(out, prefix.slice(1) + "/metadata.json", { ...metadata, retainedPublication });
   console.log(`${kind}: retained ${rows.length} rows from the published version (official source HTTP ${status})`);
   return {
@@ -1525,13 +1551,13 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     const table = !catalog.key;
     const pageSize = positional ? childcarePageRows : businessPageRows;
     const parts: { path: string; start: number; count: number }[] = [];
-    const files: { filename: string; url: string; preamble: string[][]; columns: string[]; start: number; count: number }[] = [];
+    const files: { filename: string; url: string; preamble: string[][]; columns: string[]; fieldNames?: string[]; headerRows?: number[]; start: number; count: number }[] = [];
     const hazards = kind === "emergency-evacuation-sites"
       ? hazardColumns.map(column => ({ column, parts: [] as typeof parts, rowCount: 0 }))
       : [];
     const snapshots: string[] = [];
     const buckets = new Map<number, Map<string, number[]>>();
-    type Row = string[] | Record<string, string> | { file: number; values: string[] };
+    type Row = Record<string, string | number>;
     const classifications = new Map<string, typeof parts>();
     let rows: Row[] = [];
     let rowCount = 0;
@@ -1587,10 +1613,17 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       let columns: string[] | undefined = table ? [] : undefined;
       let key = -1;
       let classificationColumns: number[] = [];
+      let fieldNames: string[] | undefined;
+      let headerRows: number[] | undefined;
+      const rawTable: string[][] = [];
       const start = rowCount;
       for await (const record of records) {
         if (preamble.length < catalog.preambleRows) {
           preamble.push(record);
+          continue;
+        }
+        if (table) {
+          rawTable.push(record);
           continue;
         }
         if (!columns) {
@@ -1600,14 +1633,14 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
             throw new Error(`Unexpected CSV header: ${filename}`);
           }
           if (positional) {
+            fieldNames = uniqueFieldNames(columns);
             classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
             if (classificationColumns.includes(-1)) throw new Error(`Missing childcare classification columns: ${filename}`);
           }
           continue;
         }
         if (!table && record.length !== columns.length) throw new Error(`Unexpected CSV row width: ${filename}`);
-        const row = table ? record : positional ? { file: files.length + 1, 事業所番号: record[key], values: record }
-          : Object.fromEntries(columns.map((column, i) => [column, record[i]]));
+        const row = Object.fromEntries((fieldNames ?? columns).map((column, i) => [column, record[i]]));
         if (positional) {
           const [prefecture, municipality, type] = classificationColumns.map(i => record[i]);
           indexClassification([prefecture, municipality], rows.length);
@@ -1626,8 +1659,18 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         rowCount++;
         if (rows.length === pageSize) await flush();
       }
+      if (table) {
+        const named = namedTableRows(kind, rawTable);
+        fieldNames = named.fieldNames;
+        headerRows = named.headerRows;
+        for (const row of named.rows) {
+          rows.push(row);
+          rowCount++;
+          if (rows.length === pageSize) await flush();
+        }
+      }
       if (!columns || (!positional && rowCount === start)) throw new Error(`Empty CSV: ${filename}`);
-      files.push({ filename, url, preamble, columns, start, count: rowCount - start });
+      files.push({ filename, url, preamble, columns, ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
       snapshots.push(path);
       hashes.push(hash.digest("hex"));
     }

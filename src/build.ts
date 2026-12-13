@@ -384,6 +384,7 @@ await save("api-guide/index.html", page(
       <dd>この項目がある場合は、公式取得先のHTTPエラーにより、検証済みの公開版を引き継いでいます。</dd>
     </dl>
     <h2 id="download">全件を取得する</h2>
+    <p>各レコードは項目名と値を持つJSONオブジェクトです。複数段の見出しがある表では、<code>files[].fieldNames</code> を原本列の順に掲載します。<code>rowType</code> がある表では、実績値を読むときは <code>data</code> を選びます。原本の見出し・注記・空行も <code>rowNumber</code> とともに収録します。教育・保育施設の項目は施設レコードから直接読めます。</p>
     <p><code>allRowsUrl</code> を開くか、<code>jsonFiles</code> のURLを掲載順に取得し、JSON配列を連結します。</p>
 <pre><code>curl -fsS https://opendata.neglegere.com/v1/prefectures/metadata
 curl -fsS https://opendata.neglegere.com/v1/prefectures/all</code></pre>
@@ -568,8 +569,14 @@ for (const dataset of portalDatasets) {
   );
   const metadataPath = `v1/${dataset.slug}/metadata`;
   let detail;
+  let fields: string[] = [];
+  let table = false;
   if (!dedicated) {
-    detail = JSON.parse(await readFile(join(out, "v1-static", dataset.slug, "metadata"), "utf8")).detail;
+    const metadata = JSON.parse(await readFile(join(out, "v1-static", dataset.slug, "metadata"), "utf8"));
+    detail = metadata.detail;
+    const sources = metadata.files ?? [];
+    table = sources.some((source: { headerRows?: number[] }) => source.headerRows);
+    fields = [...new Set<string>(sources.flatMap((source: { fieldNames?: string[] }) => source.fieldNames ?? []))];
   } else if (!selfHosted) {
     const response = await fetch(`${publicDataOrigin(dataset.slug)}/${metadataPath}`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`${dataset.slug}: published metadata returned ${response.status}`);
@@ -577,7 +584,7 @@ for (const dataset of portalDatasets) {
     hasSingleFile = Boolean(metadata.allRowsUrl);
     detail = metadata.detail;
   }
-  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail, isGeoJson);
+  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail, isGeoJson, fields, table);
   for (const path of Object.keys(spec.paths)) apiPaths.add(path);
   if (selfHosted && dedicated) continue;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";

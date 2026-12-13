@@ -35,6 +35,7 @@ def verify(root, manifest):
         assert path == expected_path, slug
         rows = load(root / path.lstrip("/"))
         assert isinstance(rows, list) and len(rows) == entry["rowCount"], slug
+        assert all(isinstance(row, dict) for row in rows), slug
         expected_count += len(rows)
         if reuses_downloads and rows:
             code = rows[0]["lg_code"]

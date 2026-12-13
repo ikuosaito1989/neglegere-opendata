@@ -100,7 +100,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                 raise ValueError("CSV file starting row differs")
             key_index = None if table else columns.index(key)
             hazard_indices = {column: columns.index(column) for column in hazards}
-            for values in records:
+            for row_number, values in enumerate(records, 1):
                 if not page:
                     pages += 1
                     path = f"{prefix}/pages/{pages}.json"
@@ -111,11 +111,21 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                         raise ValueError(f"Incorrect page size for {path}")
                 actual = page.pop()
                 if table:
-                    if actual != values:
+                    fields = file["fieldNames"]
+                    source_fields = fields[:len(values)]
+                    expected = dict(zip(source_fields, values, strict=True))
+                    if (not isinstance(actual, dict) or actual.get("rowNumber") != row_number or
+                            any(actual.get(field) != value for field, value in expected.items()) or
+                            set(actual).intersection(fields) != set(expected)):
                         raise ValueError(f"{path}: table row {count + 1} differs from {source}")
+                    if actual.get("rowType") not in {"header", "note", "data", "blank"}:
+                        raise ValueError(f"{path}: invalid row classification")
+                    if row_number in file["headerRows"] and actual["rowType"] not in {"header", "blank"}:
+                        raise ValueError(f"{path}: source header missing")
                 elif positional:
-                    expected = {"file": file_id, "事業所番号": values[key_index], "values": values}
-                    if actual != expected:
+                    fields = file["fieldNames"]
+                    expected = dict(zip(fields, values, strict=True))
+                    if len(expected) != len(values) or actual != expected or actual.get(key) != values[key_index]:
                         raise ValueError(f"{path}: row {count + 1} differs from {source}")
                     row = dict(zip(columns, values, strict=True))
                     for selection in ([row["施設の所在地 都道府県"], row["施設の所在地 市区町村"]], [row["施設類型"]]):
