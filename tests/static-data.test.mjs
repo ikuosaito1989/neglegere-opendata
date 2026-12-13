@@ -186,3 +186,40 @@ test("details preserve date and Japanese keys as URL path parameters", async () 
     await rm(selfHostedOut + "-details", { recursive: true, force: true });
   }
 });
+
+test("null source keys remain in full data without an invented detail key", async () => {
+  const root = await mkdtemp(join(tmpdir(), "null-source-key-"));
+  const downloads = join(root, "downloads");
+  const assets = join(root, "assets", "v1-static", "example");
+  try {
+    await mkdir(downloads, { recursive: true });
+    await writeFile(join(downloads, "1"), JSON.stringify([
+      { sourceKey: "001", value: "matched" },
+      { sourceKey: null, value: "still in full data" },
+      { sourceKey: "", value: "also in full data" },
+    ]));
+    execFileSync("python3", [
+      "src/build-static-details.py", downloads, "example", "sourceKey", join(root, "archives"), assets, String(1024 * 1024),
+    ]);
+    assert.deepEqual(JSON.parse(await readFile(join(assets, "by-key/001"), "utf8")), [
+      { sourceKey: "001", value: "matched" },
+    ]);
+    assert.equal((await readFile(join(downloads, "1"), "utf8")).includes("still in full data"), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("detail builds reject source keys that exceed a static path component", async () => {
+  const root = await mkdtemp(join(tmpdir(), "long-source-key-"));
+  const downloads = join(root, "downloads");
+  try {
+    await mkdir(downloads, { recursive: true });
+    await writeFile(join(downloads, "1"), JSON.stringify([{ sourceKey: "日".repeat(86) }]));
+    assert.throws(() => execFileSync("python3", [
+      "src/build-static-details.py", downloads, "example", "sourceKey", join(root, "archives"), join(root, "assets"), String(1024 * 1024),
+    ], { stdio: "ignore" }), /Command failed: python3/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
