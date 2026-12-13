@@ -1,14 +1,8 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { assertStaticAssetsConfig, checkStaticAssets } from "../scripts/check-static-assets.ts";
-
-export function detailHostName(slug: string, shard: number) {
-  const id = createHash("sha256").update(slug).digest("hex").slice(0, 16);
-  return `nl-detail-r3-${id}-${shard}`;
-}
+import { assertStaticAssetsConfig, checkStaticAssets, detailHostName } from "../scripts/check-static-assets.ts";
 
 function run(command: string, args: string[]) {
   return new Promise<void>((accept, reject) => {
@@ -44,6 +38,8 @@ async function publish(configPath: string) {
 export async function deployStatic(directory: string, configPath: string) {
   checkStaticAssets();
   const config = JSON.parse(readFileSync(configPath, "utf8"));
+  assertStaticAssetsConfig(config, configPath);
+  const compatibilityDate = config.compatibility_date;
   const details = resolve(directory + "-details");
   const pending: { name: string; archive: string; patterns: string[]; exampleUrl: string }[] = [];
   for (const slug of existsSync(details) ? readdirSync(details) : []) {
@@ -60,6 +56,17 @@ export async function deployStatic(directory: string, configPath: string) {
     }
   }
 
+  const releases = pending.map(detail => {
+    const config = {
+      name: detail.name,
+      compatibility_date: compatibilityDate,
+      workers_dev: false,
+      routes: detail.patterns.map(pattern => ({ pattern, zone_name: "neglegere.com" })),
+      assets: { directory: "assets", html_handling: "none" },
+    };
+    assertStaticAssetsConfig(config, detail.archive);
+    return { ...detail, config };
+  });
   if (pending.length) {
     const token = process.env.CLOUDFLARE_API_TOKEN;
     if (!token) throw new Error("Cloudflare token is required to verify detail route capacity");
@@ -89,7 +96,7 @@ export async function deployStatic(directory: string, configPath: string) {
     console.log("Verified " + planned.size + " static detail routes against " + result.length + " existing routes.");
   }
 
-  const queue = pending.values();
+  const queue = releases.values();
   let failure: unknown;
   async function deployDetails() {
     while (!failure) {
@@ -99,16 +106,8 @@ export async function deployStatic(directory: string, configPath: string) {
       try {
         const assets = join(temp, "assets");
         await run("python3", ["-m", "zipfile", "-e", detail.archive, assets]);
-        const shardConfig = {
-          name: detail.name,
-          compatibility_date: config.compatibility_date,
-          workers_dev: false,
-          routes: detail.patterns.map(pattern => ({ pattern, zone_name: "neglegere.com" })),
-          assets: { directory: assets, html_handling: "none" },
-        };
         const shardConfigPath = join(temp, "wrangler.json");
-        assertStaticAssetsConfig(shardConfig, shardConfigPath);
-        writeFileSync(shardConfigPath, JSON.stringify(shardConfig));
+        writeFileSync(shardConfigPath, JSON.stringify(detail.config));
         await publish(shardConfigPath);
         await run("curl", ["--head", "--fail", "--silent", "--show-error", "--retry", "5", "--retry-all-errors", "--max-time", "20", detail.exampleUrl]);
       } catch (error) {
