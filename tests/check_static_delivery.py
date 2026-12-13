@@ -90,6 +90,7 @@ def verify(slug, metadata_url):
     if 0 < length <= 512 * 1024 or first["rowCount"] <= 500 or slug == "prefectures":
         rows = document(first_url)
         assert isinstance(rows, list) and len(rows) == first["rowCount"], slug
+        assert all(isinstance(row, dict) for row in rows), slug
         assert document(first_url + "?limit=1&offset=1") == rows, slug
 
 

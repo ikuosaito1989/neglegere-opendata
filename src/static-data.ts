@@ -24,7 +24,7 @@ const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cit
 type DetailMetadata = { key: string; urlTemplate: string; example?: string };
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string,
-  hasSingleFile = false, detail?: DetailMetadata, geoJson = false) {
+  hasSingleFile = false, detail?: DetailMetadata, geoJson = false, fieldNames: string[] = [], table = false) {
   const base = `/v1/${slug}`;
   const municipalityDetail = /^(parcels|residences)(-position)?$/.test(slug);
   const defaultCode = municipalityDetail ? "011011" : slug.startsWith("prefectures") ? "140007" : "141003";
@@ -42,15 +42,20 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
       [parameter]: "$response.body#/0/" + detail.key.replaceAll("~", "~0").replaceAll("/", "~1"),
     } } },
   } : {};
-  const rowSchema = byKey && detail ? {
+  const rowSchema = {
     type: "object", properties: {
-      [detail.key]: { type: "string", example: detail.example },
+      ...Object.fromEntries(fieldNames.map(field => [field, { type: "string" }])),
+      ...(byKey && detail ? { [detail.key]: { type: "string", example: detail.example } } : {}),
+      ...(table ? {
+        rowNumber: { type: "integer", description: "原本ファイル内の行番号（1始まり）" },
+        rowType: { type: "string", enum: ["data", "header", "note", "blank"] },
+      } : {}),
       ...(geoJson ? {
         layer: { type: "integer", description: "メタデータの geoLayers[].id と一致する原本レイヤー番号" },
         feature: { type: "object", description: "属性と形状を含む原本のGeoJSONフィーチャ" },
       } : {}),
     }, additionalProperties: true,
-  } : {};
+  };
   const lookupDescription = detail
     ? `全件JSONの「${detail.key}」をそのまま詳細APIに指定します。`
     : undefined;
@@ -136,6 +141,13 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
               urlTemplate: { type: "string" },
               example: { type: "string", description: "全件JSONにある原本キーの例" },
             } },
+            files: { type: "array", description: "原本のファイルと公開フィールドの対応", items: {
+              type: "object", properties: {
+                url: { type: "string" },
+                fieldNames: { type: "array", items: { type: "string" }, description: "公開キーを原本の列順に記載" },
+                headerRows: { type: "array", items: { type: "integer" }, description: "項目名の根拠となる原本行（1始まり）" },
+              },
+            } },
             allRowsUrl: { type: "string", description: "1ファイルに収まる場合の全件取得URL" },
             columnSchemas: { type: "array", description: "原本の列名を列順で示す。単一の列見出しがない表は columns が null。", items: {
               type: "object", properties: {
@@ -201,6 +213,9 @@ export async function publishStaticDataset(
     bytes = 2;
   }
   async function add(row: unknown) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      throw new Error(`${slug}: every published record must be a named JSON object`);
+    }
     if (reuseMunicipalityFiles) {
       const code = (row as { lg_code?: string }).lg_code;
       if (!code || !/^[0-9]{6}$/.test(code)) throw new Error(`${slug}: invalid municipality code`);
