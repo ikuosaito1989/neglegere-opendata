@@ -7,7 +7,7 @@ import sys
 import tempfile
 import zlib
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -63,8 +63,6 @@ def shard_groups(db):
     for prefix, keys, bytes_ in prefix_groups(db):
         if not keys:
             continue
-        if prefix and not re.fullmatch(r"[A-Za-z0-9_-]+", prefix):
-            raise ValueError(f"Unsafe static route prefix: {prefix!r}")
         if group and (count + keys > MAX_KEYS or size + bytes_ > MAX_BYTES):
             yield group
             group = []
@@ -86,7 +84,9 @@ def details(db, prefixes):
 
 
 def write_detail(slug, route, code, group, max_bytes, write):
-    path = f"v1/{slug}/{route}/{code}"
+    # Static Assets paths must stay a single path segment for source keys that
+    # contain slashes, and must match the standard encoded URL used by clients.
+    path = f"v1/{slug}/{route}/{quote(code, safe='')}"
     url = f"/v1/{slug}/{route}/{quote(code, safe='')}"
     parts = []
     body = bytearray(b"[")
@@ -129,8 +129,8 @@ def build(downloads, slug, key, archives, local, max_bytes, by_station=False):
                     continue
                 if by_station and not re.fullmatch(r"[0-9]{5}", code):
                     raise ValueError(f"{slug}: invalid station number {code!r}")
-                if (any(item in {"", ".", ".."} for item in code.split("/")) or "\\" in code
-                        or any(ord(char) < 32 for char in code) or "~part-" in code
+                if (any(item in {"", ".", ".."} for item in code.split("/")) or "\x00" in code
+                        or "~part-" in code
                         or re.search(r"\.json(?:/|$)", code, re.I)):
                     raise ValueError(f"{slug}: key cannot be represented safely as a static asset: {code!r}")
                 records.append((code, len(body) + 1, zlib.compress(body, level=1)))
@@ -143,7 +143,10 @@ def build(downloads, slug, key, archives, local, max_bytes, by_station=False):
 
         if local:
             def save(name, content):
-                file = local / name.removeprefix(f"v1/{slug}/")
+                relative = unquote(name.removeprefix(f"v1/{slug}/"))
+                file = (local / relative).resolve()
+                if not file.is_relative_to(local.resolve()):
+                    raise ValueError(f"{slug}: detail key escapes the static output directory")
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(content)
             for code, group in details(db, [""]):

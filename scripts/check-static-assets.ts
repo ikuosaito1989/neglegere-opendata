@@ -32,7 +32,7 @@ export function assertStaticAssetsConfig(config: Record<string, unknown>, file: 
       config.name === detailHostName(legacy[1], legacy[2]).replace("r3-", "r2-");
     const shard = /^nl-detail-r3-[a-f0-9]{16}-([1-9]\d*)$/.exec(String(config.name));
     const validDetail = shard && new Set(patterns).size === patterns.length && patterns.every(pattern => {
-      const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/by-key\/[A-Za-z0-9_-]*\*$/.exec(pattern);
+      const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/by-key\/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})*\*$/.exec(pattern);
       return match && config.name === detailHostName(match[1], shard[1]);
     });
     if (!(validDataset || validLegacy || validDetail)) {

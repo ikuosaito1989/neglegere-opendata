@@ -592,7 +592,7 @@ for (const dataset of portalDatasets) {
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
     <h1>${dataset.title}</h1>
     <p class="intro">${dataset.description}</p>
-    <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a></p>
+    <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${"license" in dataset.source ? ` · 利用条件 ${dataset.source.license}` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
     <p><a href="${dedicated ? origin : ""}/v1/${dataset.slug}/metadata">出典・更新情報・全件 JSON</a> · <a href="openapi">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
     <p><a href="/api-guide/#metadata">メタデータの読み方</a> · <a href="${dataset.source.url}">原本の配布ページ</a> · <a href="#swagger-ui">Swaggerで試す</a></p>
@@ -615,7 +615,7 @@ await save("index.html", page("オープンデータ API | neglegere",
     <h2>${publisher}</h2>
     <a href="${publisherUrls[publisher] ?? group[0].source.url}">${publisher}の公式サイト</a>
     <ul class="catalog">
-      ${group.map(dataset => `<li><h3><a href="/apis/${dataset.slug}/">${dataset.title}</a></h3><p>${dataset.description}</p><a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
+      ${group.map(dataset => `<li><h3><a href="/apis/${dataset.slug}/">${dataset.title}</a></h3><p>${dataset.description}</p>${"license" in dataset.source ? `<p>利用条件 ${dataset.source.license}</p>` : ""}<a class="catalog-source" href="${dataset.source.url}">公式データ配布元</a></li>`).join("\n")}
     </ul>
   </section>`).join("\n")}`));
 

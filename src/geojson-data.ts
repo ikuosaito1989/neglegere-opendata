@@ -16,6 +16,9 @@ const terms = "https://creativecommons.org/licenses/by/4.0/deed.ja";
 const prefectures = Array.from({ length: 47 }, (_, index) => String(index + 1).padStart(2, "0"));
 
 const datasets = [
+  { kind: "municipal-public-facilities", model: "P05-2022", edition: "P05-22", name: "市町村役場等及び公的集会施設", description: "全国の市町村役場・支所と、公民館・集会所等の位置・名称・所在地。", format: "GML", layers: 47, key: "P05_001", terms: `${mlit}/ksj/other/agreement_01.html`, license: "CC BY 4.0", dataAsOf: "2022年", lookupDescription: "P05_001 は市町村コードです。同じ市町村コードに属する施設の全行を返します。" },
+  { kind: "medical-facilities-geodata", model: "P04-2020", edition: "P04-20", name: "医療機関（国土数値情報）", description: "全国の病院・診療所・歯科診療所の位置と属性。", format: "GML", layers: 1, key: "P04_004", terms: `${mlit}/ksj/other/agreement_01.html`, license: "CC BY 4.0", dataAsOf: "2020年度", lookupDescription: "原本に施設固有のIDはありません。P04_004（診療科目1）が完全一致する全行を返します。施設名称・所在地は全件データで確認してください。" },
+  { kind: "school-facilities-geodata", model: "P29-2023", edition: "P29-23", name: "学校（国土数値情報）", description: "全国の学校コード、名称、所在地、位置。", format: "GML", layers: 1, key: "P29_002", terms: `${mlit}/ksj/other/agreement_01.html`, license: "CC BY 4.0", dataAsOf: "2023年度", lookupDescription: "P29_002 は原本の学校コードです。" },
   { kind: "railways", model: "N02-2025", edition: "N02-25", name: "全国鉄道・駅", description: "鉄道路線と駅の名称・事業者・位置。", format: "GML", layers: 2, key: "N02_005c" },
   { kind: "bus-stops", model: "P11-2022", edition: "P11-22", name: "全国バス停留所", description: "バス停留所の名称と位置。", format: "SHP", layers: 47 },
   { kind: "highway-bus-stops", model: "P36-2023", edition: "P36-23", name: "全国高速バス停留所", description: "高速バス停留所の名称と位置。", format: "SHP", layers: 47 },
@@ -127,8 +130,10 @@ export async function buildGeoJsonData(out: string) {
     const source = {
       name: dataset.name, description: dataset.description, url, publisher: "国土交通省",
       terms: "terms" in dataset ? dataset.terms : terms,
+      ...( "license" in dataset ? { license: dataset.license } : {}),
+      ...( "dataAsOf" in dataset ? { dataAsOf: dataset.dataAsOf } : {}),
       lastModified: null,
-      notice: "国土交通省「国土数値情報」を neglegere が加工。フィーチャは layer（メタデータのレイヤー番号）と feature（原本のGeoJSON）で返します。",
+      notice: "国土交通省「国土数値情報」の公式GeoJSONを使用。全件APIは原本のGeoJSONフィーチャ、プロパティ、geometry、CRSを保持します。詳細APIは指定した原本項目値に一致する全フィーチャを返します。",
     };
     const key = "key" in dataset ? dataset.key : undefined;
     const archives = await archiveUrls(dataset, url);
@@ -179,7 +184,8 @@ export async function buildGeoJsonData(out: string) {
     }
     await json(out, `v1/${kind}.json`, { rowCount, parts });
     await json(out, `v1/${kind}/metadata.json`, {
-      ...source, sourceUrl: url, sourceEdition: dataset.edition, rowCount, files, geoLayers, ...(key ? { lookupKey: key } : {}),
+      ...source, sourceUrl: url, sourceEdition: dataset.edition, rowCount, files, geoLayers,
+      ...(key ? { lookupKey: key, lookupDescription: "lookupDescription" in dataset ? dataset.lookupDescription : "" } : {}),
     });
     built.push({
       kind, source,
