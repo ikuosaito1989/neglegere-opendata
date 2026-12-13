@@ -4,6 +4,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assertStaticAssetsConfig, checkStaticAssets, detailHostName } from "../scripts/check-static-assets.ts";
 
+type WorkerRoute = { id: string; pattern: string; script?: string };
+
+export function isObsoleteLegacyDetailRoute(route: WorkerRoute) {
+  const pattern = route.pattern.replace(/^https:\/\//, "");
+  const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\/([1-9]\d*)\/\*$/.exec(pattern);
+  return !!match && route.script === detailHostName(match[1], match[2]).replace("r3-", "r2-");
+}
+
 function run(command: string, args: string[]) {
   return new Promise<void>((accept, reject) => {
     const child = spawn(command, args, { stdio: ["inherit", "inherit", "pipe"] });
@@ -74,12 +82,26 @@ export async function deployStatic(directory: string, configPath: string) {
       headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(30_000),
     });
     const { success, result } = await response.json() as {
-      success: boolean; result?: { pattern: string; script?: string }[];
+      success: boolean; result?: WorkerRoute[];
     };
     if (!response.ok || !success || !Array.isArray(result)) {
       throw new Error("Could not verify Cloudflare route capacity (HTTP " + response.status + ")");
     }
-    const installed = new Map(result.map(route => [route.pattern.replace(/^https:\/\//, ""), route.script]));
+    const obsolete = result.filter(isObsoleteLegacyDetailRoute);
+    for (const route of obsolete) {
+      const pattern = route.pattern.replace(/^https:\/\//, "");
+      const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\//.exec(pattern);
+      if (!match) continue;
+      const metadataPath = join(directory, "v1", match[1], "metadata");
+      if (existsSync(metadataPath)) {
+        const metadata = JSON.parse(readFileSync(metadataPath, "utf8")) as { detail?: { urlTemplate?: string } };
+        if (metadata.detail?.urlTemplate?.includes(`/v1/${match[1]}/detail/`)) {
+          throw new Error("Refusing to remove a legacy route still referenced by current metadata: " + pattern);
+        }
+      }
+    }
+    const installed = new Map(result.filter(route => !obsolete.includes(route))
+      .map(route => [route.pattern.replace(/^https:\/\//, ""), route.script]));
     const planned = new Map<string, string>();
     for (const detail of pending) {
       for (const pattern of detail.patterns) {
@@ -90,10 +112,27 @@ export async function deployStatic(directory: string, configPath: string) {
       }
     }
     const additional = [...planned.keys()].filter(pattern => !installed.has(pattern)).length;
-    if (result.length + additional > 1_000) {
+    const remaining = result.length - obsolete.length;
+    if (remaining + additional > 1_000) {
       throw new Error("Static detail routes would exceed the Cloudflare zone limit of 1,000");
     }
-    console.log("Verified " + planned.size + " static detail routes against " + result.length + " existing routes.");
+    console.log("Verified " + planned.size + " static detail routes against " + remaining +
+      " retained routes (" + obsolete.length + " obsolete legacy routes can be removed).");
+    if (obsolete.length) {
+      await Promise.all(Array.from({ length: Math.min(10, obsolete.length) }, async () => {
+        while (obsolete.length) {
+          const route = obsolete.shift()!;
+          const deletion = await fetch("https://api.cloudflare.com/client/v4/zones/3617304c5ec3861a863671098eaa84ec/workers/routes/" + route.id, {
+            method: "DELETE", headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(30_000),
+          });
+          const result = await deletion.json() as { success?: boolean };
+          if (!deletion.ok || !result.success) {
+            throw new Error("Could not remove obsolete legacy detail route " + route.pattern + " (HTTP " + deletion.status + ")");
+          }
+        }
+      }));
+      console.log("Removed obsolete legacy detail routes before deployment.");
+    }
   }
 
   const queue = releases.values();

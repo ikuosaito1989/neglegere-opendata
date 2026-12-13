@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertStaticAssetsConfig, detailHostName } from "../scripts/check-static-assets.ts";
+import { isObsoleteLegacyDetailRoute } from "../src/deploy-static.ts";
+
+test("recognizes only legacy detail routes owned by their expected r2 Worker", () => {
+  const script = detailHostName("corporations", 7).replace("r3-", "r2-");
+  assert.equal(isObsoleteLegacyDetailRoute({
+    id: "route-id",
+    pattern: "opendata.neglegere.com/v1/corporations/detail/7/*",
+    script,
+  }), true);
+  assert.equal(isObsoleteLegacyDetailRoute({
+    id: "route-id",
+    pattern: "https://opendata.neglegere.com/v1/corporations/detail/7/*",
+    script,
+  }), true);
+  assert.equal(isObsoleteLegacyDetailRoute({
+    id: "route-id",
+    pattern: "opendata.neglegere.com/v1/corporations/by-key/*",
+    script,
+  }), false);
+  assert.equal(isObsoleteLegacyDetailRoute({
+    id: "route-id",
+    pattern: "opendata.neglegere.com/v1/corporations/detail/7/*",
+    script: detailHostName("corporations", 7),
+  }), false);
+});
 
 test("accepts multiple original-key prefixes for one assets-only detail Worker", () => {
   const prefix = "opendata.neglegere.com/v1/corporations/by-key/";
