@@ -15,9 +15,10 @@ const mlit = "https://nlftp.mlit.go.jp";
 const terms = "https://creativecommons.org/licenses/by/4.0/deed.ja";
 const prefectures = Array.from({ length: 47 }, (_, index) => String(index + 1).padStart(2, "0"));
 
+// P04 is intentionally excluded: it has no facility identifier suitable for the required direct Static Assets detail URL.
+// P04_003 (address) has nulls and slash-prefix collisions; P04_004 is not an identifier and is mostly duplicated/null.
 const datasets = [
   { kind: "municipal-public-facilities", model: "P05-2022", edition: "P05-22", name: "市町村役場等及び公的集会施設", description: "全国の市町村役場・支所と、公民館・集会所等の位置・名称・所在地。", format: "GML", layers: 47, key: "P05_001", terms: `${mlit}/ksj/other/agreement_01.html`, license: "CC BY 4.0", dataAsOf: "2022年", lookupDescription: "P05_001 は市町村コードです。同じ市町村コードに属する施設の全行を返します。" },
-  { kind: "medical-facilities-geodata", model: "P04-2020", edition: "P04-20", name: "医療機関（国土数値情報）", description: "全国の病院・診療所・歯科診療所の位置と属性。", format: "GML", layers: 1, key: "P04_003", terms: `${mlit}/ksj/other/agreement_01.html`, license: "CC BY 4.0", dataAsOf: "2020年度", lookupDescription: "原本に施設固有のIDはありません。P04_003（所在地）が完全一致する全行を返します。同じ所在地の施設は複数行で返り、所在地が null の1行は全件APIから取得してください。" },
   { kind: "school-facilities-geodata", model: "P29-2023", edition: "P29-23", name: "学校（国土数値情報）", description: "全国の学校コード、名称、所在地、位置。", format: "GML", layers: 1, key: "P29_002", terms: `${mlit}/ksj/other/agreement_01.html`, license: "CC BY 4.0", dataAsOf: "2023年度", lookupDescription: "P29_002 は原本の学校コードです。" },
   { kind: "railways", model: "N02-2025", edition: "N02-25", name: "全国鉄道・駅", description: "鉄道路線と駅の名称・事業者・位置。", format: "GML", layers: 2, key: "N02_005c" },
   { kind: "bus-stops", model: "P11-2022", edition: "P11-22", name: "全国バス停留所", description: "バス停留所の名称と位置。", format: "SHP", layers: 47 },

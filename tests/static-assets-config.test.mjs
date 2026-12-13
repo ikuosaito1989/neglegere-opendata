@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { assertStaticAssetsConfig, detailHostName } from "../scripts/check-static-assets.ts";
+import { isOrphanedStaticDetailRoute } from "../src/deploy-static.ts";
 import { isObsoleteLegacyDetailRoute } from "../src/deploy-static.ts";
 
 test("recognizes only legacy detail routes owned by their expected r2 Worker", () => {
@@ -56,4 +60,29 @@ test("accepts standard percent-encoded Unicode detail route prefixes", () => {
   };
   assert.doesNotThrow(() => assertStaticAssetsConfig(config, "wrangler.json"));
   assert.throws(() => assertStaticAssetsConfig({ ...config, routes: [{ ...config.routes[0], pattern: "opendata.neglegere.com/v1/medical-facilities-geodata/by-key/%E5%G0*" }] }, "wrangler.json"), /scoped/);
+});
+
+test("removes only detail routes for datasets absent from current static metadata", async () => {
+  const root = await mkdtemp(join(tmpdir(), "orphan-detail-route-"));
+  const route = {
+    id: "route-id",
+    pattern: "opendata.neglegere.com/v1/medical-facilities-geodata/by-key/%E5%B8%82*",
+    script: detailHostName("medical-facilities-geodata", 2),
+  };
+  try {
+    assert.equal(isOrphanedStaticDetailRoute(route, root), true);
+    assert.equal(isOrphanedStaticDetailRoute({ ...route, script: detailHostName("other", 2) }, root), false);
+    assert.equal(isOrphanedStaticDetailRoute({ ...route, pattern: "opendata.neglegere.com/v1/other/by-key/%E5%B8%82*" }, root), false);
+
+    const metadataDirectory = join(root, "v1", "medical-facilities-geodata");
+    await mkdir(metadataDirectory, { recursive: true });
+    await writeFile(join(metadataDirectory, "metadata"), JSON.stringify({ detail: {
+      urlTemplate: "https://opendata.neglegere.com/v1/medical-facilities-geodata/by-key/{P04_003}",
+    } }));
+    assert.equal(isOrphanedStaticDetailRoute(route, root), false);
+    await writeFile(join(metadataDirectory, "metadata"), JSON.stringify({ detail: { urlTemplate: "https://example.invalid/" } }));
+    assert.equal(isOrphanedStaticDetailRoute(route, root), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
