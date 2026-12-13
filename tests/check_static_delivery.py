@@ -30,8 +30,16 @@ def verify(slug, metadata_url):
     detail = metadata.get("detail", {})
     expected_paths = {base + "/metadata", base + ("/all" if len(files) == 1 else "/files/{file}")}
     if detail:
-        expected_paths.add(urlsplit(detail["urlTemplate"]).path)
+        detail_path = urlsplit(detail["urlTemplate"]).path
+        parameter = "{" + detail["key"] + "}"
+        assert detail_path.endswith("/" + parameter), (slug, detail_path, parameter)
+        expected_paths.add(detail_path)
     assert set(spec["paths"]) == expected_paths, (slug, sorted(expected_paths), sorted(spec["paths"]))
+    if detail:
+        declared = spec["paths"][detail_path]["get"]["parameters"]
+        assert [(item["name"], item["in"], item["required"]) for item in declared] == [
+            (detail["key"], "path", True)
+        ], (slug, declared)
     assert all(parameter["in"] != "query"
                for operation in spec["paths"].values()
                for parameter in operation["get"].get("parameters", [])), slug
@@ -42,7 +50,7 @@ def verify(slug, metadata_url):
         assert urlsplit(metadata["detail"]["urlTemplate"]).path == base + "/{lg_code}", slug
         matching = [row for row in rows if row["lg_code"] == code]
         assert matching and document(base + "/" + code) == matching, slug
-    if base + "/by-station/{station_number}" in spec["paths"]:
+    if base + "/by-station/{観測所番号}" in spec["paths"]:
         assert detail["key"] == "観測所番号", slug
         code = detail["example"]
         matching = [row for entry in files for row in document(urlsplit(entry["url"]).path)
@@ -61,8 +69,8 @@ def verify(slug, metadata_url):
     if detail:
         template = detail["urlTemplate"]
         assert "encoding" not in detail and "{shard}" not in template and "{sha256}" not in template, slug
-        if "/by-key/{key}" in template and (gateway or urlsplit(origin).hostname not in {"localhost", "127.0.0.1"}):
-            path = template.replace("{key}", quote(detail["example"], safe=""))
+        if "/by-key/" in template and (gateway or urlsplit(origin).hostname not in {"localhost", "127.0.0.1"}):
+            path = template.replace(parameter, quote(detail["example"], safe=""))
             with request(urljoin(metadata_url, path), "HEAD") as response:
                 assert response.status == 200, (slug, path)
     if urlsplit(metadata_url).hostname in {None, urlsplit(origin).hostname}:

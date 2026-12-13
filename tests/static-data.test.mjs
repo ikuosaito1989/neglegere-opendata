@@ -28,7 +28,7 @@ test("keeps a file above 1 MiB intact and splits on row boundaries at the hostin
     await finishStaticData(out);
     const meta = JSON.parse(await readFile(join(out, "v1/example/metadata"), "utf8"));
     assert.equal(meta.detail.key, "code");
-    assert.equal(meta.detail.urlTemplate, "/v1/example/by-key/{key}");
+    assert.equal(meta.detail.urlTemplate, "/v1/example/by-key/{code}");
     assert.equal(meta.detail.example, "001");
     const { detail, ...manifest } = meta;
     assert.deepEqual(manifest, {
@@ -131,10 +131,11 @@ test("weather details accept the exact station number from the complete dataset"
     const all = await read(metadata.allRowsUrl);
     const code = all[0].観測所番号;
     assert.equal(metadata.detail.example, code);
-    assert.deepEqual(await read(metadata.detail.urlTemplate.replace("{station_number}", code)), [rows[0], rows[2]]);
+    assert.deepEqual(await read(metadata.detail.urlTemplate.replace("{観測所番号}", code)), [rows[0], rows[2]]);
     const spec = staticDataSpec(slug, "", "最高気温", "https://example.test", true, metadata.detail);
-    const station = spec.paths[`/v1/${slug}/by-station/{station_number}`];
+    const station = spec.paths[`/v1/${slug}/by-station/{観測所番号}`];
     assert.equal(station.get.parameters[0].schema.default, code);
+    assert.equal(station.get.parameters[0].name, "観測所番号");
     assert.equal(spec.paths[metadata.allRowsUrl].get.responses["200"].links.detail.operationId, station.get.operationId);
   } finally {
     await rm(out, { recursive: true, force: true });
@@ -153,7 +154,7 @@ test("details preserve date and Japanese keys as URL path parameters", async () 
     await publishStaticDataset(out, slug, "https://example.test");
     const metadata = JSON.parse(await readFile(join(out, "v1-static", slug, "metadata"), "utf8"));
     for (const row of rows) {
-      const url = new URL(metadata.detail.urlTemplate.replace("{key}", encodeURIComponent(row.code)));
+      const url = new URL(metadata.detail.urlTemplate.replace("{code}", encodeURIComponent(row.code)));
       const entry = decodeURIComponent(url.pathname).slice(1);
       const detail = execFileSync("python3", [
         "-c", "from sys import argv; from zipfile import ZipFile; print(ZipFile(argv[1]).read(argv[2]).decode())",

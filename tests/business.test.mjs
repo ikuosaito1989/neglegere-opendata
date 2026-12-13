@@ -44,7 +44,7 @@ archive("corporations", [row] + [other] * (page_size - 1) + [row])
     assert.equal(rows[0].corporateNumber, code);
     assert.deepEqual(rows[0], rows.at(-1));
     assert.equal(metadata.detail.key, "corporateNumber");
-    const detailPath = new URL(metadata.detail.urlTemplate.replace("{key}", encodeURIComponent(code))).pathname.slice(1);
+    const detailPath = new URL(metadata.detail.urlTemplate.replace("{corporateNumber}", encodeURIComponent(code))).pathname.slice(1);
     assert.equal(new URL(metadata.detail.urlTemplate).origin, "https://example.test");
     const detail = execFileSync("python3", ["-c", `
 import sys, zipfile
