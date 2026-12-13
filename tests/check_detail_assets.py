@@ -3,7 +3,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from zipfile import ZipFile
 
 
@@ -69,16 +69,17 @@ def verify(root, manifest):
             with ZipFile(archives / f"{number}.zip") as archive:
                 names = set(archive.namelist()) - {"_headers"}
                 assert len(names) <= 100_000, slug
-                assert prefix + shard["example"] in names, slug
+                assert prefix + quote(shard["example"], safe="") in names, slug
                 entries = sorted(name for name in names if "~part-" not in name)
                 for entry in entries:
                     assert entry.startswith(prefix), (slug, entry)
-                    code = entry[len(prefix):]
-                    assert any(code.startswith(route) for route in shard["prefixes"]), (slug, code)
+                    encoded_code = entry[len(prefix):]
+                    code = unquote(encoded_code)
+                    assert any(encoded_code.startswith(quote(route, safe="")) for route in shard["prefixes"]), (slug, code)
                     payload = json.loads(archive.read(entry))
                     names.remove(entry)
                     if isinstance(payload, dict):
-                        paths = [unquote(path.lstrip("/")) for path in payload["jsonFiles"]]
+                        paths = [urlsplit(path).path.lstrip("/") for path in payload["jsonFiles"]]
                         payloads = (json.loads(archive.read(path)) for path in paths)
                         names.difference_update(paths)
                     else:
@@ -103,10 +104,10 @@ def verify(root, manifest):
     elif detail:
         template = urlsplit(detail["urlTemplate"]).path
         for code, expected in expected_details.items():
-            path = template.replace(parameter, code)
+            path = template.replace(parameter, quote(code, safe=""))
             payload = load(root / path.lstrip("/"))
             if isinstance(payload, dict):
-                payloads = (load(root / unquote(path.lstrip("/"))) for path in payload["jsonFiles"])
+                payloads = (load(root / urlsplit(path).path.lstrip("/")) for path in payload["jsonFiles"])
             else:
                 payloads = (payload,)
             digest = b""

@@ -144,10 +144,11 @@ test("weather details accept the exact station number from the complete dataset"
 
 test("details preserve date and Japanese keys as URL path parameters", async () => {
   const out = await mkdtemp(join(tmpdir(), "source-key-detail-"));
+  const selfHostedOut = await mkdtemp(join(tmpdir(), "source-key-detail-self-hosted-"));
   try {
     const slug = "source-keys";
     const folder = join(out, "v1", slug);
-    const rows = [{ code: "2026/1/2" }, { code: "生第001号" }, { code: "#ref-1" }];
+    const rows = [{ code: "2026/1/2" }, { code: "生第001号" }, { code: "#ref-1" }, { code: "診療科目\\n外科" }, { code: "診療科目\n外科" }];
     await mkdir(folder, { recursive: true });
     await writeFile(join(out, "v1", slug + ".json"), JSON.stringify(rows));
     await writeFile(join(folder, "metadata.json"), JSON.stringify({ columns: ["code"], lookupKey: "code" }));
@@ -155,15 +156,33 @@ test("details preserve date and Japanese keys as URL path parameters", async () 
     const metadata = JSON.parse(await readFile(join(out, "v1-static", slug, "metadata"), "utf8"));
     for (const row of rows) {
       const url = new URL(metadata.detail.urlTemplate.replace("{code}", encodeURIComponent(row.code)));
-      const entry = decodeURIComponent(url.pathname).slice(1);
+      const entry = url.pathname.slice(1);
       const detail = execFileSync("python3", [
         "-c", "from sys import argv; from zipfile import ZipFile; print(ZipFile(argv[1]).read(argv[2]).decode())",
         join(out + "-details", slug, "1.zip"), entry,
       ], { encoding: "utf8" });
       assert.deepEqual(JSON.parse(detail), [row]);
     }
+    const profile = process.env.BUILD_PROFILE;
+    try {
+      process.env.BUILD_PROFILE = "self-hosted";
+      await mkdir(join(selfHostedOut, "v1", slug), { recursive: true });
+      await writeFile(join(selfHostedOut, "v1", slug + ".json"), JSON.stringify(rows));
+      await writeFile(join(selfHostedOut, "v1", slug, "metadata.json"), JSON.stringify({ columns: ["code"], lookupKey: "code" }));
+      await publishStaticDataset(selfHostedOut, slug, "https://example.test");
+      const details = join(selfHostedOut, "v1-static", slug, "by-key");
+      assert.deepEqual(JSON.parse(await readFile(join(details, "2026", "1", "2"))), [rows[0]]);
+      assert.deepEqual(JSON.parse(await readFile(join(details, "生第001号"))), [rows[1]]);
+      assert.deepEqual(JSON.parse(await readFile(join(details, "診療科目\\n外科"))), [rows[3]]);
+      assert.deepEqual(JSON.parse(await readFile(join(details, "診療科目\n外科"))), [rows[4]]);
+    } finally {
+      if (profile === undefined) delete process.env.BUILD_PROFILE;
+      else process.env.BUILD_PROFILE = profile;
+    }
   } finally {
     await rm(out, { recursive: true, force: true });
     await rm(out + "-details", { recursive: true, force: true });
+    await rm(selfHostedOut, { recursive: true, force: true });
+    await rm(selfHostedOut + "-details", { recursive: true, force: true });
   }
 });

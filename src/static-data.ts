@@ -21,7 +21,7 @@ export function publicDataOrigin(slug?: string) {
 // These datasets already build and verify one source-order JSON file per official code.
 const verifiedCodeDetails = new Set(["prefectures", "prefectures-position", "cities", "cities-position"]);
 
-type DetailMetadata = { key: string; urlTemplate: string; example?: string };
+type DetailMetadata = { key: string; urlTemplate: string; example?: string; description?: string };
 
 export function staticDataSpec(slug: string, origin: string, title: string, source: string,
   hasSingleFile = false, detail?: DetailMetadata, geoJson = false, fieldNames: string[] = [], table = false) {
@@ -106,7 +106,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
         summary: `${detail.key} に一致する全行・全列を取得`,
         parameters: [{
           name: parameter, in: "path", required: true,
-          description: `全件JSONにある「${detail.key}」の文字列を指定します。URLのパス成分としてエンコードしてください。`,
+          description: `${detail.description ? detail.description + " " : ""}全件JSONにある「${detail.key}」の値を指定します。URLのパス成分として標準のパーセントエンコードを使ってください。`,
           schema: { type: "string", ...(byStation ? { pattern: "^[0-9]{5}$" } : {}), default: detail.example },
         }],
         responses: {
@@ -141,6 +141,7 @@ export function staticDataSpec(slug: string, origin: string, title: string, sour
               key: { type: "string" },
               urlTemplate: { type: "string" },
               example: { type: "string", description: "全件JSONにある原本キーの例" },
+              description: { type: "string", description: "原本キーが複数行に一致する場合の扱い" },
             } },
             files: { type: "array", description: "原本のファイルと公開フィールドの対応", items: {
               type: "object", properties: {
@@ -341,6 +342,7 @@ export async function publishStaticDataset(
       ]);
       metadata.detail = {
         key, urlTemplate: `${origin}/v1/${slug}/by-key/{${key}}`, example: JSON.parse(stdout),
+        ...(metadata.lookupDescription ? { description: metadata.lookupDescription } : {}),
       };
     }
   }
@@ -354,6 +356,7 @@ export async function publishStaticDataset(
 
   // These fields describe the retired runtime lookup routes.
   delete metadata.lookupKey;
+  delete metadata.lookupDescription;
   await writeFile(join(target, "metadata"), JSON.stringify({ ...metadata, rowCount, jsonFiles: files }));
   await verifyOutput?.();
   await rm(join(out, "v1", slug), { recursive: true, force: true });

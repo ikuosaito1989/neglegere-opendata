@@ -50,7 +50,7 @@ export async function deployStatic(directory: string, configPath: string) {
       const number = index + 1;
       pending.push({
         name: detailHostName(slug, number), archive: join(folder, number + ".zip"),
-        patterns: prefixes.map(prefix => base + prefix + "*"),
+        patterns: prefixes.map(prefix => base + encodeRoutePrefix(prefix) + "*"),
         exampleUrl: "https://" + base + encodeURIComponent(example),
       });
     }
@@ -126,4 +126,8 @@ export async function deployStatic(directory: string, configPath: string) {
   }
   if (failure) throw failure;
   await publish(configPath);
+}
+
+function encodeRoutePrefix(value: string) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16).toUpperCase());
 }
