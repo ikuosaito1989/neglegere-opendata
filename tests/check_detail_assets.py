@@ -45,10 +45,11 @@ def verify(root, manifest):
             key = detail["key"]
             for row in rows:
                 value = row[key]
+                if value is None or value == "":
+                    continue
                 assert isinstance(value, str), slug
-                if value:
-                    if not reuses_downloads:
-                        expected_details[value] = extend_digest(expected_details.get(value, b""), row)
+                if not reuses_downloads:
+                    expected_details[value] = extend_digest(expected_details.get(value, b""), row)
     assert expected_count == metadata["rowCount"], slug
     if "allRowsUrl" in metadata:
         assert len(files) == 1 and urlsplit(metadata["allRowsUrl"]).path == f"{base}all", slug

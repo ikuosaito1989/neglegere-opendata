@@ -123,14 +123,21 @@ def build(downloads, slug, key, archives, local, max_bytes, by_station=False):
         for file in sorted(downloads.iterdir(), key=lambda file: int(file.name)):
             records = []
             for row, body in encoded_rows(file):
-                if not isinstance(row, dict) or not isinstance(row.get(key), str):
+                if not isinstance(row, dict):
                     raise ValueError(f"{slug}: missing original key {key}")
                 code = row[key]
-                if not code:
+                # A null/empty source value is not a key. Keep that row in the
+                # full dataset, but do not invent a detail identifier for it.
+                if code is None or code == "":
                     continue
+                if not isinstance(code, str):
+                    raise ValueError(f"{slug}: original key {key} must be a string or null")
+                components = code.split("/")
                 if by_station and not re.fullmatch(r"[0-9]{5}", code):
                     raise ValueError(f"{slug}: invalid station number {code!r}")
-                if (any(item in {"", ".", ".."} for item in code.split("/")) or "\x00" in code
+                if any(len(item.encode("utf-8")) > 255 for item in components):
+                    raise ValueError(f"{slug}: original key exceeds the 255-byte static path component limit: {code!r}")
+                if (any(item in {"", ".", ".."} for item in components) or "\x00" in code
                         or "~part-" in code
                         or re.search(r"\.json(?:/|$)", code, re.I)):
                     raise ValueError(f"{slug}: key cannot be represented safely as a static asset: {code!r}")
