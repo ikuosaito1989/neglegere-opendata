@@ -102,7 +102,7 @@ const businessCycleSource = {
   url: "https://www.esri.cao.go.jp/jp/stat/di/di.html",
   key: "",
   preambleRows: 0,
-  notice: "内閣府の景気動向指数の公表用Excelを neglegere がJSONに変換しています。見出し・空欄を含むセル配列を返します。",
+  notice: "内閣府の景気動向指数の公表用Excelを neglegere がJSONに変換しています。見出しと空欄を保持し、名前付きフィールドで返します。",
 };
 
 const catalogs = {
