@@ -19,15 +19,15 @@ def load(stream):
     return json.load(stream, parse_float=Decimal)
 
 
-def layers(archive, prefix=""):
+def layers(archive, prefix="", encoding="utf-8-sig"):
     for name in archive.namelist():
         member = prefix + name
         if name.lower().endswith(".zip"):
             with ZipFile(BytesIO(archive.read(name))) as nested:
-                yield from layers(nested, member + "!/")
+                yield from layers(nested, member + "!/", encoding)
         elif name.lower().endswith(".geojson") and "Shift-JIS/" not in name:
             with archive.open(name) as stream:
-                yield member, TextIOWrapper(stream, encoding="utf-8-sig")
+                yield member, TextIOWrapper(stream, encoding=encoding)
 
 
 def read_features(stream, header, suffix):
@@ -59,7 +59,7 @@ def original_rows(staging, metadata, key):
             if file_digest(stream, "sha256").hexdigest() != source["sha256"]:
                 raise ValueError(f"{path.name}: source checksum mismatch")
         with ZipFile(path) as archive:
-            for member, stream in layers(archive):
+            for member, stream in layers(archive, encoding="cp932" if metadata.get("geoJsonEncoding") == "shift_jis" else "utf-8-sig"):
                 index += 1
                 count = 0
                 columns = {}
