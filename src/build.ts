@@ -497,11 +497,12 @@ const verification = JSON.parse(await readFile("site/verification.json", "utf8")
   verifiedAt: string;
   buildHash: string;
   tables: { slug: string; sourceUrl: string; csvSha256: string; rowCount: number; httpPageRequests: number; verifiedAt?: string; buildHash?: string }[];
+  geojson?: { slug: string; sourceFiles: { url: string; sha256: string }[]; rowCount: number; layerCount: number; verifiedAt: string; buildHash: string; publicationCommit: string; publicationRunUrl: string }[];
 };
 const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
 });
-const verificationEntries = await Promise.all(portalDatasets.map(async dataset => {
+const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !geoSources.some(source => source.kind === dataset.slug)).map(async dataset => {
   const delegate = "binding" in dataset;
   const legacyIndexPath = dataset.slug === "cities" ? "v1/source/cities.json" : `v1/${dataset.slug}.json`;
   const metadataUrl = `${delegate ? publicDataOrigin() : ""}/v1/${dataset.slug}/metadata`;
@@ -519,6 +520,33 @@ const verificationEntries = await Promise.all(portalDatasets.map(async dataset =
   const verifiedDate = verificationDateFormat.format(verifiedAt);
   return { dataset, retainedPublication: built && "retainedPublication" in built ? built.retainedPublication : undefined, indexPath: metadataUrl, delegate, rowCount, record, current, verifiedAt, verifiedDate };
 }));
+const geoVerificationEntries = await Promise.all(geoSources.map(async built => {
+  const metadataPath = `v1/${built.kind}/metadata`;
+  const metadata = JSON.parse(await readFile(join(out, `${metadataPath}.json`), "utf8")) as {
+    rowCount: number;
+    geoLayers: unknown[];
+    files: { url: string; sha256: string }[];
+  };
+  const record = verification.geojson?.find(candidate => candidate.slug === built.kind);
+  const current = !!record && record.rowCount === metadata.rowCount
+    && record.layerCount === metadata.geoLayers.length
+    && record.sourceFiles.length === metadata.files.length
+    && record.sourceFiles.every((file, index) => file.url === metadata.files[index].url && file.sha256 === metadata.files[index].sha256);
+  const verifiedAt = record ? new Date(record.verifiedAt) : undefined;
+  const verifiedDate = verifiedAt ? verificationDateFormat.format(verifiedAt) : "";
+  return {
+    slug: built.kind,
+    title: built.source.name + " API",
+    source: built.source,
+    indexPath: `/${metadataPath}`,
+    rowCount: metadata.rowCount,
+    layerCount: metadata.geoLayers.length,
+    record,
+    current,
+    verifiedAt,
+    verifiedDate,
+  };
+}));
 
 await save("verification/index.html", page(
   "データの検証結果 | neglegere",
@@ -526,9 +554,20 @@ await save("verification/index.html", page(
   "/verification/", `
   <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
   <h1>データの検証結果</h1>
-  <p class="intro">全${verificationEntries.length}件のAPIについて、公開用JSONと公式原本の照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
+  <p class="intro">全${verificationEntries.length + geoVerificationEntries.length}件のAPIについて、公開用JSONと公式原本の照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
   <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
   <ul class="verification-list">
+    ${geoVerificationEntries.map(({ slug, title, source, indexPath, rowCount, layerCount, record, current, verifiedAt, verifiedDate }) => `<li id="${slug}">
+      <h2><a href="/apis/${slug}/">${title}</a></h2>
+      <p><strong>ビルド時の原本照合</strong> 照合済み（${rowCount.toLocaleString("ja-JP")}件・${layerCount}レイヤー）</p>
+      <p><strong>本番APIからの全件取得・照合</strong> ${record && verifiedAt
+        ? `全${record.rowCount.toLocaleString("ja-JP")}件の属性・ジオメトリ・CRS・順序が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
+        : "公開記録なし"}</p>
+      ${record ? `<p>${current ? "検証時と現在の公開版で公式アーカイブの SHA-256 が一致" : "過去の公開版の検証記録です。"}</p>
+      <p>検証した公開ビルド <code>${record.buildHash}</code> · コミット <a href="https://github.com/ikuosaito1989/neglegere-opendata/commit/${record.publicationCommit}"><code>${record.publicationCommit.slice(0, 12)}</code></a> · <a href="${record.publicationRunUrl}">デプロイ実行</a></p>` : ""}
+      <p><a href="${indexPath}">全件メタデータ</a> · <a href="${source.url}">公式配布ページ</a></p>
+      ${record ? `<details><summary>照合した公式アーカイブと SHA-256</summary><ul>${record.sourceFiles.map(file => `<li><a href="${file.url}">${file.url}</a><br><code>${file.sha256}</code></li>`).join("")}</ul></details>` : ""}
+    </li>`).join("\n")}
     ${verificationEntries.map(({ record, dataset, current, rowCount, indexPath, delegate, verifiedAt, verifiedDate, retainedPublication }) => `<li id="${dataset.slug}">
       <h2><a href="/apis/${dataset.slug}/">${dataset.title}</a></h2>
       <p><strong>ビルド時の原本照合</strong> ${delegate
@@ -543,7 +582,7 @@ await save("verification/index.html", page(
       ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
     </li>`).join("\n")}
   </ul>`));
-await json("verification/coverage", verificationEntries.map(({ dataset, indexPath, rowCount, record, current, retainedPublication }) => ({
+await json("verification/coverage", [...verificationEntries.map(({ dataset, indexPath, rowCount, record, current, retainedPublication }) => ({
   slug: dataset.slug,
   sourceUrl: dataset.source.url,
   indexPath,
@@ -553,7 +592,13 @@ await json("verification/coverage", verificationEntries.map(({ dataset, indexPat
     retainedPublication,
   },
   productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash, currentSource: current } : null,
-})));
+})), ...geoVerificationEntries.map(({ slug, source, indexPath, rowCount, layerCount, record, current }) => ({
+  slug,
+  sourceUrl: source.url,
+  indexPath,
+  buildVerification: { rowCount, layerCount, metadataPath: indexPath },
+  productionVerification: record ? { ...record, currentSource: current } : null,
+}))]);
 await copyFile("site/verification.json", join(out, "verification/result"));
 
 const apiPaths = new Set<string>();
