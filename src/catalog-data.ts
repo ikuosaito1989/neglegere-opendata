@@ -300,6 +300,24 @@ const catalogs = {
     description: "日本の世界向け輸出額を主要商品別・年別に取得できます。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d51ca.csv",
   },
+  "monthly-asean-imports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別のASEANからの輸入額（月別）",
+    description: "日本のASEANからの輸入額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d62ma006.csv",
+  },
+  "monthly-middle-east-imports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別の中東からの輸入額（月別）",
+    description: "日本の中東からの輸入額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d62ma007.csv",
+  },
+  "monthly-russia-imports-by-commodity": {
+    ...customsTradeSeries,
+    name: "主要商品別のロシアからの輸入額（月別）",
+    description: "日本のロシアからの輸入額を主要商品別・月別に取得できます。",
+    tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d62ma008.csv",
+  },
   "annual-world-imports-by-commodity": {
     ...customsTradeSeries,
     name: "主要商品別の世界からの輸入額（年別）",
