@@ -481,6 +481,33 @@
       "httpPageRequests": 1759,
       "verifiedAt": "2026-12-07T02:04:47+00:00",
       "buildHash": "98feaa9d0b016c0f6e67e0cc00a54f49cd5036850c1ba9c3cc9f257d97b804d9"
+    },
+    {
+      "slug": "monthly-asean-imports-by-commodity",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d62ma006.csv",
+      "csvSha256": "efadacae9017589051cdd0d5751f3bc97914e3d4f14a40e3bc2fe8cf55846dde",
+      "rowCount": 475,
+      "httpPageRequests": 1,
+      "buildHash": "c9e2cde18701690f9e9b6dd7773f898cb8c66e7d3cd68a4be6c7edca812832d8",
+      "verifiedAt": "2026-12-14T09:14:07+00:00"
+    },
+    {
+      "slug": "monthly-middle-east-imports-by-commodity",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d62ma007.csv",
+      "csvSha256": "9ccc078269088a34761124e3c6934f679465043811e46880ef1e52bfa8dc3ea6",
+      "rowCount": 475,
+      "httpPageRequests": 1,
+      "buildHash": "c9e2cde18701690f9e9b6dd7773f898cb8c66e7d3cd68a4be6c7edca812832d8",
+      "verifiedAt": "2026-12-14T09:14:13+00:00"
+    },
+    {
+      "slug": "monthly-russia-imports-by-commodity",
+      "sourceUrl": "https://www.customs.go.jp/toukei/suii/html/data/d62ma008.csv",
+      "csvSha256": "ff443609d625b46b4624bbe43dce501da94321b46bc1c97ceaf77ecb46fe0076",
+      "rowCount": 475,
+      "httpPageRequests": 1,
+      "buildHash": "c9e2cde18701690f9e9b6dd7773f898cb8c66e7d3cd68a4be6c7edca812832d8",
+      "verifiedAt": "2026-12-14T09:14:14+00:00"
     }
   ],
   "geojson": [
