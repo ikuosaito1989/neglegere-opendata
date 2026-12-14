@@ -482,5 +482,37 @@
       "verifiedAt": "2026-12-07T02:04:47+00:00",
       "buildHash": "98feaa9d0b016c0f6e67e0cc00a54f49cd5036850c1ba9c3cc9f257d97b804d9"
     }
+  ],
+  "geojson": [
+    {
+      "slug": "municipal-public-facilities",
+      "sourceFiles": [
+        {
+          "url": "https://nlftp.mlit.go.jp/ksj/gml/data/P05/P05-22/P05-22_GML.zip",
+          "sha256": "3056d3e0d02248143f1f2c9a5e62fd37717eb761a7257106b5d252415aef4cdc"
+        }
+      ],
+      "rowCount": 79532,
+      "layerCount": 47,
+      "verifiedAt": "2026-12-13T22:09Z",
+      "buildHash": "8f6a9613befe4d83a0889a00f83b427cfa9ce0b4c4403662427eb1abc725e2dd",
+      "publicationCommit": "e6dd695277aa015d6111d813a9625884d3ff01bf",
+      "publicationRunUrl": "https://github.com/ikuosaito1989/neglegere-opendata/actions/runs/49162286277"
+    },
+    {
+      "slug": "school-facilities-geodata",
+      "sourceFiles": [
+        {
+          "url": "https://nlftp.mlit.go.jp/ksj/gml/data/P29/P29-23/P29-23_GML.zip",
+          "sha256": "74387e04bdf0b3cc6b0b5a978ce3f1295e5ee3b66114f87f61b4a9d999502ac4"
+        }
+      ],
+      "rowCount": 56807,
+      "layerCount": 1,
+      "verifiedAt": "2026-12-13T22:09Z",
+      "buildHash": "8f6a9613befe4d83a0889a00f83b427cfa9ce0b4c4403662427eb1abc725e2dd",
+      "publicationCommit": "e6dd695277aa015d6111d813a9625884d3ff01bf",
+      "publicationRunUrl": "https://github.com/ikuosaito1989/neglegere-opendata/actions/runs/49162286277"
+    }
   ]
 }
