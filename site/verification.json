@@ -540,6 +540,22 @@
       "buildHash": "8f6a9613befe4d83a0889a00f83b427cfa9ce0b4c4403662427eb1abc725e2dd",
       "publicationCommit": "e6dd695277aa015d6111d813a9625884d3ff01bf",
       "publicationRunUrl": "https://github.com/ikuosaito1989/neglegere-opendata/actions/runs/49162286277"
+    },
+    {
+      "slug": "historic-landscape-priority-areas",
+      "sourceFiles": [
+        {
+          "url": "https://nlftp.mlit.go.jp/ksj/gml/data/A44/A44-18/A44-18_GML.zip",
+          "sha256": "ff7b9c348729d80e04c1f9f1f6f045375cd36e26d2407738bfd7622ba3e929cd",
+          "buildSourceSha256": "ff7b9c348729d80e04c1f9f1f6f045375cd36e26d2407738bfd7622ba3e929cd"
+        }
+      ],
+      "rowCount": 104,
+      "layerCount": 1,
+      "verifiedAt": "2026-12-14T23:30:36+00:00",
+      "buildHash": "e15e136ca33511b10d4c9e099d50624dae463251dc52fe1fbe7f0ef1744f9b3d",
+      "publicationCommit": "a4a2c1d3b1e19910d38e8cf905c4fd65bd5ee2e4",
+      "publicationRunUrl": "https://github.com/ikuosaito1989/neglegere-opendata/actions/runs/49281680786"
     }
   ]
 }
