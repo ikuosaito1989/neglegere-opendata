@@ -51,7 +51,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install spreadsheet readers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/open-data-python"
+          "$RUNNER_TEMP/open-data-python/bin/python" -m pip install -r requirements-population.txt
+          echo "$RUNNER_TEMP/open-data-python/bin" >> "$GITHUB_PATH"
       - run: npm run check
+      - uses: ./.github/actions/stage-l01
+        if: matrix.target == 'portal'
       - run: npm run ${{ matrix.build }}
       - name: Report source schema changes
         env:

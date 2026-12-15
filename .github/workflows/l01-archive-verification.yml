@@ -1,0 +1,25 @@
+name: L01 archive verification
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: l01-archive-staging
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.event.label.name == 'verify-l01-archives' && github.event.pull_request.number == 48 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and check official archives serially
+        run: python3 -Bu src/l01-archives.py "${{ runner.temp }}/l01" --staging-checkpoint data/l01/staging-checkpoint.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: l01-staging
+          path: ${{ runner.temp }}/l01/
+          retention-days: 7

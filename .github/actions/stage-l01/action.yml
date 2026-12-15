@@ -1,0 +1,13 @@
+name: Stage and verify official L01 originals
+description: Reuse pinned source ZIPs or fetch missing ZIPs serially from MLIT
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/l01-inputs
+        key: l01-inputs-${{ hashFiles('data/l01/source-manifest.json') }}
+    - shell: bash
+      run: |
+        python3 scripts/stage-l01-inputs.py "$RUNNER_TEMP/l01-inputs"
+        echo "L01_SOURCE_DIR=$RUNNER_TEMP/l01-inputs" >> "$GITHUB_ENV"

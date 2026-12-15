@@ -132,6 +132,10 @@ def build(downloads, slug, key, archives, local, max_bytes, by_station=False):
                     continue
                 if not isinstance(code, str):
                     raise ValueError(f"{slug}: original key {key} must be a string or null")
+                # National totals and notes retain the raw first cell in
+                # the full table but do not carry an official municipal code.
+                if slug == "municipal-population-households" and not re.fullmatch(r"[0-9]{6}", code):
+                    continue
                 components = code.split("/")
                 if by_station and not re.fullmatch(r"[0-9]{5}", code):
                     raise ValueError(f"{slug}: invalid station number {code!r}")

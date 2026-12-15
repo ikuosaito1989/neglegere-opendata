@@ -72,6 +72,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install spreadsheet readers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/open-data-python"
+          "$RUNNER_TEMP/open-data-python/bin/python" -m pip install -r requirements-population.txt
+          echo "$RUNNER_TEMP/open-data-python/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/stage-l01
       - run: npm run build
         env:
           ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ inputs.retain_liquor_on_http_error && '1' || '0' }}

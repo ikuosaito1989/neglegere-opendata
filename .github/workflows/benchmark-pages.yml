@@ -22,6 +22,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: ./.github/actions/stage-l01
+        if: matrix.target == 'build'
       - run: npm ci
+      - name: Install spreadsheet readers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/open-data-python"
+          "$RUNNER_TEMP/open-data-python/bin/python" -m pip install -r requirements-population.txt
+          echo "$RUNNER_TEMP/open-data-python/bin" >> "$GITHUB_PATH"
       - run: npm run check
       - run: python3 src/benchmark-pages.py "${{ matrix.target }}"

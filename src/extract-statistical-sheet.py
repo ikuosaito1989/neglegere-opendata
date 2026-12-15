@@ -20,10 +20,17 @@ def column_number(letters):
     return result
 
 
-def extract(source, target):
+def extract(source, target, sheet_number=None):
     with ZipFile(source) as archive:
         sheets = [name for name in archive.namelist()
                   if re.fullmatch(r"xl/worksheets/sheet[0-9]+\.xml", name)]
+        if sheet_number is not None:
+            sheets = [f"xl/worksheets/sheet{int(sheet_number)}.xml"]
+            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+            items = workbook.findall("s:sheets/s:sheet", NS)
+            if len(items) != 19:
+                raise ValueError("Expected the 19 official food composition sheets")
+            print(items[int(sheet_number) - 1].attrib["name"])
         if len(sheets) != 1:
             raise ValueError("Expected a single worksheet")
         sheet = ET.fromstring(archive.read(sheets[0]))

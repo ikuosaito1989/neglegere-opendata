@@ -3,7 +3,7 @@ import { childcareCatalog, downloadChildcare } from "./childcare-source.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -1165,6 +1165,56 @@ const catalogs = {
     notice: "日本郵便株式会社の大口事業所個別番号データを使用。列名は公式の項目説明に基づきます。",
     officeArchive: "https://www.post.japanpost.jp/service/search/zipcode/download/office/zip/jigyosyo.zip",
   },
+  "standard-food-composition": {
+    url: "https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html",
+    name: "日本食品標準成分表（本表）",
+    publisher: "文部科学省",
+    terms: "https://www.mext.go.jp/b_menu/1351168.htm",
+    key: "食品番号",
+    preambleRows: 12,
+    description: "八訂増補2023年の本表を収録します。全体表と食品群別の原本シートを収録し、食品番号で取得できます。",
+    foodWorkbook: /href="([^"]+\.xlsx)">・第2章（データ）/,
+  },
+  "drug-price-list": {
+    url: "https://www.mhlw.go.jp/topics/2026/04/tp20260401-01.html",
+    name: "薬価基準収載品目リスト",
+    publisher: "厚生労働省",
+    terms: "https://www.mhlw.go.jp/chosakuken/index.html",
+    key: "薬価基準収載医薬品コード",
+    preambleRows: 0,
+    description: "現行の薬価基準に収載された内用薬、注射薬、外用薬、歯科用薬剤の品目一覧です。",
+    workbookLinks: [
+      "/topics/2026/04/xls/tp20261215-01_01.xlsx",
+      "/topics/2026/04/xls/tp20261215-01_02.xlsx",
+      "/topics/2026/04/xls/tp20261204-01_03.xlsx",
+      "/topics/2026/04/xls/tp20260401-01_04.xlsx",
+    ],
+  },
+  "municipal-population-households": {
+    url: "https://www.e-stat.go.jp/stat-search/files?layout=dataset&stat_infid=000040479049",
+    name: "市区町村別人口・人口動態・世帯数（総計）",
+    publisher: "総務省",
+    terms: "https://www.e-stat.go.jp/terms-of-use",
+    key: "団体コード",
+    preambleRows: 0,
+    description: "2013年から2026年までの住民基本台帳に基づく人口・人口動態・世帯数の総計です。",
+    populationEditions: [
+      ["000022057229", 4],
+      ["000025711034", 4],
+      ["000030438568", 4],
+      ["000031430150", 4],
+      ["000031598538", 4],
+      ["000031736913", 4],
+      ["000031843908", 4],
+      ["000031971203", 4],
+      ["000040306659", 6],
+      ["000032224636", 6],
+      ["000040306647", 6],
+      ["000040306672", 6],
+      ["000040306653", 6],
+      ["000040479049", 6],
+    ] as const,
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -1350,7 +1400,7 @@ function liquorEditionPages() {
   return liquorEditions ??= loadLiquorEditionPages();
 }
 
-type Input = { url: string; filename: string; path: string; lastModified: string | null };
+type Input = { headerDepth?: number; sourceSha256?: string; url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadCsv(url: string, work: string, i: number, require200 = false): Promise<Input> {
   const path = join(work, `source-${i}.csv`);
@@ -1455,19 +1505,68 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
   };
 }
 
+const foodErrata = {
+  url: "https://www.mext.go.jp/content/20260327-mxt_kagsei-mext-000029402_16.xlsx",
+  version: "2026-03-27",
+  sha256: "fb61037c7f66af0db1fb0729977913a629bc17097bc3ff7bf75217f9110acabb",
+  workbookSha256: "0d5a77077dd6cd91cbc2e6e317b8b218a38728c409eed452f1c10635a0d3099c",
+  differences: [{
+    foodNumber: "11316", field: "備考",
+    workbookValue: "ばらベーコンに含まれている油で調理",
+    correctedValue: "ばらベーコンに含まれている脂で調理",
+  }],
+};
+
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await readOfficial(catalog.url, response => response.text()).catch(error => {
+  const html = "populationEditions" in catalog || "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await readOfficial(catalog.url, response => response.text()).catch(error => {
     throw new Error(`${kind}: could not read official catalog`, { cause: error });
   });
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
+    let officialErrata: typeof foodErrata | undefined;
     const positional = kind === "childcare-facilities";
     if ("officeArchive" in catalog) {
       inputs = [await downloadArchive(catalog.officeArchive, work, 0)];
     } else if (positional) {
       inputs = await downloadChildcare(work);
+    } else if ("populationEditions" in catalog) {
+      inputs = [];
+      for (const [index, [id, headerDepth]] of catalog.populationEditions.entries()) {
+        const url = `https://www.e-stat.go.jp/stat-search/file-download?statInfId=${id}&fileKind=0`;
+        const workbook = await downloadCsv(url, work, index);
+        const path = join(work, `population-${index}.utf8.csv`);
+        await execute("python3", ["src/extract-population-workbook.py", workbook.path, path]);
+        const sourceSha256 = createHash("sha256").update(await readFile(workbook.path)).digest("hex");
+        inputs.push({ ...workbook, path, headerDepth, sourceSha256, filename: `population-${2013 + index}` });
+      }
+    } else if ("foodWorkbook" in catalog) {
+      const link = html.match(catalog.foodWorkbook)?.[1];
+      if (!link) throw new Error("Missing official food composition workbook");
+      const workbook = await downloadCsv(new URL(link, catalog.url).href, work, 0);
+      const sourceSha256 = createHash("sha256").update(await readFile(workbook.path)).digest("hex");
+      if (!html.includes(`href="${new URL(foodErrata.url).pathname}"`)) throw new Error("Official food errata link changed");
+      const errata = await downloadCsv(foodErrata.url, work, 19);
+      const errataHash = createHash("sha256").update(await readFile(errata.path)).digest("hex");
+      if (sourceSha256 !== foodErrata.workbookSha256 || errataHash !== foodErrata.sha256) {
+        throw new Error("Food workbook or official errata edition changed; verify the correction notice before publishing");
+      }
+      officialErrata = foodErrata;
+      inputs = [];
+      for (let sheet = 1; sheet <= 19; sheet++) {
+        const path = join(work, `food-${sheet}.utf8.csv`);
+        const { stdout } = await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path, String(sheet)]);
+        inputs.push({ ...workbook, path, sourceSha256, filename: `${workbook.filename} / ${stdout.trim()}` });
+      }
+    } else if ("workbookLinks" in catalog) {
+      inputs = await Promise.all(catalog.workbookLinks.map(async (link, index) => {
+        if (!html.includes(`href="${link}"`)) throw new Error(`Official workbook link missing: ${link}`);
+        const workbook = await downloadCsv(new URL(link, catalog.url).href, work, index);
+        const path = join(work, `worksheet-${index}.utf8.csv`);
+        await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path]);
+        return { ...workbook, path };
+      }));
     } else if ("workbookLink" in catalog) {
       const link = html.match(catalog.workbookLink)?.[1];
       if (!link) throw new Error(`No workbook link: ${catalog.url}`);
@@ -1655,7 +1754,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       else ranges.push({ path, start, count: 1 });
       classifications.set(key, ranges);
     };
-    for (const { url, filename, path } of inputs) {
+    for (const { url, filename, path, sourceSha256, headerDepth } of inputs) {
       const hash = createHash("sha256");
       const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({
@@ -1681,8 +1780,24 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       const rawTable: string[][] = [];
       const start = rowCount;
       for await (const record of records) {
-        if (preamble.length < catalog.preambleRows) {
+        if (preamble.length < (headerDepth ?? catalog.preambleRows)) {
           preamble.push(record);
+          if (headerDepth && preamble.length === headerDepth) {
+            if (!preamble.some(row => row[0] === catalog.key)) throw new Error("Missing population identifier");
+            let category = "";
+            const categoryRow = preamble[headerDepth - (headerDepth === 4 ? 2 : 3)];
+            columns = uniqueFieldNames(record.map((_, index) => {
+              category = categoryRow[index] || category;
+              return [catalog.key, "都道府県名", "市区町村名"][index]
+                ?? [...new Set([category, ...preamble.slice(1).map(row => row[index])].filter(Boolean))].join("／");
+            }));
+            key = 0;
+          }
+          if ("foodWorkbook" in catalog && preamble.length === catalog.preambleRows) {
+            if (preamble[1]?.[1]?.replace(/\s/g, "") !== catalog.key) throw new Error("Missing official food identifier");
+            columns = uniqueFieldNames(record.map((code, index) => ["食品群", "食品番号", "索引番号", "食品名"][index] ?? code));
+            key = 1;
+          }
           continue;
         }
         if (table) {
@@ -1692,9 +1807,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         if (!columns) {
           columns = record;
           key = columns.indexOf(catalog.key);
-          if (key < 0 || (!positional && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
+          if (key < 0 || (!positional && kind !== "drug-price-list" && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
             throw new Error(`Unexpected CSV header: ${filename}`);
           }
+          if (kind === "drug-price-list") fieldNames = uniqueFieldNames(columns);
           if (positional) {
             fieldNames = uniqueFieldNames(columns);
             classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
@@ -1734,7 +1850,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       }
       if (!columns || (!positional && rowCount === start)) throw new Error(`Empty CSV: ${filename}`);
       const csvSha256 = hash.digest("hex");
-      files.push({ filename, url, preamble, columns, ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
+      files.push({ filename, url, preamble, columns, ...(sourceSha256 ? { sha256: sourceSha256 } : {}), ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
       snapshots.push(path);
       hashes.push(csvSha256);
     }
@@ -1776,6 +1892,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       publisher: catalog.publisher, sourceUrl: catalog.url, terms: catalog.terms, rowCount, lastModified,
       files: descriptions, ...(catalog.key ? { lookupKey: catalog.key } : {}), ...(positional ? { schemas } : {}),
       ...("notice" in catalog ? { notice: catalog.notice } : {}),
+      ...(officialErrata ? { officialErrata } : {}),
     });
     const { stdout } = await execute("python3", [
       "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(pageSize), ...snapshots,
