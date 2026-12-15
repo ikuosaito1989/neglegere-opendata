@@ -1,3 +1,5 @@
+import { createReadStream } from "node:fs";
+import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
@@ -22,6 +24,23 @@ const source = {
 };
 type Archive = { year: number; url: string; sha256: string; format: "GML" | "GeoJSON"; members: string[] };
 const key = "行政区域コード";
+const namespaces = {
+  ksj: "http://nlftp.mlit.go.jp/ksj/schemas/ksj-app",
+  gml: "http://www.opengis.net/gml/3.2",
+  xlink: "http://www.w3.org/1999/xlink",
+};
+function qualifiedName(name: string) {
+  for (const [prefix, uri] of Object.entries(namespaces)) {
+    if (name.startsWith(`{${uri}}`)) return prefix + ":" + name.slice(uri.length + 2);
+  }
+  return name;
+}
+type GmlNode = { name: string; text: string | null; attributes: Record<string, string>; children: GmlNode[] };
+function compactNames(node: GmlNode) {
+  node.name = qualifiedName(node.name);
+  node.attributes = Object.fromEntries(Object.entries(node.attributes).map(([name, value]) => [qualifiedName(name), value]));
+  node.children.forEach(compactNames);
+}
 
 export async function buildLandPrice(out: string, archiveDirectory: string, sample = false) {
   const entries = JSON.parse(await readFile(join(archiveDirectory, "manifest.json"), "utf8")) as Archive[];
@@ -29,6 +48,11 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
     const { stdout } = await run("python3", ["-c",
       "import json,runpy,sys; from pathlib import Path; m=runpy.run_path('src/l01-archives.py'); print(json.dumps(list(m['inventory'](Path(sys.argv[1]).read_text(encoding='utf-8')))))",
       join(archiveDirectory, "catalog.html")]);
+    const pinned = JSON.parse(await readFile("data/l01/source-manifest.json", "utf8")) as Archive[];
+    if (JSON.stringify(entries.map(({ url, sha256 }) => [url, sha256])) !==
+        JSON.stringify(pinned.map(({ url, sha256 }) => [url, sha256]))) {
+      throw new Error("L01 inputs do not match the pinned official ZIP digests");
+    }
     const expected = JSON.parse(stdout).map(([year, , url]: [number, string, string]) => [year, url]);
     if (JSON.stringify(entries.map(({ year, url }) => [year, url])) !== JSON.stringify(expected)) {
       throw new Error("L01 requires the complete ordered official archive inventory");
@@ -36,7 +60,7 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
   }
   const staging = join(out, "v1", kind);
   await mkdir(staging, { recursive: true });
-  const parts = [];
+  const parts: { path: string; start: number; count: number }[] = [];
   const geoLayers = [];
   const files = [];
   let rowCount = 0;
@@ -60,7 +84,21 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
     files.push({ ...entry, filename, terms: entry.year >= 2019 ? source.terms : official + "/ksj/other/agreement_02.html" });
     for (const member of entry.members) {
       const id: number = geoLayers.length + 1;
-      let rows: object[];
+      let count = 0;
+      let batch: object[] = [];
+      async function flush() {
+        if (!batch.length) return;
+        const file = `v1/${kind}/part-${parts.length + 1}.json.gz`;
+        await writeFile(join(out, file), await compress(JSON.stringify(batch), { level: 1 }));
+        parts.push({ path: "/" + file, start: 0, count: batch.length });
+        batch = [];
+      }
+      async function add(code: unknown, feature: object) {
+        if (typeof code !== "string" || !/^\d{5}$/.test(code)) throw new Error(`Invalid official administrative code: ${member}`);
+        batch.push({ layer: id, [key]: code, feature });
+        count++;
+        if (batch.length === 500) await flush();
+      }
       let collection: object | undefined;
       let columns: string[];
       if (entry.format === "GeoJSON") {
@@ -71,35 +109,32 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
         columns = [...new Set<string>(features.flatMap((f: { properties: object }) => Object.keys(f.properties)))];
         // The official GeoJSON layout changed twice. Keep all original properties.
         const codeField = entry.year >= 2024 ? "L01_001" : entry.year >= 2022 ? "L01_022" : "L01_021";
-        rows = features.map((feature: { properties: Record<string, unknown> }) => ({
-          layer: id, [key]: feature.properties[codeField], feature,
-        }));
+        for (const feature of features) await add(feature.properties[codeField], feature);
       } else {
-        await run("python3", ["src/l01-gml.py", path, member, intermediate]);
-        const original = JSON.parse(await readFile(intermediate, "utf8"));
-        await unlink(intermediate);
+        await run("python3", ["src/l01-gml.py", path, member, intermediate, "--lines"]);
         columns = ["feature", "position", "coordinates", "srsName"];
-        rows = original.map((feature: { feature: { children: { name: string; text: string }[] } }) => ({
-          layer: id, [key]: feature.feature.children.find(child => /}(administrativeAreaCode|aac)$/.test(child.name))?.text, feature,
-        }));
+        try {
+          const lines = createInterface({ input: createReadStream(intermediate), crlfDelay: Infinity });
+          for await (const line of lines) {
+            const feature = JSON.parse(line) as { feature: GmlNode; position: GmlNode };
+            const code = feature.feature.children.find(child => /}(administrativeAreaCode|aac)$/.test(child.name))?.text;
+            compactNames(feature.feature);
+            compactNames(feature.position);
+            await add(code, feature);
+          }
+        } finally {
+          await unlink(intermediate);
+        }
       }
-      for (const row of rows as Record<string, unknown>[]) {
-        if (typeof row[key] !== "string" || !/^\d{5}$/.test(row[key] as string)) throw new Error(`Invalid official administrative code: ${member}`);
-      }
-      const count = rows.length;
+      await flush();
       geoLayers.push({ id, file: filename, member, year: entry.year, format: entry.format, collection, columns, count, start: rowCount });
       rowCount += count;
-      for (let start = 0; start < count; start += 500) {
-        const batch = rows.slice(start, start + 500);
-        const file: string = `v1/${kind}/part-${parts.length + 1}.json.gz`;
-        await writeFile(join(out, file), await compress(JSON.stringify(batch), { level: 1 }));
-        parts.push({ path: "/" + file, start: 0, count: batch.length });
-      }
+      console.log(`L01 ${geoLayers.length}: ${filename} / ${member}, ${count} rows (${rowCount} cumulative)`);
     }
   }
   if (!rowCount) throw new Error("L01 has no records");
   await writeFile(join(out, "v1", kind + ".json"), JSON.stringify({ rowCount, parts }));
-  await writeFile(join(staging, "metadata.json"), JSON.stringify({ ...source, rowCount, geoLayers, files,
+  await writeFile(join(staging, "metadata.json"), JSON.stringify({ ...source, rowCount, geoLayers, files, gmlNamespaces: namespaces,
     lookupKey: key, lookupDescription: "原本の5桁の行政区域コード。旧GMLの行政区域コード、2018–2021年GeoJSONのL01_021、2022–2023年のL01_022、2024年以降のL01_001に対応します。" }));
   return { kind, source, hash: createHash("sha256").update(JSON.stringify(entries.map(e => e.sha256))).digest("hex") };
 }

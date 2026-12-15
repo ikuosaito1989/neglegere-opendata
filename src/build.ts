@@ -19,6 +19,9 @@ if (process.env.BUILD_PROFILE && !["cloudflare", "self-hosted"].includes(process
   throw new Error("Unknown BUILD_PROFILE: " + process.env.BUILD_PROFILE);
 }
 
+const l01SourceDirectory = process.env.L01_SOURCE_DIR;
+if (!l01SourceDirectory) throw new Error("L01_SOURCE_DIR is required; run scripts/stage-l01-inputs.py first");
+
 await rm(out, { recursive: true, force: true });
 await rm(out + "-details", { recursive: true, force: true });
 const [prefSource, prefPositionSource, citySource, cityPositionSource, townSource] = await Promise.all([
@@ -42,7 +45,7 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 }
 
 const geoSources = await buildGeoJsonData(out);
-const landPriceSources = process.env.L01_SOURCE_DIR ? [await buildLandPrice(out, process.env.L01_SOURCE_DIR)] : [];
+const landPriceSources = [await buildLandPrice(out, l01SourceDirectory)];
 const geographicSources = [...geoSources, ...landPriceSources];
 const catalogSources = await Promise.all([
   buildCatalogData(out, "leading-business-cycle-series"),
@@ -620,17 +623,21 @@ for (const dataset of portalDatasets) {
   let hasSingleFile = !dedicated && await publishStaticDataset(
     out, dataset.slug, origin, maxStaticAssetBytes(), undefined,
     dataset.slug in registryMetadataSources ? "lg_code" : undefined,
-    dataset.slug === "land-price-points" && process.env.L01_SOURCE_DIR
-      ? () => verifyLandPrice(out, process.env.L01_SOURCE_DIR!)
+    dataset.slug === "land-price-points"
+      ? () => verifyLandPrice(out, l01SourceDirectory)
       : isGeoJson ? () => verifyGeoJsonData(out, dataset.slug) : undefined,
   );
   const metadataPath = `v1/${dataset.slug}/metadata`;
   let detail;
   let fields: string[] = [];
   let table = false;
+  let officialErrata: { url: string; version: string; sha256: string; differences: {
+    foodNumber: string; field: string; workbookValue: string; correctedValue: string;
+  }[] } | undefined;
   if (!dedicated) {
     const metadata = JSON.parse(await readFile(join(out, "v1-static", dataset.slug, "metadata"), "utf8"));
     detail = metadata.detail;
+    officialErrata = metadata.officialErrata;
     const sources = metadata.files ?? [];
     table = sources.some((source: { headerRows?: number[] }) => source.headerRows);
     fields = [...new Set<string>(sources.flatMap((source: { fieldNames?: string[] }) => source.fieldNames ?? []))];
@@ -651,6 +658,11 @@ for (const dataset of portalDatasets) {
     <p class="intro">${dataset.description}</p>
     <p>出典 <a data-official-source href="${dataset.source.url}">${dataset.source.publisher} ${dataset.source.name}</a> · <a href="${dataset.source.terms}">利用規約</a>${"license" in dataset.source ? ` · 利用条件 ${dataset.source.license}` : ""}</p>
     ${notice ? `<p>${notice}</p>` : ""}
+    ${officialErrata ? `<section><h2>公式正誤表</h2>
+      <p><a href="${officialErrata.url}">${officialErrata.version}付の正誤表</a> · SHA-256 <code>${officialErrata.sha256}</code></p>
+      <p>全件JSONは取得した公式Excelのセル値を保持しています。</p>
+      <ul>${officialErrata.differences.map(item => `<li>食品番号 ${item.foodNumber}（${item.field}）<br>公式Excel「${item.workbookValue}」<br>公式正誤表「${item.correctedValue}」</li>`).join("")}</ul>
+    </section>` : ""}
     <p><a href="${dedicated ? origin : ""}/v1/${dataset.slug}/metadata">出典・更新情報・全件 JSON</a> · <a href="openapi">OpenAPI JSON</a> · <a href="/verification/#${dataset.slug}">データの検証結果</a></p>
     <p><a href="/api-guide/#metadata">メタデータの読み方</a> · <a href="${dataset.source.url}">原本の配布ページ</a> · <a href="#swagger-ui">Swaggerで試す</a></p>
     <div id="swagger-ui"></div>

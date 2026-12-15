@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-open-data-${{ github.ref }}
+  group: ci-check-open-data-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,6 +36,8 @@ jobs:
           echo "$RUNNER_TEMP/open-data-python/bin" >> "$GITHUB_PATH"
       - run: npm run check
       - run: npm test
+      - uses: ./.github/actions/stage-l01
+        if: matrix.build == 'build'
       - run: npm run ${{ matrix.build }}
         env:
           ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ matrix.build == 'build' && '1' || '0' }}

@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: ./.github/actions/stage-l01
+        if: matrix.target == 'build'
       - run: npm ci
       - name: Install spreadsheet readers
         run: |

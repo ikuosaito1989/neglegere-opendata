@@ -22,6 +22,19 @@ def published():
         yield from batch
 
 
+def expand_names(node):
+    namespaces = m["gmlNamespaces"]
+
+    def expand(name):
+        prefix, sep, local = name.partition(":")
+        return "{" + namespaces[prefix] + "}" + local if sep and prefix in namespaces else name
+
+    node["name"] = expand(node["name"])
+    node["attributes"] = {expand(name): value for name, value in node["attributes"].items()}
+    for child in node["children"]:
+        expand_names(child)
+
+
 def source():
     by_file = {file["filename"]: file for file in m["files"]}
     checked = set()
@@ -57,7 +70,11 @@ def source():
 
 missing = object()
 count = 0
+gml_layers = {layer["id"] for layer in m["geoLayers"] if layer["format"] == "GML"}
 for count, (expected, actual) in enumerate(zip_longest(source(), published(), fillvalue=missing), 1):
+    if actual is not missing and actual["layer"] in gml_layers:
+        expand_names(actual["feature"]["feature"])
+        expand_names(actual["feature"]["position"])
     if expected != actual:
         raise ValueError(f"Official L01 record differs at row {count}")
 if count != m["rowCount"]:

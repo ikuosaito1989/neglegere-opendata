@@ -1505,6 +1505,18 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
   };
 }
 
+const foodErrata = {
+  url: "https://www.mext.go.jp/content/20260327-mxt_kagsei-mext-000029402_16.xlsx",
+  version: "2026-03-27",
+  sha256: "fb61037c7f66af0db1fb0729977913a629bc17097bc3ff7bf75217f9110acabb",
+  workbookSha256: "0d5a77077dd6cd91cbc2e6e317b8b218a38728c409eed452f1c10635a0d3099c",
+  differences: [{
+    foodNumber: "11316", field: "備考",
+    workbookValue: "ばらベーコンに含まれている油で調理",
+    correctedValue: "ばらベーコンに含まれている脂で調理",
+  }],
+};
+
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
   const html = "populationEditions" in catalog || "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await readOfficial(catalog.url, response => response.text()).catch(error => {
@@ -1513,6 +1525,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
+    let officialErrata: typeof foodErrata | undefined;
     const positional = kind === "childcare-facilities";
     if ("officeArchive" in catalog) {
       inputs = [await downloadArchive(catalog.officeArchive, work, 0)];
@@ -1533,6 +1546,13 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       if (!link) throw new Error("Missing official food composition workbook");
       const workbook = await downloadCsv(new URL(link, catalog.url).href, work, 0);
       const sourceSha256 = createHash("sha256").update(await readFile(workbook.path)).digest("hex");
+      if (!html.includes(`href="${new URL(foodErrata.url).pathname}"`)) throw new Error("Official food errata link changed");
+      const errata = await downloadCsv(foodErrata.url, work, 19);
+      const errataHash = createHash("sha256").update(await readFile(errata.path)).digest("hex");
+      if (sourceSha256 !== foodErrata.workbookSha256 || errataHash !== foodErrata.sha256) {
+        throw new Error("Food workbook or official errata edition changed; verify the correction notice before publishing");
+      }
+      officialErrata = foodErrata;
       inputs = [];
       for (let sheet = 1; sheet <= 19; sheet++) {
         const path = join(work, `food-${sheet}.utf8.csv`);
@@ -1872,6 +1892,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       publisher: catalog.publisher, sourceUrl: catalog.url, terms: catalog.terms, rowCount, lastModified,
       files: descriptions, ...(catalog.key ? { lookupKey: catalog.key } : {}), ...(positional ? { schemas } : {}),
       ...("notice" in catalog ? { notice: catalog.notice } : {}),
+      ...(officialErrata ? { officialErrata } : {}),
     });
     const { stdout } = await execute("python3", [
       "src/verify-catalog.py", "verify", out, kind, catalog.key, String(catalog.preambleRows), String(pageSize), ...snapshots,

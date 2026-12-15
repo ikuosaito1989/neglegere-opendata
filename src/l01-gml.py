@@ -117,13 +117,18 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("member")
     parser.add_argument("output")
+    parser.add_argument("--lines", action="store_true")
     args = parser.parse_args()
     with ZipFile(args.archive) as archive:
         raw = archive.read(args.member)
     rows = convert(raw)
     verify(raw, rows)
     with open(args.output, "w", encoding="utf-8") as stream:
-        json.dump(rows, stream, ensure_ascii=False, separators=(",", ":"))
+        if args.lines:
+            for row in rows:
+                stream.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+        else:
+            json.dump(rows, stream, ensure_ascii=False, separators=(",", ":"))
     print(f"Verified {len(rows)} GML features: {args.member}")
 
 
