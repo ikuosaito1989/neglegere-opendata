@@ -1,6 +1,7 @@
 """Compare catalog API pages and identifier indexes with the original CSV files."""
 
 import csv
+import hashlib
 import json
 import shutil
 import sys
@@ -51,7 +52,8 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     metadata = read(f"{prefix}/metadata.json")
     positional = dataset == "childcare-facilities"
     table = not key
-    cp932 = table or positional or dataset in (
+    office = dataset == "business-office-postcodes"
+    cp932 = office or table or positional or dataset in (
         "pollution-compensation-certified-patients", "renewable-energy-potential", "municipal-renewable-energy", "hands-free-travel-counters", "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
@@ -91,7 +93,11 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
             records = (row for row in csv.reader(original, strict=True) if table or row)
             if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
-            columns = [] if table else next(records)
+            if office and hashlib.sha256(Path(source).read_bytes()).hexdigest() != file["csvSha256"]:
+                raise ValueError("Office CSV checksum differs")
+            columns = [] if table else file["columns"] if office else next(records)
+            if office and (len(columns) != 13 or columns[7] != key):
+                raise ValueError("Office CSV schema or identifier position differs")
             expected_columns = schemas[file["schema"]] if positional else file["columns"]
             if columns != expected_columns or (positional and file["id"] != file_id):
                 raise ValueError("CSV header differs")
