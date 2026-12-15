@@ -139,7 +139,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                         classifications.setdefault(key_string, []).append(count)
                 # JavaScript serializes integer-like keys before other object keys.
                 # The metadata above verifies the original header order separately.
-                elif actual != dict(zip(columns, values, strict=True)):
+                elif actual != dict(zip(file.get("fieldNames", columns), values, strict=True)):
                     raise ValueError(f"{path}: row {count + 1} differs from {source}")
                 code = values[key_index] if key_index is not None else ""
                 if key_index is not None:
