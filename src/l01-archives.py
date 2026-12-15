@@ -66,7 +66,15 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--catalog", type=Path, help="Previously downloaded official HTML")
     parser.add_argument("--inspect-local", action="store_true", help="Inspect staged ZIPs without network access")
+    parser.add_argument("--staging-checkpoint", type=Path,
+                        help="Prior staging receipts; does not replace ZIPs for a publication build")
     args = parser.parse_args()
+    checkpoint = {}
+    if args.staging_checkpoint:
+        for record in json.loads(args.staging_checkpoint.read_text(encoding="utf-8")):
+            if record.get("verification") != "matched" or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"]):
+                raise ValueError("Invalid staging receipt")
+            checkpoint[record["url"]] = record
     args.directory.mkdir(parents=True, exist_ok=True)
     catalog = args.catalog or args.directory / "catalog.html"
     if not args.catalog and not args.inspect_local:
@@ -87,10 +95,22 @@ def main():
     for index, (year, prefecture, url) in enumerate(archives, 1):
         path = args.directory / url.rsplit("/", 1)[1]
         if not path.exists():
+            if not args.inspect_local and url in checkpoint:
+                result.append({**checkpoint[url], "verification": "matched-in-prior-staging"})
+                continue
             if args.inspect_local:
                 raise FileNotFoundError(path)
             print(f"{year} {prefecture or 'nationwide'}: {url}", flush=True)
-            fetch(url, path)
+            try:
+                fetch(url, path)
+            except subprocess.CalledProcessError as error:
+                entry = dict(year=year, prefecture=prefecture, url=url,
+                             verification="unavailable", error=f"curl exit {error.returncode}")
+                result.append(entry)
+                with progress.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(entry) + "\n")
+                time.sleep(15)
+                continue
             time.sleep(1)
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -120,6 +140,8 @@ def main():
         print(f"{index}/{len(archives)} {path.name}: {entry['verification']}", flush=True)
     output = args.directory / "manifest.json"
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if any(item["verification"] not in {"matched", "matched-in-prior-staging"} for item in result):
+        raise SystemExit("Not all archives were independently verified; see manifest.json")
 
 
 if __name__ == "__main__":
