@@ -6,6 +6,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -1307,16 +1308,39 @@ async function checkedFetch(url: string, require200 = false) {
   return response;
 }
 
+// The e-Stat product CSV export can stall while generating the full table.
+// Retry that same export once, including a timeout while reading its body.
+async function readOfficial<T>(url: string, read: (response: Response) => Promise<T>, require200 = false): Promise<T> {
+  const source = new URL(url);
+  const retries = source.origin === "https://www.e-stat.go.jp"
+    && source.pathname === "/term/download" && source.searchParams.get("bKbn") === "30" ? 1 : 0;
+  for (let attempt = 0; ; attempt++) {
+    const started = performance.now();
+    try {
+      return await read(await checkedFetch(url, require200));
+    } catch (error) {
+      if (error instanceof OfficialDownloadError) throw error;
+      const elapsed = Math.round(performance.now() - started);
+      const name = error instanceof Error ? error.name : "UnknownError";
+      if (name !== "TimeoutError" || attempt >= retries) {
+        throw new Error(`Official download failed: ${url} (${name}, ${elapsed} ms)`, { cause: error });
+      }
+      console.warn(`Retrying official download: ${url} (${name}, ${elapsed} ms)`);
+      await delay(1_000);
+    }
+  }
+}
+
 async function loadLiquorEditionPages() {
-  const archive = await (await checkedFetch(liquorTaxSource.url, true)).text();
+  const archive = await readOfficial(liquorTaxSource.url, response => response.text(), true);
   const editions = [...new Set(Array.from(archive.matchAll(
     /href="(\/taxes\/sake\/shiori-gaikyo\/shiori\/\d{4}\/[^"]+\.htm)"/gi),
     match => match[1]))].sort();
   const pages: { editionUrl: URL; html: string }[] = [];
   for (const edition of editions) {
     const editionUrl = new URL(edition, liquorTaxSource.url);
-    const response = await checkedFetch(editionUrl.href, true);
-    pages.push({ editionUrl, html: new TextDecoder("shift_jis").decode(await response.arrayBuffer()) });
+    const bytes = await readOfficial(editionUrl.href, response => response.arrayBuffer(), true);
+    pages.push({ editionUrl, html: new TextDecoder("shift_jis").decode(bytes) });
   }
   return pages;
 }
@@ -1329,12 +1353,13 @@ function liquorEditionPages() {
 type Input = { url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadCsv(url: string, work: string, i: number, require200 = false): Promise<Input> {
-  const response = await checkedFetch(url, require200);
-  if (!response.body) throw new Error(`Empty download: ${url}`);
   const path = join(work, `source-${i}.csv`);
-  await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path));
-  const filename = new URL(url).pathname.split("/").at(-1)!;
-  return { url, filename, path, lastModified: response.headers.get("last-modified") };
+  return readOfficial(url, async response => {
+    if (!response.body) throw new Error("Empty download");
+    await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), createWriteStream(path));
+    const filename = new URL(url).pathname.split("/").at(-1)!;
+    return { url, filename, path, lastModified: response.headers.get("last-modified") };
+  }, require200);
 }
 
 async function downloadArchive(url: string, work: string, i: number): Promise<Input> {
@@ -1432,7 +1457,9 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await readOfficial(catalog.url, response => response.text()).catch(error => {
+    throw new Error(`${kind}: could not read official catalog`, { cause: error });
+  });
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
@@ -1765,7 +1792,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         error.url.startsWith("https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/")) {
       return await reusePublishedLiquor(out, kind, error.status);
     }
-    throw error;
+    throw new Error(`${kind}: catalog build failed`, { cause: error });
   } finally {
     await rm(work, { recursive: true, force: true });
   }
