@@ -509,7 +509,7 @@ for (const dataset of portalDatasets) {
 const verification = JSON.parse(await readFile("site/verification.json", "utf8")) as {
   verifiedAt: string;
   buildHash: string;
-  tables: { slug: string; sourceUrl: string; csvSha256: string; rowCount: number; httpPageRequests: number; verifiedAt?: string; buildHash?: string }[];
+  tables: { slug: string; sourceUrl: string; csvSha256?: string; sourceFiles?: { url: string; sha256: string; filename?: string }[]; publicationCommit?: string; publicationRunUrl?: string; rowCount: number; httpPageRequests: number; verifiedAt?: string; buildHash?: string }[];
   geojson?: { slug: string; sourceFiles: { url: string; sha256: string }[]; rowCount: number; layerCount: number; verifiedAt: string; buildHash: string; publicationCommit: string; publicationRunUrl: string }[];
 };
 const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -521,12 +521,18 @@ const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !
   const metadataUrl = `${delegate ? publicDataOrigin() : ""}/v1/${dataset.slug}/metadata`;
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
-  const sourceHash = record && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
-  const csvUrl = built && record
-    ? (JSON.parse(await readFile(join(out, "v1", dataset.slug, "metadata.json"), "utf8")) as { files: { url: string }[] })
-        .files.find(file => file.url === record.sourceUrl)?.url
-    : undefined;
-  const current = !!record && !!built && record.sourceUrl === csvUrl && sourceHash === built.hash;
+  const sourceHash = record?.csvSha256 && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
+  const sourceFiles = built && record
+    ? (JSON.parse(await readFile(join(out, "v1", dataset.slug, "metadata.json"), "utf8")) as {
+        files: { url: string; sha256?: string; filename?: string }[];
+      }).files
+    : [];
+  const recordedFiles = record?.sourceFiles;
+  const sourcesMatch = !!recordedFiles && recordedFiles.length === sourceFiles.length
+    && recordedFiles.every((file, index) => file.url === sourceFiles[index].url
+      && file.sha256 === sourceFiles[index].sha256 && file.filename === sourceFiles[index].filename);
+  const current = recordedFiles ? sourcesMatch : !!record && !!built && sourceHash === built.hash
+    && sourceFiles.some(file => file.url === record.sourceUrl);
   const index = delegate ? null : JSON.parse(await readFile(join(out, legacyIndexPath), "utf8"));
   const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
   const verifiedAt = new Date(record?.verifiedAt ?? verification.verifiedAt);
@@ -590,9 +596,11 @@ await save("verification/index.html", page(
       <p><strong>本番APIからの全件取得・照合</strong> ${record
         ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
         : "公開記録なし"}</p>
-      ${record ? `<p>${current ? "検証時と現在の公開版で原本CSVのSHA-256が一致" : "過去の公開版の検証記録です。"}</p>` : ""}
-      <p><a href="${indexPath}">全件JSONの取得先</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した公式CSV</a>` : ""}</p>
-      ${record ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
+      ${record ? `<p>${current ? "検証時と現在の公開版で原本のSHA-256が一致" : "記録が対象とする公開版は検証時のものです。"}</p>` : ""}
+      <p><a href="${indexPath}">全件JSONの取得先</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した原本の配布元</a>` : ""}</p>
+      ${record?.sourceFiles ? `<details><summary>検証時の公式原本と SHA-256</summary><ul>${record.sourceFiles.map(file => `<li><a href="${file.url}">${file.filename ?? file.url}</a><br><code>${file.sha256}</code></li>`).join("")}</ul></details>`
+        : record?.csvSha256 ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
+      ${record?.publicationRunUrl ? `<p>検証した公開ビルド <code>${record.buildHash}</code> · コミット <code>${record.publicationCommit}</code> · <a href="${record.publicationRunUrl}">デプロイ実行</a></p>` : ""}
     </li>`).join("\n")}
   </ul>`));
 await json("verification/coverage", [...verificationEntries.map(({ dataset, indexPath, rowCount, record, current, retainedPublication }) => ({
