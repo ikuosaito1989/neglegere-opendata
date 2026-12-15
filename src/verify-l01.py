@@ -1,0 +1,62 @@
+"""Independently compare all final L01 records in metadata order."""
+import hashlib
+import json
+import runpy
+import sys
+from decimal import Decimal
+from itertools import zip_longest
+from pathlib import Path
+from zipfile import ZipFile
+
+archives, target = map(Path, sys.argv[1:])
+m = json.loads((target / "metadata").read_text(), parse_float=Decimal)
+legacy = runpy.run_path("src/l01-gml.py")
+
+
+def published():
+    for index, part in enumerate(m["jsonFiles"], 1):
+        path = target / "all" if m.get("allRowsUrl") else target / "files" / str(index)
+        batch = json.loads(path.read_text(), parse_float=Decimal)
+        if len(batch) != part["rowCount"]:
+            raise ValueError(f"Invalid part count: {path}")
+        yield from batch
+
+
+def source():
+    by_file = {file["filename"]: file for file in m["files"]}
+    checked = set()
+    for layer in m["geoLayers"]:
+        filename = layer["file"]
+        path = archives / filename
+        if filename not in checked:
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != by_file[filename]["sha256"]:
+                    raise ValueError(f"Original changed: {filename}")
+            checked.add(filename)
+        with ZipFile(path) as archive:
+            raw = archive.read(layer["member"])
+        if layer["format"] == "GeoJSON":
+            collection = json.loads(raw, parse_float=Decimal)
+            rows = collection.pop("features")
+            if collection != layer["collection"]:
+                raise ValueError("GeoJSON collection metadata differs")
+            code = lambda row: row["properties"]["L01_001"]
+        else:
+            rows = legacy["convert"](raw)
+            legacy["verify"](raw, rows)
+            code = lambda row: next(c["text"] for c in row["feature"]["children"]
+                                    if c["name"].endswith("}administrativeAreaCode"))
+        if len(rows) != layer["count"]:
+            raise ValueError("Official layer count differs")
+        for row in rows:
+            yield {"layer": layer["id"], "行政区域コード": code(row), "feature": row}
+
+
+missing = object()
+count = 0
+for count, (expected, actual) in enumerate(zip_longest(source(), published(), fillvalue=missing), 1):
+    if expected != actual:
+        raise ValueError(f"Official L01 record differs at row {count}")
+if count != m["rowCount"]:
+    raise ValueError("Total L01 row count differs")
+print(f"Verified {count:,} L01 features across {len(m['geoLayers'])} layers")

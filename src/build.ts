@@ -1,3 +1,4 @@
+import { buildLandPrice, verifyLandPrice } from "./l01-data.ts";
 import { socialMetadata } from "./social-metadata.ts";
 import { buildGeoJsonData, verifyGeoJsonData } from "./geojson-data.ts";
 import { buildCatalogData } from "./catalog-data.ts";
@@ -41,6 +42,8 @@ if (process.env.ENABLE_CORPORATIONS !== "0") {
 }
 
 const geoSources = await buildGeoJsonData(out);
+const landPriceSources = process.env.L01_SOURCE_DIR ? [await buildLandPrice(out, process.env.L01_SOURCE_DIR)] : [];
+const geographicSources = [...geoSources, ...landPriceSources];
 const catalogSources = await Promise.all([
   buildCatalogData(out, "leading-business-cycle-series"),
   buildCatalogData(out, "coincident-business-cycle-series"),
@@ -272,7 +275,7 @@ const businessDatasets = businessSources.map(({ kind, source }) => ({
   description: "国税庁の法人番号公表データを全件取得できます。",
   source,
 }));
-const catalogDatasets = [...catalogSources, ...geoSources].map(({ kind, source }) => ({
+const catalogDatasets = [...catalogSources, ...geographicSources].map(({ kind, source }) => ({
   slug: kind, title: source.name + " API", description: source.description, source,
 }));
 
@@ -509,7 +512,7 @@ const verification = JSON.parse(await readFile("site/verification.json", "utf8")
 const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
 });
-const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !geoSources.some(source => source.kind === dataset.slug)).map(async dataset => {
+const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !geographicSources.some(source => source.kind === dataset.slug)).map(async dataset => {
   const delegate = "binding" in dataset;
   const legacyIndexPath = dataset.slug === "cities" ? "v1/source/cities.json" : `v1/${dataset.slug}.json`;
   const metadataUrl = `${delegate ? publicDataOrigin() : ""}/v1/${dataset.slug}/metadata`;
@@ -527,7 +530,7 @@ const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !
   const verifiedDate = verificationDateFormat.format(verifiedAt);
   return { dataset, retainedPublication: built && "retainedPublication" in built ? built.retainedPublication : undefined, indexPath: metadataUrl, delegate, rowCount, record, current, verifiedAt, verifiedDate };
 }));
-const geoVerificationEntries = await Promise.all(geoSources.map(async built => {
+const geoVerificationEntries = await Promise.all(geographicSources.map(async built => {
   const metadataPath = `v1/${built.kind}/metadata`;
   const metadata = JSON.parse(await readFile(join(out, `${metadataPath}.json`), "utf8")) as {
     rowCount: number;
@@ -613,11 +616,13 @@ for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
   const origin = publicDataOrigin();
   const base = "apis/" + dataset.slug;
-  const isGeoJson = geoSources.some(source => source.kind === dataset.slug);
+  const isGeoJson = geographicSources.some(source => source.kind === dataset.slug);
   let hasSingleFile = !dedicated && await publishStaticDataset(
     out, dataset.slug, origin, maxStaticAssetBytes(), undefined,
     dataset.slug in registryMetadataSources ? "lg_code" : undefined,
-    isGeoJson ? () => verifyGeoJsonData(out, dataset.slug) : undefined,
+    dataset.slug === "land-price-points" && process.env.L01_SOURCE_DIR
+      ? () => verifyLandPrice(out, process.env.L01_SOURCE_DIR!)
+      : isGeoJson ? () => verifyGeoJsonData(out, dataset.slug) : undefined,
   );
   const metadataPath = `v1/${dataset.slug}/metadata`;
   let detail;
@@ -697,7 +702,7 @@ await json("v1/metadata.json", {
   license: "PDL 1.0",
   processedBy: "neglegere",
   processing: "JSON はデジタル庁の元データの列名と値を保持し、全行を原本順で静的配信する。",
-  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geoSources].map(dataset => dataset.source)],
+  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geographicSources].map(dataset => dataset.source)],
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
@@ -708,7 +713,7 @@ await json("v1/metadata.json", {
       ...blockSource.hashes,
       ...blockPositionSource.hashes,
       ...businessSources.map(dataset => dataset.hash),
-      ...[...catalogSources, ...geoSources].map(dataset => dataset.hash),
+      ...[...catalogSources, ...geographicSources].map(dataset => dataset.hash),
     ]))
     .digest("hex"),
 });
@@ -720,4 +725,15 @@ await json("v1/metadata", {
   generatedAt,
 });
 await validateStaticAssets(out);
+if (landPriceSources.length && !selfHosted) {
+  const directory = out + "-details";
+  const folders = await readdir(directory, { withFileTypes: true });
+  let plannedRoutes = 0;
+  for (const folder of folders.filter(entry => entry.isDirectory())) {
+    const shards = JSON.parse(await readFile(join(directory, folder.name, "shards.json"), "utf8")) as { prefixes: string[] }[];
+    plannedRoutes += shards.reduce((sum, shard) => sum + shard.prefixes.length, 0);
+  }
+  if (plannedRoutes > 1_000) throw new Error(`Static detail route limit exceeded: ${plannedRoutes}`);
+  console.log(`Measured ${plannedRoutes} generated detail routes; deploy preflight checks remaining zone capacity.`);
+}
 console.log("Built " + prefSource.rows.length + " prefectures, " + prefPositionSource.rows.length + " prefecture positions, " + citySource.rows.length + " municipalities, " + townSource.rowCount + " towns, " + townFullsetSource.rowCount + " fullset rows, " + townPositionSource.rowCount + " town position rows, " + cityPositionSource.rows.length + " city positions, " + postalSource.rowCount + " postal rows, " + blockSource.rowCount + " block rows, " + blockPositionSource.rowCount + " block position rows (" + hash + ")");

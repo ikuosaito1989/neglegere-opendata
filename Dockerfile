@@ -7,6 +7,7 @@ COPY . .
 RUN python3 -m venv /opt/open-data-python && /opt/open-data-python/bin/python -m pip install -r requirements-population.txt
 ENV PATH="/opt/open-data-python/bin:${PATH}"
 ARG ENABLE_CORPORATIONS=1
+ARG L01_SOURCE_DIR=
 RUN npm run check && npm test && sh docker/build-static.sh
 
 FROM debian:bookworm-slim
