@@ -508,6 +508,21 @@
       "httpPageRequests": 1,
       "buildHash": "c9e2cde18701690f9e9b6dd7773f898cb8c66e7d3cd68a4be6c7edca812832d8",
       "verifiedAt": "2026-12-14T09:14:14+00:00"
+    },
+    {
+      "slug": "business-office-postcodes",
+      "sourceUrl": "https://www.post.japanpost.jp/service/search/zipcode/download/office/zip/jigyosyo.zip",
+      "csvSha256": "2bfca9d8ce4089cc1418c3c23317f39c429415fdcd56b6039ade0de42e9014e5",
+      "archiveSha256": "cf2c6dbd0ed3248ece66f91f9e47489e6c2610d608cb664dabff1a301c8dd138",
+      "rowCount": 22408,
+      "httpPageRequests": 1,
+      "verifiedAt": "2026-12-15T09:03:13+00:00",
+      "buildHash": "550b81042326b9cedd01acf987cbd0dbf1c68a5dde40dd1c2bc4cd98e0003809",
+      "detailExample": "0608797",
+      "detailRowCount": 4,
+      "publicationCommit": "350ebd9ad20aebddb6e55368039d49dff5719bbd",
+      "publicationRunUrl": "https://github.com/ikuosaito1989/neglegere-opendata/actions/runs/49488566614",
+      "columnCount": 13
     }
   ],
   "geojson": [
