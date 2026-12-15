@@ -3,10 +3,12 @@ import { execFile } from "node:child_process";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { unzipSync } from "fflate";
 import { parseExactJson } from "./static-data.ts";
 
 const run = promisify(execFile);
+const compress = promisify(gzip);
 const kind = "land-price-points";
 const official = "https://nlftp.mlit.go.jp";
 const source = {
@@ -67,14 +69,18 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
         const { features, ...rest } = parsed;
         collection = rest;
         columns = [...new Set<string>(features.flatMap((f: { properties: object }) => Object.keys(f.properties)))];
-        rows = features.map((feature: { properties: { L01_001: string } }) => ({ layer: id, [key]: feature.properties.L01_001, feature }));
+        // The official GeoJSON layout changed twice. Keep all original properties.
+        const codeField = entry.year >= 2024 ? "L01_001" : entry.year >= 2022 ? "L01_022" : "L01_021";
+        rows = features.map((feature: { properties: Record<string, unknown> }) => ({
+          layer: id, [key]: feature.properties[codeField], feature,
+        }));
       } else {
         await run("python3", ["src/l01-gml.py", path, member, intermediate]);
         const original = JSON.parse(await readFile(intermediate, "utf8"));
         await unlink(intermediate);
         columns = ["feature", "position", "coordinates", "srsName"];
         rows = original.map((feature: { feature: { children: { name: string; text: string }[] } }) => ({
-          layer: id, [key]: feature.feature.children.find(child => child.name.endsWith("}administrativeAreaCode"))?.text, feature,
+          layer: id, [key]: feature.feature.children.find(child => /}(administrativeAreaCode|aac)$/.test(child.name))?.text, feature,
         }));
       }
       for (const row of rows as Record<string, unknown>[]) {
@@ -85,8 +91,8 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
       rowCount += count;
       for (let start = 0; start < count; start += 500) {
         const batch = rows.slice(start, start + 500);
-        const file: string = `v1/${kind}/part-${parts.length + 1}.json`;
-        await writeFile(join(out, file), JSON.stringify(batch));
+        const file: string = `v1/${kind}/part-${parts.length + 1}.json.gz`;
+        await writeFile(join(out, file), await compress(JSON.stringify(batch), { level: 1 }));
         parts.push({ path: "/" + file, start: 0, count: batch.length });
       }
     }
@@ -94,7 +100,7 @@ export async function buildLandPrice(out: string, archiveDirectory: string, samp
   if (!rowCount) throw new Error("L01 has no records");
   await writeFile(join(out, "v1", kind + ".json"), JSON.stringify({ rowCount, parts }));
   await writeFile(join(staging, "metadata.json"), JSON.stringify({ ...source, rowCount, geoLayers, files,
-    lookupKey: key, lookupDescription: "原本の5桁の行政区域コード。旧GMLの行政区域コードと公式GeoJSONのL01_001に対応します。" }));
+    lookupKey: key, lookupDescription: "原本の5桁の行政区域コード。旧GMLの行政区域コード、2018–2021年GeoJSONのL01_021、2022–2023年のL01_022、2024年以降のL01_001に対応します。" }));
   return { kind, source, hash: createHash("sha256").update(JSON.stringify(entries.map(e => e.sha256))).digest("hex") };
 }
 

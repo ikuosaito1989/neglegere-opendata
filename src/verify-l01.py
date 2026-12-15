@@ -40,12 +40,15 @@ def source():
             rows = collection.pop("features")
             if collection != layer["collection"]:
                 raise ValueError("GeoJSON collection metadata differs")
-            code = lambda row: row["properties"]["L01_001"]
+            field_by_year = {2018: "L01_021", 2019: "L01_021", 2020: "L01_021", 2021: "L01_021",
+                             2022: "L01_022", 2023: "L01_022",
+                             2024: "L01_001", 2025: "L01_001", 2026: "L01_001"}
+            code = lambda row: row["properties"][field_by_year[layer["year"]]]
         else:
             rows = legacy["convert"](raw)
             legacy["verify"](raw, rows)
             code = lambda row: next(c["text"] for c in row["feature"]["children"]
-                                    if c["name"].endswith("}administrativeAreaCode"))
+                                    if c["name"].rsplit("}",1)[-1] in ("administrativeAreaCode", "aac"))
         if len(rows) != layer["count"]:
             raise ValueError("Official layer count differs")
         for row in rows:

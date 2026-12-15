@@ -2,8 +2,7 @@ name: L01 archive verification
 on:
   pull_request:
     branches: [main]
-    paths:
-      - '.github/workflows/l01-archive-verification.yml'
+    types: [labeled]
 permissions:
   contents: read
 concurrency:
@@ -11,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   stage:
-    if: github.event.pull_request.number == 48 && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.label.name == 'verify-l01-archives' && github.event.pull_request.number == 48 && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:

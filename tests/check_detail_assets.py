@@ -1,6 +1,7 @@
 """Verify relationships between metadata, full downloads and detail assets."""
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
@@ -48,6 +49,8 @@ def verify(root, manifest):
                 if value is None or value == "":
                     continue
                 assert isinstance(value, str), slug
+                if slug == "municipal-population-households" and not re.fullmatch(r"[0-9]{6}", value):
+                    continue  # Totals and notes are not municipal identifiers.
                 if not reuses_downloads:
                     expected_details[value] = extend_digest(expected_details.get(value, b""), row)
     assert expected_count == metadata["rowCount"], slug

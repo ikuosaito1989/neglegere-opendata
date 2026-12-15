@@ -40,11 +40,17 @@ def convert(raw):
         points[identifier] = point
     rows = []
     for feature in root.iter(name(KSJ, "LandPrice")):
-        href = feature.find(name(KSJ, "position")).attrib[name(XLINK, "href")]
+        locations = [child for child in feature if child.tag in {name(KSJ, "position"), name(KSJ, "pos")}]
+        if len(locations) != 1:
+            raise ValueError("Expected one official position reference")
+        href = locations[0].attrib[name(XLINK, "href")]
         if not href.startswith("#"):
             raise ValueError(f"Unexpected external position: {href}")
         point = points[href[1:]]
-        coordinates = point.find(name(GML, "pos")).text.split()
+        positions = [child for child in point if child.tag in {name(GML, "pos"), name(GML, "position")}]
+        if len(positions) != 1:
+            raise ValueError(f"Expected one official coordinate tuple: {href}")
+        coordinates = positions[0].text.split()
         if len(coordinates) != 2 or not all(Decimal(value).is_finite() for value in coordinates):
             raise ValueError(f"Invalid position: {href}")
         rows.append(dict(feature=tree(feature), position=tree(point),
@@ -76,14 +82,28 @@ def verify(raw, rows):
         for child, converted in zip(children, record["children"], strict=True):
             compare(child, converted)
 
+    # These official v2.0 archives mislabel the root schema hint as a
+    # namespace declaration. Its value contains a space and is not a URI.
+    # Correct only that root hint for the strict DOM reader; compare the
+    # original feature and point subtrees without changing any values.
+    invalid_hint = b'xmlns:schemaLocation="http://nlftp.mlit.go.jp/ksj/schemas/ksj-app KsjAppSchema-L01-v2_0.xsd"'
+    if invalid_hint in raw:
+        root_end = raw.index(b">", raw.index(b"<ksj:Dataset"))
+        header = raw[:root_end]
+        if header.count(invalid_hint) != 1 or b"xsi:schemaLocation=" in header:
+            raise ValueError("Unexpected duplicated v2.0 schema hint")
+        raw = header.replace(invalid_hint, b"xsi:" + invalid_hint.split(b":", 1)[1]) + raw[root_end:]
     with minidom.parseString(raw) as original:
         envelopes = original.getElementsByTagNameNS(GML, "EnvelopeWithTimePeriod")
         crs = envelopes[0].getAttribute("srsName")
         points = {p.getAttributeNS(GML, "id"): p for p in original.getElementsByTagNameNS(GML, "Point")}
         for f, row in zip(original.getElementsByTagNameNS(KSJ, "LandPrice"), rows, strict=True):
-            href = f.getElementsByTagNameNS(KSJ, "position")[0].getAttributeNS(XLINK, "href")
+            location, = [child for child in f.childNodes if child.nodeType == child.ELEMENT_NODE
+                         and child.namespaceURI == KSJ and child.localName in ("position", "pos")]
+            href = location.getAttributeNS(XLINK, "href")
             point = points[href[1:]]
-            pos = point.getElementsByTagNameNS(GML, "pos")[0]
+            pos, = [child for child in point.childNodes if child.nodeType == child.ELEMENT_NODE
+                    and child.namespaceURI == GML and child.localName in ("pos", "position")]
             coordinates = "".join(child.data for child in pos.childNodes
                                   if child.nodeType == child.TEXT_NODE).split()
             if row["coordinates"] != coordinates or row["srsName"] != (point.getAttribute("srsName") or crs):
