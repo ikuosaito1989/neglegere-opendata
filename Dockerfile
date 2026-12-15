@@ -1,9 +1,11 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 RUN npm ci
 COPY . .
+RUN python3 -m venv /opt/open-data-python && /opt/open-data-python/bin/python -m pip install -r requirements-population.txt
+ENV PATH="/opt/open-data-python/bin:${PATH}"
 ARG ENABLE_CORPORATIONS=1
 RUN npm run check && npm test && sh docker/build-static.sh
 

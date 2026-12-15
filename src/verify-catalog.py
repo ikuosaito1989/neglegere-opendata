@@ -91,11 +91,11 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
         with open(source, encoding="cp932" if cp932 and dataset != "japan-sea-level-anomalies" and not source.endswith(".utf8.csv") else "utf-8-sig", newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if table or row)
-            if [next(records) for _ in range(int(preamble_rows))] != file["preamble"]:
+            if [next(records) for _ in range(len(file["preamble"]) if dataset == "municipal-population-households" else int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")
             if office and hashlib.sha256(Path(source).read_bytes()).hexdigest() != file["csvSha256"]:
                 raise ValueError("Office CSV checksum differs")
-            columns = [] if table else file["columns"] if office or dataset == "standard-food-composition" else next(records)
+            columns = [] if table else file["columns"] if office or dataset in ("standard-food-composition", "municipal-population-households") else next(records)
             if office and (len(columns) != 13 or columns[7] != key):
                 raise ValueError("Office CSV schema or identifier position differs")
             expected_columns = schemas[file["schema"]] if positional else file["columns"]

@@ -1190,6 +1190,31 @@ const catalogs = {
       "/topics/2026/04/xls/tp20260401-01_04.xlsx",
     ],
   },
+  "municipal-population-households": {
+    url: "https://www.e-stat.go.jp/stat-search/files?layout=dataset&stat_infid=000040479049",
+    name: "市区町村別人口・人口動態・世帯数（総計）",
+    publisher: "総務省",
+    terms: "https://www.e-stat.go.jp/terms-of-use",
+    key: "団体コード",
+    preambleRows: 0,
+    description: "2013年から2026年までの住民基本台帳に基づく人口・人口動態・世帯数の総計です。",
+    populationEditions: [
+      ["000022057229", 4],
+      ["000025711034", 4],
+      ["000030438568", 4],
+      ["000031430150", 4],
+      ["000031598538", 4],
+      ["000031736913", 4],
+      ["000031843908", 4],
+      ["000031971203", 4],
+      ["000040306659", 6],
+      ["000032224636", 6],
+      ["000040306647", 6],
+      ["000040306672", 6],
+      ["000040306653", 6],
+      ["000040479049", 6],
+    ] as const,
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -1375,7 +1400,7 @@ function liquorEditionPages() {
   return liquorEditions ??= loadLiquorEditionPages();
 }
 
-type Input = { sourceSha256?: string; url: string; filename: string; path: string; lastModified: string | null };
+type Input = { headerDepth?: number; sourceSha256?: string; url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadCsv(url: string, work: string, i: number, require200 = false): Promise<Input> {
   const path = join(work, `source-${i}.csv`);
@@ -1482,7 +1507,7 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await readOfficial(catalog.url, response => response.text()).catch(error => {
+  const html = "populationEditions" in catalog || "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await readOfficial(catalog.url, response => response.text()).catch(error => {
     throw new Error(`${kind}: could not read official catalog`, { cause: error });
   });
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
@@ -1493,6 +1518,16 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       inputs = [await downloadArchive(catalog.officeArchive, work, 0)];
     } else if (positional) {
       inputs = await downloadChildcare(work);
+    } else if ("populationEditions" in catalog) {
+      inputs = [];
+      for (const [index, [id, headerDepth]] of catalog.populationEditions.entries()) {
+        const url = `https://www.e-stat.go.jp/stat-search/file-download?statInfId=${id}&fileKind=0`;
+        const workbook = await downloadCsv(url, work, index);
+        const path = join(work, `population-${index}.utf8.csv`);
+        await execute("python3", ["src/extract-population-workbook.py", workbook.path, path]);
+        const sourceSha256 = createHash("sha256").update(await readFile(workbook.path)).digest("hex");
+        inputs.push({ ...workbook, path, headerDepth, sourceSha256, filename: `population-${2013 + index}` });
+      }
     } else if ("foodWorkbook" in catalog) {
       const link = html.match(catalog.foodWorkbook)?.[1];
       if (!link) throw new Error("Missing official food composition workbook");
@@ -1699,7 +1734,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       else ranges.push({ path, start, count: 1 });
       classifications.set(key, ranges);
     };
-    for (const { url, filename, path, sourceSha256 } of inputs) {
+    for (const { url, filename, path, sourceSha256, headerDepth } of inputs) {
       const hash = createHash("sha256");
       const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({
@@ -1725,8 +1760,19 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       const rawTable: string[][] = [];
       const start = rowCount;
       for await (const record of records) {
-        if (preamble.length < catalog.preambleRows) {
+        if (preamble.length < (headerDepth ?? catalog.preambleRows)) {
           preamble.push(record);
+          if (headerDepth && preamble.length === headerDepth) {
+            if (!preamble.some(row => row[0] === catalog.key)) throw new Error("Missing population identifier");
+            let category = "";
+            const categoryRow = preamble[headerDepth - (headerDepth === 4 ? 2 : 3)];
+            columns = uniqueFieldNames(record.map((_, index) => {
+              category = categoryRow[index] || category;
+              return [catalog.key, "都道府県名", "市区町村名"][index]
+                ?? [...new Set([category, ...preamble.slice(1).map(row => row[index])].filter(Boolean))].join("／");
+            }));
+            key = 0;
+          }
           if ("foodWorkbook" in catalog && preamble.length === catalog.preambleRows) {
             if (preamble[1]?.[1]?.replace(/\s/g, "") !== catalog.key) throw new Error("Missing official food identifier");
             columns = uniqueFieldNames(record.map((code, index) => ["食品群", "食品番号", "索引番号", "食品名"][index] ?? code));

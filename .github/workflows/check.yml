@@ -29,6 +29,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install spreadsheet readers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/open-data-python"
+          "$RUNNER_TEMP/open-data-python/bin/python" -m pip install -r requirements-population.txt
+          echo "$RUNNER_TEMP/open-data-python/bin" >> "$GITHUB_PATH"
       - run: npm run check
       - run: npm test
       - run: npm run ${{ matrix.build }}
