@@ -1165,6 +1165,21 @@ const catalogs = {
     notice: "日本郵便株式会社の大口事業所個別番号データを使用。列名は公式の項目説明に基づきます。",
     officeArchive: "https://www.post.japanpost.jp/service/search/zipcode/download/office/zip/jigyosyo.zip",
   },
+  "drug-price-list": {
+    url: "https://www.mhlw.go.jp/topics/2026/04/tp20260401-01.html",
+    name: "薬価基準収載品目リスト",
+    publisher: "厚生労働省",
+    terms: "https://www.mhlw.go.jp/chosakuken/index.html",
+    key: "薬価基準収載医薬品コード",
+    preambleRows: 0,
+    description: "現行の薬価基準に収載された内用薬、注射薬、外用薬、歯科用薬剤の品目一覧です。",
+    workbookLinks: [
+      "/topics/2026/04/xls/tp20261215-01_01.xlsx",
+      "/topics/2026/04/xls/tp20261215-01_02.xlsx",
+      "/topics/2026/04/xls/tp20261204-01_03.xlsx",
+      "/topics/2026/04/xls/tp20260401-01_04.xlsx",
+    ],
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -1468,6 +1483,14 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       inputs = [await downloadArchive(catalog.officeArchive, work, 0)];
     } else if (positional) {
       inputs = await downloadChildcare(work);
+    } else if ("workbookLinks" in catalog) {
+      inputs = await Promise.all(catalog.workbookLinks.map(async (link, index) => {
+        if (!html.includes(`href="${link}"`)) throw new Error(`Official workbook link missing: ${link}`);
+        const workbook = await downloadCsv(new URL(link, catalog.url).href, work, index);
+        const path = join(work, `worksheet-${index}.utf8.csv`);
+        await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path]);
+        return { ...workbook, path };
+      }));
     } else if ("workbookLink" in catalog) {
       const link = html.match(catalog.workbookLink)?.[1];
       if (!link) throw new Error(`No workbook link: ${catalog.url}`);
@@ -1692,9 +1715,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         if (!columns) {
           columns = record;
           key = columns.indexOf(catalog.key);
-          if (key < 0 || (!positional && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
+          if (key < 0 || (!positional && kind !== "drug-price-list" && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
             throw new Error(`Unexpected CSV header: ${filename}`);
           }
+          if (kind === "drug-price-list") fieldNames = uniqueFieldNames(columns);
           if (positional) {
             fieldNames = uniqueFieldNames(columns);
             classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
