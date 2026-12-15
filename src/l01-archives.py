@@ -75,6 +75,15 @@ def main():
     result = []
     verifier = runpy.run_path(str(Path(__file__).with_name("l01-gml.py")))
     progress = args.directory / "progress.jsonl"
+    verified = {}
+    if progress.exists():
+        for line in progress.read_text(encoding="utf-8").splitlines():
+            try:
+                previous = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if previous.get("verification") == "matched":
+                verified[previous["url"]] = previous
     for index, (year, prefecture, url) in enumerate(archives, 1):
         path = args.directory / url.rsplit("/", 1)[1]
         if not path.exists():
@@ -85,6 +94,10 @@ def main():
             time.sleep(1)
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        previous = verified.get(url)
+        if previous and previous["sha256"] == digest:
+            result.append(previous)
+            continue
         entry = dict(year=year, prefecture=prefecture, url=url,
                      sha256=digest, bytes=path.stat().st_size, **inspect(path))
         if entry["format"] == "GML":
