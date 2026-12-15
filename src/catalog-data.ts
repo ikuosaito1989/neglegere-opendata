@@ -3,7 +3,7 @@ import { childcareCatalog, downloadChildcare } from "./childcare-source.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -1165,6 +1165,16 @@ const catalogs = {
     notice: "日本郵便株式会社の大口事業所個別番号データを使用。列名は公式の項目説明に基づきます。",
     officeArchive: "https://www.post.japanpost.jp/service/search/zipcode/download/office/zip/jigyosyo.zip",
   },
+  "standard-food-composition": {
+    url: "https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html",
+    name: "日本食品標準成分表（本表）",
+    publisher: "文部科学省",
+    terms: "https://www.mext.go.jp/b_menu/1351168.htm",
+    key: "食品番号",
+    preambleRows: 12,
+    description: "八訂増補2023年の本表を収録します。全体表と食品群別の原本シートを収録し、食品番号で取得できます。",
+    foodWorkbook: /href="([^"]+\.xlsx)">・第2章（データ）/,
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -1350,7 +1360,7 @@ function liquorEditionPages() {
   return liquorEditions ??= loadLiquorEditionPages();
 }
 
-type Input = { url: string; filename: string; path: string; lastModified: string | null };
+type Input = { sourceSha256?: string; url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadCsv(url: string, work: string, i: number, require200 = false): Promise<Input> {
   const path = join(work, `source-${i}.csv`);
@@ -1468,6 +1478,17 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       inputs = [await downloadArchive(catalog.officeArchive, work, 0)];
     } else if (positional) {
       inputs = await downloadChildcare(work);
+    } else if ("foodWorkbook" in catalog) {
+      const link = html.match(catalog.foodWorkbook)?.[1];
+      if (!link) throw new Error("Missing official food composition workbook");
+      const workbook = await downloadCsv(new URL(link, catalog.url).href, work, 0);
+      const sourceSha256 = createHash("sha256").update(await readFile(workbook.path)).digest("hex");
+      inputs = [];
+      for (let sheet = 1; sheet <= 19; sheet++) {
+        const path = join(work, `food-${sheet}.utf8.csv`);
+        const { stdout } = await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path, String(sheet)]);
+        inputs.push({ ...workbook, path, sourceSha256, filename: `${workbook.filename} / ${stdout.trim()}` });
+      }
     } else if ("workbookLink" in catalog) {
       const link = html.match(catalog.workbookLink)?.[1];
       if (!link) throw new Error(`No workbook link: ${catalog.url}`);
@@ -1655,7 +1676,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       else ranges.push({ path, start, count: 1 });
       classifications.set(key, ranges);
     };
-    for (const { url, filename, path } of inputs) {
+    for (const { url, filename, path, sourceSha256 } of inputs) {
       const hash = createHash("sha256");
       const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({
@@ -1683,6 +1704,11 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       for await (const record of records) {
         if (preamble.length < catalog.preambleRows) {
           preamble.push(record);
+          if ("foodWorkbook" in catalog && preamble.length === catalog.preambleRows) {
+            if (preamble[1]?.[1]?.replace(/\s/g, "") !== catalog.key) throw new Error("Missing official food identifier");
+            columns = uniqueFieldNames(record.map((code, index) => ["食品群", "食品番号", "索引番号", "食品名"][index] ?? code));
+            key = 1;
+          }
           continue;
         }
         if (table) {
@@ -1734,7 +1760,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       }
       if (!columns || (!positional && rowCount === start)) throw new Error(`Empty CSV: ${filename}`);
       const csvSha256 = hash.digest("hex");
-      files.push({ filename, url, preamble, columns, ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
+      files.push({ filename, url, preamble, columns, ...(sourceSha256 ? { sha256: sourceSha256 } : {}), ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
       snapshots.push(path);
       hashes.push(csvSha256);
     }

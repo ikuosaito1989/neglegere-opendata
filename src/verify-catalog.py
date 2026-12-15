@@ -95,7 +95,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
                 raise ValueError("CSV preamble differs")
             if office and hashlib.sha256(Path(source).read_bytes()).hexdigest() != file["csvSha256"]:
                 raise ValueError("Office CSV checksum differs")
-            columns = [] if table else file["columns"] if office else next(records)
+            columns = [] if table else file["columns"] if office or dataset == "standard-food-composition" else next(records)
             if office and (len(columns) != 13 or columns[7] != key):
                 raise ValueError("Office CSV schema or identifier position differs")
             expected_columns = schemas[file["schema"]] if positional else file["columns"]
