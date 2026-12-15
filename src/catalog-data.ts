@@ -13,6 +13,11 @@ import { parse } from "csv-parse";
 import { businessPageRows, catalogBucket, childcarePageRows } from "./business-lookup.ts";
 import { json } from "./municipal-data.ts";
 
+const officePostalColumns = [
+  "大口事業所の所在地のJISコード", "大口事業所名（カナ）", "大口事業所名（漢字）",
+  "都道府県名", "市区町村名", "町域名", "小字名、丁目、番地等",
+  "大口事業所個別番号", "旧郵便番号", "取扱局", "個別番号の種別の表示", "複数番号の有無", "修正コード",
+];
 const execute = promisify(execFile);
 const evacuationCatalog = "https://hinanmap.gsi.go.jp/hinanjocp/hinanbasho/koukaidate.html";
 export const evacuationNotice = "市町村長が災害対策基本法に基づいて指定し、各市町村が登録した情報です。未掲載や更新前の情報があるため、最新の状況は市町村に確認してください。指定緊急避難場所は災害の危険から命を守るために災害種別ごとに指定され、指定避難所は被災者が一定期間滞在するための施設です。原本は随時更新されます。";
@@ -1148,6 +1153,17 @@ const catalogs = {
     description: "日本全国の税関で集計したASEANとの輸出入額（月別）の時系列です。",
     tableCsv: "https://www.customs.go.jp/toukei/suii/html/data/d42ma012.csv",
   },
+  "business-office-postcodes": {
+    url: "https://www.post.japanpost.jp/service/search/zipcode/download/office/index-zip.html",
+    name: "事業所の個別郵便番号",
+    publisher: "日本郵便株式会社",
+    terms: "https://www.post.japanpost.jp/zipcode/dl/jigyosyo/readme.html",
+    key: "大口事業所個別番号",
+    preambleRows: 0,
+    description: "全国の大口事業所・私書箱利用事業所の個別郵便番号と所在地を取得できます。",
+    notice: "日本郵便株式会社の大口事業所個別番号データを使用。列名は公式の項目説明に基づきます。",
+    officeArchive: "https://www.post.japanpost.jp/service/search/zipcode/download/office/zip/jigyosyo.zip",
+  },
   isil: {
     url: "https://www.ndl.go.jp/library/isil",
     name: "図書館・博物館等の施設識別子（ISIL）",
@@ -1416,12 +1432,14 @@ async function reusePublishedLiquor(out: string, kind: keyof typeof catalogs, st
 
 export async function buildCatalogData(out: string, kind: keyof typeof catalogs) {
   const catalog = catalogs[kind];
-  const html = "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
+  const html = "officeArchive" in catalog || "filename" in catalog || "observationCsv" in catalog || "publishedCsv" in catalog || "tableCsv" in catalog || "tableWorkbook" in catalog || "csvPackage" in catalog || kind === "childcare-facilities" ? "" : await (await checkedFetch(catalog.url)).text();
   const work = await mkdtemp(join(tmpdir(), "open-data-catalog-"));
   try {
     let inputs: Input[];
     const positional = kind === "childcare-facilities";
-    if (positional) {
+    if ("officeArchive" in catalog) {
+      inputs = [await downloadArchive(catalog.officeArchive, work, 0)];
+    } else if (positional) {
       inputs = await downloadChildcare(work);
     } else if ("workbookLink" in catalog) {
       const link = html.match(catalog.workbookLink)?.[1];
@@ -1612,7 +1630,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({
         skip_empty_lines: !table,
         relax_column_count: table || catalog.preambleRows > 0,
@@ -1628,8 +1646,8 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       input.on("error", error => parser.destroy(error));
       const records = input.pipe(parser) as AsyncIterable<string[]>;
       const preamble: string[][] = [];
-      let columns: string[] | undefined = table ? [] : undefined;
-      let key = -1;
+      let columns: string[] | undefined = table ? [] : "officeArchive" in catalog ? officePostalColumns : undefined;
+      let key = columns?.indexOf(catalog.key) ?? -1;
       let classificationColumns: number[] = [];
       let fieldNames: string[] | undefined;
       let headerRows: number[] | undefined;
@@ -1688,9 +1706,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         }
       }
       if (!columns || (!positional && rowCount === start)) throw new Error(`Empty CSV: ${filename}`);
-      files.push({ filename, url, preamble, columns, ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
+      const csvSha256 = hash.digest("hex");
+      files.push({ filename, url, preamble, columns, ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
       snapshots.push(path);
-      hashes.push(hash.digest("hex"));
+      hashes.push(csvSha256);
     }
     if (rows.length) await flush();
     for (const [bucket, matches] of buckets) {
