@@ -43,6 +43,7 @@ def inventory(html):
 def fetch(url, destination):
     temporary = destination.with_suffix(".partial")
     subprocess.run(["curl", "--fail", "--silent", "--show-error", "--max-time", "180",
+                    "--retry", "2", "--retry-delay", "15", "--retry-max-time", "210",
                     "--output", str(temporary), url], check=True)
     temporary.replace(destination)
 

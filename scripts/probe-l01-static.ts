@@ -7,7 +7,13 @@ import { unzipSync } from "fflate";
 import { parseExactJson, publishStaticDataset, validateStaticAssets } from "../src/static-data.ts";
 
 const run = promisify(execFile);
-const [out, legacyZip, currentZip] = process.argv.slice(2);
+const [out, legacyZip, currentZip, limit] = process.argv.slice(2);
+if (!out || !legacyZip || !currentZip) throw new Error("Usage: probe-l01-static <output> <legacy ZIP> <current ZIP> [max bytes]");
+const year = (path: string) => {
+  const code = /^L01-(\d{2})(?:_|\.)/.exec(basename(path))?.[1];
+  if (!code) throw new Error(`Use the official archive filename: ${path}`);
+  return Number(code) + (Number(code) >= 83 ? 1900 : 2000);
+};
 const slug = "land-price-points";
 const directory = join(out, "v1", slug);
 await mkdir(directory, { recursive: true });
@@ -22,8 +28,8 @@ const legacyRows = JSON.parse(await readFile(verified, "utf8")) as object[];
 const { features, ...collection } = parseExactJson(new TextDecoder("utf-8", { fatal: true }).decode(current[currentMember]));
 if (!Array.isArray(features)) throw new Error("Expected an official feature collection");
 const layers = [
-  { name: basename(legacyZip), member: legacyMember, year: 1983 },
-  { name: basename(currentZip), member: currentMember, year: 2026, collection },
+  { name: basename(legacyZip), member: legacyMember, year: year(legacyZip) },
+  { name: basename(currentZip), member: currentMember, year: year(currentZip), collection },
 ];
 const parts = [];
 for (const [index, rows] of [legacyRows, features].entries()) {
@@ -34,7 +40,11 @@ for (const [index, rows] of [legacyRows, features].entries()) {
 const rowCount = legacyRows.length + features.length;
 await writeFile(join(out, "v1", slug + ".json"), JSON.stringify({ rowCount, parts }));
 await writeFile(join(directory, "metadata.json"), JSON.stringify({ rowCount, layers, columns: ["layer", "feature"] }));
-await publishStaticDataset(out, slug, "https://opendata.neglegere.com");
+const maxBytes = limit === undefined ? undefined : Number(limit);
+if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 25 * 1024 * 1024)) {
+  throw new Error("Probe byte limit must be between 1 and 25 MiB");
+}
+await publishStaticDataset(out, slug, "https://opendata.neglegere.com", maxBytes);
 await validateStaticAssets(join(out, "v1-static"));
 const { stdout } = await run("python3", ["scripts/check-l01-probe.py", out, verified, currentZip, currentMember]);
 process.stdout.write(stdout);
