@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import subprocess
 import time
 from pathlib import Path
@@ -71,7 +72,9 @@ def main():
         fetch(CATALOG, catalog)
     archives = list(inventory(catalog.read_text(encoding="utf-8")))
     result = []
-    for year, prefecture, url in archives:
+    verifier = runpy.run_path(str(Path(__file__).with_name("l01-gml.py")))
+    progress = args.directory / "progress.jsonl"
+    for index, (year, prefecture, url) in enumerate(archives, 1):
         path = args.directory / url.rsplit("/", 1)[1]
         if not path.exists():
             if args.inspect_local:
@@ -81,8 +84,26 @@ def main():
             time.sleep(1)
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        result.append(dict(year=year, prefecture=prefecture, url=url,
-                           sha256=digest, bytes=path.stat().st_size, **inspect(path)))
+        entry = dict(year=year, prefecture=prefecture, url=url,
+                     sha256=digest, bytes=path.stat().st_size, **inspect(path))
+        if entry["format"] == "GML":
+            try:
+                count = 0
+                with ZipFile(path) as archive:
+                    for member in entry["members"]:
+                        raw = archive.read(member)
+                        rows = verifier["convert"](raw)
+                        verifier["verify"](raw, rows)
+                        count += len(rows)
+                entry.update(verification="matched", rows=count)
+            except (ValueError, KeyError, AttributeError, IndexError, SyntaxError) as error:
+                entry.update(verification="failed", error=str(error))
+        else:
+            entry.update(verification="pending-geojson")
+        result.append(entry)
+        with progress.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        print(f"{index}/{len(archives)} {path.name}: {entry['verification']}", flush=True)
     output = args.directory / "manifest.json"
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
