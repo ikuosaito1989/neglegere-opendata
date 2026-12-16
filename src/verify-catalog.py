@@ -54,7 +54,7 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     table = not key
     office = dataset == "business-office-postcodes"
     cp932 = office or table or positional or dataset in (
-        "pollution-compensation-certified-patients", "renewable-energy-potential", "municipal-renewable-energy", "hands-free-travel-counters", "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
+        "police-facility-directory", "pollution-compensation-certified-patients", "renewable-energy-potential", "municipal-renewable-energy", "hands-free-travel-counters", "national-holidays", "weather-maximum-temperature", "weather-maximum-wind",
         "weather-minimum-temperature", "weather-maximum-wind-gust",
         "weather-precipitation", "weather-snow-depth",
         "weather-maximum-snow-depth", "weather-24-hour-snowfall",
