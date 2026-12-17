@@ -48,6 +48,7 @@ const geoSources = await buildGeoJsonData(out);
 const landPriceSources = [await buildLandPrice(out, l01SourceDirectory)];
 const geographicSources = [...geoSources, ...landPriceSources];
 const catalogSources = await Promise.all([
+  buildCatalogData(out, "police-facility-directory"),
   buildCatalogData(out, "leading-business-cycle-series"),
   buildCatalogData(out, "coincident-business-cycle-series"),
   buildCatalogData(out, "foreign-exchange-interventions"),

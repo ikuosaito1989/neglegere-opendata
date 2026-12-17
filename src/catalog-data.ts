@@ -1165,6 +1165,17 @@ const catalogs = {
     notice: "日本郵便株式会社の大口事業所個別番号データを使用。列名は公式の項目説明に基づきます。",
     officeArchive: "https://www.post.japanpost.jp/service/search/zipcode/download/office/zip/jigyosyo.zip",
   },
+  "police-facility-directory": {
+    name: "全国警察施設名称位置等",
+    description: "警察本部・警察署・交番・駐在所の公式名簿です。原本の全国地方公共団体コードで施設の住所や連絡先を確認できます。",
+    url: "https://www.npa.go.jp/about/overview/index.html",
+    terms: "https://www.npa.go.jp/rules/index.html",
+    publisher: "警察庁",
+    notice: "警察庁の「全国警察施設名称位置等」をneglegereがJSONに変換しています（公共データ利用規約1.0）。",
+    key: "全国地方公共団体コード",
+    preambleRows: 0,
+    sourceCsvPatterns: [/href="([^"]+_honbu\.csv)"/, /href="([^"]+_keisatusyo\.csv)"/, /href="([^"]+_kouban\.csv)"/],
+  },
   "standard-food-composition": {
     url: "https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html",
     name: "日本食品標準成分表（本表）",
@@ -1587,6 +1598,15 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         await execute("python3", ["src/extract-statistical-sheet.py", workbook.path, path]);
         return { ...workbook, path, filename: `${new URL(url).pathname.split("/").at(-3)}/${workbook.filename}` };
       }));
+    } else if ("sourceCsvPatterns" in catalog) {
+      inputs = await Promise.all(catalog.sourceCsvPatterns.map(async (pattern, index) => {
+        const link = html.match(pattern)?.[1];
+        if (!link) throw new Error(`Official police directory CSV link missing: ${pattern}`);
+        const url = new URL(link, catalog.url);
+        if (url.origin !== new URL(catalog.url).origin) throw new Error(`Unexpected directory source: ${url}`);
+        const source = await downloadCsv(url.href, work, index);
+        return { ...source, sourceSha256: createHash("sha256").update(await readFile(source.path)).digest("hex") };
+      }));
     } else if ("csvPackage" in catalog) {
       const api = new URL("https://data.e-gov.go.jp/data/api/3/action/package_show");
       api.searchParams.set("id", catalog.csvPackage);
@@ -1756,7 +1776,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     };
     for (const { url, filename, path, sourceSha256, headerDepth } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || "sourceCsvPatterns" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({
         skip_empty_lines: !table,
         relax_column_count: table || catalog.preambleRows > 0,
@@ -1807,10 +1827,10 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         if (!columns) {
           columns = record;
           key = columns.indexOf(catalog.key);
-          if (key < 0 || (!positional && kind !== "drug-price-list" && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
+          if (key < 0 || (!positional && kind !== "drug-price-list" && kind !== "police-facility-directory" && (new Set(columns).size !== columns.length || columns.some(column => !column)))) {
             throw new Error(`Unexpected CSV header: ${filename}`);
           }
-          if (kind === "drug-price-list") fieldNames = uniqueFieldNames(columns);
+          if (kind === "drug-price-list" || kind === "police-facility-directory") fieldNames = uniqueFieldNames(columns);
           if (positional) {
             fieldNames = uniqueFieldNames(columns);
             classificationColumns = ["施設の所在地 都道府県", "施設の所在地 市区町村", "施設類型"].map(column => columns!.indexOf(column));
