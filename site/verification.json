@@ -750,6 +750,35 @@
           "sha256": "1f523b83fd121cec341caba4efdf8acd9d001b547a6a94c03c8c21068e126f66"
         }
       ]
+    },
+    {
+      "slug": "police-facility-directory",
+      "rowCount": 13043,
+      "httpPageRequests": 1,
+      "verifiedAt": "2026-12-18T10:38:16+00:00",
+      "buildHash": "d7e6a1f670ec37a82c5cf3067faabc81915c790636108ef13e3d7d2d70883a44",
+      "publicationCommit": "8d13226b57336f4f34ffd39badb95963475b5458",
+      "publicationRunUrl": "https://github.com/ikuosaito1989/neglegere-opendata/actions/runs/50016717895",
+      "detailExample": "011011",
+      "detailRowCount": 20,
+      "sourceUrl": "https://www.npa.go.jp/about/overview/index.html",
+      "sourceFiles": [
+        {
+          "url": "https://www.npa.go.jp/about/overview/kankatsu/R08_honbu.csv",
+          "sha256": "cf3b2ee1c7759696089d37072d93f0e4a5f500da5e116f3c28023c66b15b3ab6",
+          "filename": "R08_honbu.csv"
+        },
+        {
+          "url": "https://www.npa.go.jp/about/overview/kankatsu/R08_keisatusyo.csv",
+          "sha256": "0bad74f558dcfe763b15c646e82a9b628ac4aa0a6c685986e0a671970170f767",
+          "filename": "R08_keisatusyo.csv"
+        },
+        {
+          "url": "https://www.npa.go.jp/about/overview/kankatsu/R08_kouban.csv",
+          "sha256": "a7dde7308b25d25a3f739a6583b38471beaaa86af1d7b6d5559171f9d9c5f233",
+          "filename": "R08_kouban.csv"
+        }
+      ]
     }
   ],
   "geojson": [
