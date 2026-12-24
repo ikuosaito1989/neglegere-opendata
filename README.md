@@ -1,6 +1,6 @@
 # neglegere opendata
 
-日本の行政オープンデータを、登録や API キーなしで取得できる JSON API です。
+日本の行政オープンデータと再配布可能な日本向け商品データを、登録や API キーなしで取得できる JSON API です。
 
 [公開 API ポータル](https://opendata.neglegere.com/)
 
@@ -29,3 +29,13 @@ flowchart LR
     Cloud --> Client["ブラウザー・API クライアント"]
     Docker --> Client
 ```
+
+### Open Facts 日本JAN商品情報
+
+食品・化粧品・一般商品・ペットフードの公式TSVから、45/49始まりでGS1検査数字が正しい日本JANを抽出します（日本での販売・原産国を保証しません）。各対象行の全列・順序を保持し、出典ID `_source` を追加します。複数一致行は配列で返します。
+
+- `GET /v1/open-facts-jan/by-key/{code}`：JAN詳細（原本の `code`）
+- `GET /v1/open-facts-jan/metadata`：出典、ODbL 1.0、各原本のSHA-256、全件JSONのダウンロード先
+- `GET /apis/open-facts-jan/openapi`：仕様
+
+`npm run build:open-facts` が公式TSVを取得し、独立したパーサーで公開用JSONの全行・全列・順序と詳細ファイルを検証します。Cloudflareの専用WorkerはStatic Assetsのみで、ポータルデプロイの公開ワークフローから配信します。Dockerセルフホスティングでも同一パスで直接配信されます。出典・ライセンスの詳細はメタデータをご確認ください。画像ファイル自体は配布しません。

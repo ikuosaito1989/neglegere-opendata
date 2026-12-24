@@ -18,7 +18,7 @@ export function assertStaticAssetsConfig(config: Record<string, unknown>, file: 
     if (!configFields.has(field)) fail(`unsupported field "${field}"; deployment must use Static Assets only`);
   }
   if ("routes" in config) {
-    const dataset = /^neglegere-opendata-(residences|residences-position|parcels|parcels-position)$/.exec(String(config.name))?.[1];
+    const dataset = /^neglegere-opendata-(residences|residences-position|parcels|parcels-position|open-facts)$/.exec(String(config.name))?.[1];
     const routes = config.routes as { pattern?: string; zone_name?: string }[] | undefined;
     if (!Array.isArray(routes) || !routes.length || routes.some(route =>
       !route || typeof route.pattern !== "string" || route.zone_name !== "neglegere.com" ||
@@ -26,7 +26,7 @@ export function assertStaticAssetsConfig(config: Record<string, unknown>, file: 
       fail("expected route patterns in the neglegere.com zone");
     }
     const patterns = routes!.map(route => route.pattern!);
-    const validDataset = dataset && patterns.length === 1 && patterns[0] === `opendata.neglegere.com/v1/${dataset}/*`;
+    const validDataset = dataset && patterns.length === 1 && patterns[0] === `opendata.neglegere.com/v1/${dataset === "open-facts" ? "open-facts-jan" : dataset}/*`;
     const legacy = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/detail\/([1-9]\d*)\/\*$/.exec(patterns[0]);
     const validLegacy = legacy && patterns.length === 1 &&
       config.name === detailHostName(legacy[1], legacy[2]).replace("r3-", "r2-");

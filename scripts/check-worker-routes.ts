@@ -29,9 +29,12 @@ const checks = await Promise.allSettled([
 const errors = checks.flatMap(check => check.status === "rejected" ? [String(check.reason)] : []);
 const zoneCheck = checks[0];
 if (zoneCheck.status === "fulfilled") {
-  for (const dataset of datasets) {
-    const pattern = `opendata.neglegere.com/v1/${dataset}/*`;
+  for (const dataset of [...datasets, "open-facts"]) {
+    const pattern = `opendata.neglegere.com/v1/${dataset === "open-facts" ? "open-facts-jan" : dataset}/*`;
     const existing = zoneCheck.value.find(route => route.pattern === pattern || route.pattern === "https://" + pattern);
+    if (dataset === "open-facts" && !existing && zoneCheck.value.length >= 1000) {
+      errors.push("Cannot install the Open Facts route: the Cloudflare zone route limit has been reached");
+    }
     if (existing && existing.script !== `neglegere-opendata-${dataset}`) {
       errors.push(`Route ${pattern} is assigned to ${existing.script ?? "no Worker"}`);
     }

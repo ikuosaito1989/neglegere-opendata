@@ -1,0 +1,6 @@
+[
+  {"id":"food","name":"Open Food Facts","url":"https://world.openfoodfacts.org/data","download":"https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz"},
+  {"id":"beauty","name":"Open Beauty Facts","url":"https://world.openbeautyfacts.org/data","download":"https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz"},
+  {"id":"products","name":"Open Products Facts","url":"https://world.openproductsfacts.org/data","download":"https://static.openproductsfacts.org/data/en.openproductsfacts.org.products.csv.gz"},
+  {"id":"petfood","name":"Open Pet Food Facts","url":"https://world.openpetfoodfacts.org/data","download":"https://static.openpetfoodfacts.org/data/en.openpetfoodfacts.org.products.csv.gz"}
+]

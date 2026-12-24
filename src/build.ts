@@ -5,10 +5,12 @@ import { buildCatalogData } from "./catalog-data.ts";
 import { buildBusinessData } from "./business-data.ts";
 import { finishStaticData, maxStaticAssetBytes, publicDataOrigin, publishStaticDataset, staticDataSpec, validateStaticAssets } from "./static-data.ts";
 import { createHash } from "node:crypto";
-import { copyFile, readFile, readdir, rm } from "node:fs/promises";
+import { copyFile, cp, readFile, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { buildMunicipalityPages, catalog, download, json as writeJson, postalCatalog, registrySource, save as writeAsset, terms, verifyFlatData } from "./municipal-data.ts";
 import { residenceDatasets } from "./residence-datasets.ts";
+import { buildOpenFacts, cleanOpenFactsRaw, openFactsDirectory } from "./build-open-facts.ts";
+import { openFactsDataset } from "./open-facts-dataset.ts";
 
 const out = process.env.BENCHMARK_OUTPUT ?? "dist";
 const json = (path: string, data: unknown) => writeJson(out, path, data);
@@ -21,6 +23,9 @@ if (process.env.BUILD_PROFILE && !["cloudflare", "self-hosted"].includes(process
 
 const l01SourceDirectory = process.env.L01_SOURCE_DIR;
 if (!l01SourceDirectory) throw new Error("L01_SOURCE_DIR is required; run scripts/stage-l01-inputs.py first");
+
+const openFactsMetadata = await buildOpenFacts({ staged: process.env.OPEN_FACTS_PREBUILT === "1" });
+await cleanOpenFactsRaw();
 
 await rm(out, { recursive: true, force: true });
 await rm(out + "-details", { recursive: true, force: true });
@@ -413,11 +418,11 @@ curl -fsS https://opendata.neglegere.com/v1/prefectures/all</code></pre>
 
 await save("about/index.html", page(
   "このサイトのメリット | neglegere opendata",
-  "行政オープンデータを、原本に忠実なJSONやAPIで手軽に利用できます。",
+  "行政・商品オープンデータを、原本に忠実なJSONやAPIで手軽に利用できます。",
   "/about/",
   `<nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
   <h1>このサイトのメリット</h1>
-  <p class="intro">行政オープンデータを、アプリや分析などに手軽に活用できます。</p>
+  <p class="intro">行政・商品オープンデータを、アプリや分析などに手軽に活用できます。</p>
   <ul class="benefits">
     <li><strong>すぐに使える：</strong>無料で、登録やAPIキーなしで利用できます。</li>
     <li><strong>原本に忠実：</strong>元データの列・行・値を保持し、公開用データと原本を照合しています。<a href="/verification/">検証結果を見る</a></li>
@@ -481,7 +486,7 @@ for (const dataset of datasets) {
   });
 }
 
-const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets];
+const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets, openFactsDataset];
 const publisherUrls: Record<string, string> = {
   "デジタル庁": "https://www.digital.go.jp/",
   "国税庁": "https://www.nta.go.jp/",
@@ -521,9 +526,10 @@ const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !
   const legacyIndexPath = dataset.slug === "cities" ? "v1/source/cities.json" : `v1/${dataset.slug}.json`;
   const metadataUrl = `${delegate ? publicDataOrigin() : ""}/v1/${dataset.slug}/metadata`;
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
+  const product = dataset.slug === openFactsDataset.slug;
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
   const sourceHash = record?.csvSha256 && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
-  const sourceFiles = built && record
+  const sourceFiles = product ? openFactsMetadata.files : built && record
     ? (JSON.parse(await readFile(join(out, "v1", dataset.slug, "metadata.json"), "utf8")) as {
         files: { url: string; sha256?: string; filename?: string }[];
       }).files
@@ -535,7 +541,7 @@ const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !
   const current = recordedFiles ? sourcesMatch : !!record && !!built && sourceHash === built.hash
     && sourceFiles.some(file => file.url === record.sourceUrl);
   const index = delegate ? null : JSON.parse(await readFile(join(out, legacyIndexPath), "utf8"));
-  const rowCount = Array.isArray(index) ? index.length : index?.rowCount ?? null;
+  const rowCount = product ? openFactsMetadata.rowCount : Array.isArray(index) ? index.length : index?.rowCount ?? null;
   const verifiedAt = new Date(record?.verifiedAt ?? verification.verifiedAt);
   const verifiedDate = verificationDateFormat.format(verifiedAt);
   return { dataset, retainedPublication: built && "retainedPublication" in built ? built.retainedPublication : undefined, indexPath: metadataUrl, delegate, rowCount, record, current, verifiedAt, verifiedDate };
@@ -575,7 +581,7 @@ await save("verification/index.html", page(
   <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
   <h1>データの検証結果</h1>
   <p class="intro">全${verificationEntries.length + geoVerificationEntries.length}件のAPIについて、公開用JSONと公式原本の照合状況を掲載しています。本番APIから全件を取得して照合した記録がある場合は、行数と実施日時も確認できます。</p>
-  <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a></p>
+  <p><a href="/verification/coverage">全APIの検証状況（JSON）</a> · <a href="/verification/result">本番全件照合の記録（JSON）</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-tables.py">本番照合スクリプト</a> · <a href="https://github.com/ikuosaito1989/neglegere-opendata/blob/main/scripts/verify-published-open-facts.py">商品データ照合スクリプト</a></p>
   <ul class="verification-list">
     ${geoVerificationEntries.map(({ slug, title, source, indexPath, rowCount, layerCount, record, current, verifiedAt, verifiedDate }) => `<li id="${slug}">
       <h2><a href="/apis/${slug}/">${title}</a></h2>
@@ -626,6 +632,7 @@ await copyFile("site/verification.json", join(out, "verification/result"));
 const apiPaths = new Set<string>();
 for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
+  const product = dataset.slug === openFactsDataset.slug;
   const origin = publicDataOrigin();
   const base = "apis/" + dataset.slug;
   const isGeoJson = geographicSources.some(source => source.kind === dataset.slug);
@@ -650,6 +657,10 @@ for (const dataset of portalDatasets) {
     const sources = metadata.files ?? [];
     table = sources.some((source: { headerRows?: number[] }) => source.headerRows);
     fields = [...new Set<string>(sources.flatMap((source: { fieldNames?: string[] }) => source.fieldNames ?? []))];
+  } else if (product) {
+    hasSingleFile = Boolean(openFactsMetadata.allRowsUrl);
+    detail = openFactsMetadata.detail;
+    fields = [...new Set(["_source", ...openFactsMetadata.files.flatMap(source => source.columns)])];
   } else if (!selfHosted) {
     const response = await fetch(`${publicDataOrigin(dataset.slug)}/${metadataPath}`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`${dataset.slug}: published metadata returned ${response.status}`);
@@ -659,7 +670,7 @@ for (const dataset of portalDatasets) {
   }
   const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail, isGeoJson, fields, table);
   for (const path of Object.keys(spec.paths)) apiPaths.add(path);
-  if (selfHosted && dedicated) continue;
+  if (selfHosted && dedicated && !product) continue;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
   await save(base + "/index.html", page(dataset.title + " | neglegere", dataset.description, "/" + base + "/", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
@@ -684,9 +695,9 @@ const generatedAt = new Date().toISOString();
 const updatedDate = new Intl.DateTimeFormat("ja-JP", { dateStyle: "long", timeZone: "Asia/Tokyo" })
   .format(new Date(generatedAt));
 await save("index.html", page("オープンデータ API | neglegere",
-  "日本の行政オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
+  "日本の行政・商品オープンデータを、登録や API キー不要で JSON として取得できます。", "/", `
   <h1>オープンデータ API</h1>
-  <p class="intro">日本の行政マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
+  <p class="intro">日本の行政・商品マスターデータを JSON で取得できます。登録や API キーは不要です。</p>
   <p>API化したデータセット <strong>${portalDatasets.length.toLocaleString("ja-JP")}件</strong> · APIエンドポイント <strong>${apiPaths.size.toLocaleString("ja-JP")}件</strong> · 最終更新日 <time datetime="${generatedAt}">${updatedDate}</time></p>
   <p><a href="/api-guide/">API利用ガイド</a> · <a href="/about/">このサイトのメリット</a> · <a href="${catalog}">デジタル庁のデータカタログ</a> · <a href="/verification/">データの検証結果</a></p>
   ${[...publisherGroups].map(([publisher, group]) => `<section class="catalog-group">
@@ -723,7 +734,7 @@ await json("v1/metadata.json", {
   license: "PDL 1.0",
   processedBy: "neglegere",
   processing: "JSON はデジタル庁の元データの列名と値を保持し、全行を原本順で静的配信する。",
-  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geographicSources].map(dataset => dataset.source)],
+  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geographicSources].map(dataset => dataset.source), openFactsDataset.source],
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
@@ -735,10 +746,12 @@ await json("v1/metadata.json", {
       ...blockPositionSource.hashes,
       ...businessSources.map(dataset => dataset.hash),
       ...[...catalogSources, ...geographicSources].map(dataset => dataset.hash),
+      openFactsMetadata.buildHash,
     ]))
     .digest("hex"),
 });
 await finishStaticData(out);
+if (selfHosted) await cp(join(openFactsDirectory, "v1", openFactsDataset.slug), join(out, "v1", openFactsDataset.slug), { recursive: true });
 const hash = await fingerprint(out);
 await json("v1/metadata", {
   ...JSON.parse(await readFile(join(out, "v1/metadata"), "utf8")),

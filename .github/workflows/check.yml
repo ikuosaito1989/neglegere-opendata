@@ -57,3 +57,12 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/v1/metadata -o /dev/null
           python3 tests/check_static_delivery.py http://127.0.0.1:8080 ${dataset:+"$dataset"}
+
+      - name: Check dedicated Open Facts static API
+        if: matrix.build == 'build'
+        run: |
+          node src/serve.ts dist-open-facts 8081 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8081/v1/metadata -o /dev/null
+          python3 tests/check_static_delivery.py http://127.0.0.1:8081 open-facts-jan
