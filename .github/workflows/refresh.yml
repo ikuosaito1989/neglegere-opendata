@@ -66,3 +66,9 @@ jobs:
           BUILD_DIRECTORY: ${{ matrix.directory }}
           PUBLIC_ORIGIN: ${{ matrix.origin }}
         run: python3 scripts/report-schema-changes.py "$BUILD_DIRECTORY" "$PUBLIC_ORIGIN"
+
+      - name: Report Open Facts source schema changes
+        if: matrix.target == 'portal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/report-schema-changes.py dist-open-facts https://opendata.neglegere.com

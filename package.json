@@ -1,7 +1,7 @@
 {
   "name": "neglegere-opendata",
   "version": "1.0.0",
-  "description": "Japanese public administration data and OpenAPI documentation",
+  "description": "Japanese administrative and reusable product open data, with OpenAPI documentation",
   "scripts": {
     "build": "node src/build.ts",
     "build:residences": "node src/build-residences.ts residences",
@@ -15,7 +15,9 @@
     "build:parcels": "node src/build-residences.ts parcels",
     "deploy:parcels": "node src/deploy-residences.ts parcels",
     "build:parcels-position": "node src/build-residences.ts parcels-position",
-    "deploy:parcels-position": "node src/deploy-residences.ts parcels-position"
+    "deploy:parcels-position": "node src/deploy-residences.ts parcels-position",
+    "build:open-facts": "node src/build-open-facts.ts",
+    "deploy:open-facts": "node scripts/check-static-assets.ts && wrangler deploy --config wrangler.open-facts.jsonc"
   },
   "repository": {
     "type": "git",

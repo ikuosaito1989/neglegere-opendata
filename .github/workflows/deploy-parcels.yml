@@ -80,6 +80,7 @@ jobs:
       - uses: ./.github/actions/stage-l01
       - run: npm run build
         env:
+          OPEN_FACTS_USE_PUBLISHED: '1'
           ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ inputs.retain_liquor_on_http_error && '1' || '0' }}
       - name: Check dedicated static deployments
         run: |

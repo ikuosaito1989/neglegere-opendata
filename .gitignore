@@ -9,3 +9,6 @@ dist-parcels/
 dist-parcels-position/
 
 dist*-details/
+
+.open-facts-build/
+dist-open-facts/

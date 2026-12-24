@@ -86,3 +86,15 @@ test("removes only detail routes for datasets absent from current static metadat
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("Open Facts worker may own only its dedicated JAN dataset route", () => {
+  const config = {
+    name: "neglegere-opendata-open-facts",
+    workers_dev: true,
+    assets: { directory: "dist-open-facts", html_handling: "none" },
+    routes: [{ pattern: "opendata.neglegere.com/v1/open-facts-jan/*", zone_name: "neglegere.com" }],
+  };
+  assert.doesNotThrow(() => assertStaticAssetsConfig(config, "wrangler.open-facts.jsonc"));
+  assert.throws(() => assertStaticAssetsConfig({ ...config, main: "worker.ts" }, "wrangler.open-facts.jsonc"), /Static Assets only/);
+  assert.throws(() => assertStaticAssetsConfig({ ...config, routes: [{ pattern: "opendata.neglegere.com/v1/parcels/*", zone_name: "neglegere.com" }] }, "wrangler.open-facts.jsonc"), /scoped/);
+});

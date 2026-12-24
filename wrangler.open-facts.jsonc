@@ -1,0 +1,10 @@
+{
+  "name": "neglegere-opendata-open-facts",
+  "compatibility_date": "2026-12-24",
+  "workers_dev": true,
+  "routes": [{ "pattern": "opendata.neglegere.com/v1/open-facts-jan/*", "zone_name": "neglegere.com" }],
+  "assets": {
+    "directory": "./dist-open-facts",
+    "html_handling": "none"
+  }
+}
