@@ -150,6 +150,8 @@ def build(out, raw, origin, reuse_raw=False):
         "jsonFiles": json_files,
         "detailSha256": detail_hash.hexdigest(),
     }
+    if origin:
+        metadata["productionVerificationUrl"] = f"{base}/verification"
     if len(json_files) == 1:
         metadata["allRowsUrl"] = json_files[0]["url"]
     metadata["buildHash"] = hashlib.sha256(encode(metadata)).hexdigest()

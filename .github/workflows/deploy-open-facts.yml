@@ -1,0 +1,55 @@
+name: Deploy Open Facts JAN Worker
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 18 * * *' # 03:17 JST
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: deploy-open-facts-jan-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: node --test tests/open-facts.test.mjs tests/static-assets-config.test.mjs
+      - name: Check dedicated route ownership
+        run: node scripts/check-worker-routes.ts
+        env:
+          OPEN_FACTS_ONLY: '1'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Build and independently verify the four full source exports
+        run: npm run build:open-facts
+      - name: Check schema change against current published data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/check-open-facts-schema.py
+      - name: Deploy only the Open Facts Worker
+        run: npm run deploy:open-facts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Verify all published JSON against the independently verified snapshot
+        run: python3 scripts/verify-published-open-facts.py dist-open-facts
+      - name: Publish the actual verification record on the same Worker
+        run: npm run deploy:open-facts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Confirm final data and verification record
+        run: python3 scripts/verify-published-open-facts.py dist-open-facts --check-record

@@ -9,7 +9,7 @@ import { copyFile, cp, readFile, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { buildMunicipalityPages, catalog, download, json as writeJson, postalCatalog, registrySource, save as writeAsset, terms, verifyFlatData } from "./municipal-data.ts";
 import { residenceDatasets } from "./residence-datasets.ts";
-import { buildOpenFacts, cleanOpenFactsRaw, openFactsDirectory } from "./build-open-facts.ts";
+import { buildOpenFacts, cleanOpenFactsRaw, openFactsDirectory, readPublishedOpenFacts } from "./build-open-facts.ts";
 import { openFactsDataset } from "./open-facts-dataset.ts";
 
 const out = process.env.BENCHMARK_OUTPUT ?? "dist";
@@ -24,8 +24,10 @@ if (process.env.BUILD_PROFILE && !["cloudflare", "self-hosted"].includes(process
 const l01SourceDirectory = process.env.L01_SOURCE_DIR;
 if (!l01SourceDirectory) throw new Error("L01_SOURCE_DIR is required; run scripts/stage-l01-inputs.py first");
 
-const openFactsMetadata = await buildOpenFacts({ staged: process.env.OPEN_FACTS_PREBUILT === "1" });
-await cleanOpenFactsRaw();
+// Portal-only publication consumes the independently verified dedicated release.
+const publishedOpenFacts = !selfHosted && process.env.OPEN_FACTS_USE_PUBLISHED === "1" ? await readPublishedOpenFacts() : null;
+const openFactsMetadata = publishedOpenFacts?.metadata ?? await buildOpenFacts();
+if (!publishedOpenFacts) await cleanOpenFactsRaw();
 
 await rm(out, { recursive: true, force: true });
 await rm(out + "-details", { recursive: true, force: true });
@@ -518,6 +520,10 @@ const verification = JSON.parse(await readFile("site/verification.json", "utf8")
   tables: { slug: string; sourceUrl: string; csvSha256?: string; sourceFiles?: { url: string; sha256: string; filename?: string }[]; publicationCommit?: string; publicationRunUrl?: string; rowCount: number; httpPageRequests: number; verifiedAt?: string; buildHash?: string }[];
   geojson?: { slug: string; sourceFiles: { url: string; sha256: string }[]; rowCount: number; layerCount: number; verifiedAt: string; buildHash: string; publicationCommit: string; publicationRunUrl: string }[];
 };
+if (publishedOpenFacts) {
+  verification.tables = verification.tables.filter(record => record.slug !== openFactsDataset.slug);
+  verification.tables.push(publishedOpenFacts.proof);
+}
 const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
 });
@@ -603,7 +609,9 @@ await save("verification/index.html", page(
       <p><strong>本番APIからの全件取得・照合</strong> ${record
         ? `全${record.rowCount.toLocaleString("ja-JP")}行の全セル・行順が一致 · <time datetime="${verifiedAt.toISOString()}">${verifiedDate}（日本時間）</time>`
         : "公開記録なし"}</p>
-      ${record ? `<p>${current ? "検証時と現在の公開版で原本のSHA-256が一致" : "記録が対象とする公開版は検証時のものです。"}</p>` : ""}
+      ${dataset.slug === openFactsDataset.slug && !selfHosted
+        ? `<p>商品Workerは独立して毎日更新されます。<a href="/v1/open-facts-jan/verification">最新の本番全件照合記録</a>（下記はポータルの公開時点の記録）</p>`
+        : record ? `<p>${current ? "検証時と現在の公開版で原本のSHA-256が一致" : "記録が対象とする公開版は検証時のものです。"}</p>` : ""}
       <p><a href="${indexPath}">全件JSONの取得先</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した原本の配布元</a>` : ""}</p>
       ${record?.sourceFiles ? `<details><summary>検証時の公式原本と SHA-256</summary><ul>${record.sourceFiles.map(file => `<li><a href="${file.url}">${file.filename ?? file.url}</a><br><code>${file.sha256}</code></li>`).join("")}</ul></details>`
         : record?.csvSha256 ? `<details><summary>検証時の公式CSVの SHA-256</summary><code>${record.csvSha256}</code></details>` : ""}
@@ -619,7 +627,9 @@ await json("verification/coverage", [...verificationEntries.map(({ dataset, inde
     metadataPath: indexPath,
     retainedPublication,
   },
-  productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash, currentSource: current } : null,
+  productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash,
+    currentSource: dataset.slug === openFactsDataset.slug ? undefined : current } : null,
+  ...(dataset.slug === openFactsDataset.slug && !selfHosted ? { latestProductionVerificationUrl: "/v1/open-facts-jan/verification" } : {}),
 })), ...geoVerificationEntries.map(({ slug, source, indexPath, rowCount, layerCount, record, current }) => ({
   slug,
   sourceUrl: source.url,
@@ -627,7 +637,7 @@ await json("verification/coverage", [...verificationEntries.map(({ dataset, inde
   buildVerification: { rowCount, layerCount, metadataPath: indexPath },
   productionVerification: record ? { ...record, currentSource: current } : null,
 }))]);
-await copyFile("site/verification.json", join(out, "verification/result"));
+await json("verification/result", verification);
 
 const apiPaths = new Set<string>();
 for (const dataset of portalDatasets) {

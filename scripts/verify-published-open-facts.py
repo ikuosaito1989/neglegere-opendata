@@ -24,7 +24,7 @@ def compare(path):
     expected = (root / path[1:]).read_bytes()
     for attempt in range(5):
         try:
-            with urlopen(Request(origin + path + "?verification=" + metadata["buildHash"], headers={
+            with urlopen(Request(origin + path + "?verification=" + metadata["buildHash"] + ("-final" if "--check-record" in sys.argv else "-data"), headers={
                 "User-Agent": "Neglegere-OpenData-Static-Check/1.0",
                 "Cache-Control": "no-cache",
             }), timeout=120) as response:
@@ -53,8 +53,6 @@ for file in live["jsonFiles"]:
 assert rows == live["rowCount"]
 for file in live["files"]:
     compare(base + "/by-key/" + file["example"])
-record_file = Path("site/verification.json")
-record = json.loads(record_file.read_bytes())
 now = datetime.now(timezone.utc).isoformat()
 new = {
     "slug": slug, "sourceUrl": live["sourceUrl"],
@@ -63,6 +61,12 @@ new = {
     "publicationRunUrl": f'https://github.com/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
     "rowCount": rows, "httpPageRequests": requests, "verifiedAt": now, "buildHash": live["buildHash"],
 }
-record["tables"] = [r for r in record["tables"] if r["slug"] != slug] + [new]
-record_file.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-print(f"Published full JSON verified: {rows:,} rows, {requests} requests. Wrote actual verification record.")
+proof = root / base[1:] / "verification"
+if "--check-record" in sys.argv:
+    actual = compare(base + "/verification")
+    expected = json.loads(proof.read_bytes())
+    assert actual == expected and actual["buildHash"] == live["buildHash"] and actual["rowCount"] == rows
+    print(f"Final published JSON and verification record match: {rows:,} rows.")
+else:
+    proof.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"Published full JSON verified: {rows:,} rows, {requests} requests. Wrote actual verification record.")

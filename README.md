@@ -38,4 +38,4 @@ flowchart LR
 - `GET /v1/open-facts-jan/metadata`：出典、ODbL 1.0、各原本のSHA-256、全件JSONのダウンロード先
 - `GET /apis/open-facts-jan/openapi`：仕様
 
-`npm run build:open-facts` が公式TSVを取得し、独立したパーサーで公開用JSONの全行・全列・順序と詳細ファイルを検証します。Cloudflareの専用WorkerはStatic Assetsのみで、ポータルデプロイの公開ワークフローから配信します。Dockerセルフホスティングでも同一パスで直接配信されます。出典・ライセンスの詳細はメタデータをご確認ください。画像ファイル自体は配布しません。
+`npm run build:open-facts` が公式TSVを取得し、独立したパーサーで公開用JSONの全行・全列・順序と詳細ファイルを検証します。Cloudflareの専用WorkerはStatic Assetsのみです。`Deploy Open Facts JAN Worker` ワークフローから専用Workerだけを手動または毎日03:17（日本時間）に更新し、公開全件の照合記録は `/v1/open-facts-jan/verification` に配信します。ポータルは独立した公開版を参照するため、商品の日次更新で行政データを再ビルドしません。Dockerセルフホスティングでも同一パスで直接配信されます。出典・ライセンスの詳細はメタデータをご確認ください。画像ファイル自体は配布しません。

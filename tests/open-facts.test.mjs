@@ -38,3 +38,20 @@ test("four sources preserve selected original columns, literal quotes, duplicate
     await assert.rejects(verifyOpenFacts(directory, raw));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("portal requires the published verification record to match the exact Open Facts build", async () => {
+  const { readPublishedOpenFacts } = await import("../src/build-open-facts.ts");
+  const configs = JSON.parse(await readFile("data/open-facts-sources.json", "utf8"));
+  const files = configs.map((source, i) => ({url: source.download, filename: source.download.split("/").at(-1), sha256: String(i).repeat(64)}));
+  const metadata = {rowCount: 4, buildHash: "a".repeat(64), files};
+  const proof = {slug: "open-facts-jan", rowCount: 4, buildHash: metadata.buildHash, sourceFiles: files};
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async url => Response.json(url.includes("/verification") ? proof : metadata);
+    assert.equal((await readPublishedOpenFacts()).metadata.buildHash, metadata.buildHash);
+    proof.buildHash = "b".repeat(64);
+    await assert.rejects(readPublishedOpenFacts(), /different snapshots/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

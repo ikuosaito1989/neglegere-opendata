@@ -14,7 +14,7 @@ export const openFactsDirectory = "dist-open-facts";
 const rawDirectory = ".open-facts-build";
 type Source = { id: string; name: string; url: string; download: string };
 type SourceFile = { source: string; url: string; filename: string; columns: string[]; count: number; start: number; sha256: string; example: string };
-type Manifest = {
+export type Manifest = {
   rowCount: number; distinctJanCount: number; buildHash: string;
   detail: { key: string; urlTemplate: string; example: string; description?: string };
   files: SourceFile[];
@@ -28,6 +28,32 @@ const run = (command: string, args: string[]) => new Promise<void>((ok, fail) =>
   child.on("error", fail);
   child.on("close", code => code === 0 ? ok() : fail(new Error(`${command} exited ${code}`)));
 });
+export type OpenFactsProof = {
+  slug: string; sourceUrl: string; sourceFiles: { url: string; sha256: string; filename: string }[];
+  rowCount: number; httpPageRequests: number; verifiedAt: string; buildHash: string;
+  publicationCommit: string; publicationRunUrl: string;
+};
+
+export async function readPublishedOpenFacts() {
+  const base = "https://opendata.neglegere.com/v1/" + slug;
+  const get = async (url: string) => {
+    const response = await fetch(url + "?check=" + Date.now(), { signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`${url}: published Open Facts returned ${response.status}`);
+    return response.json();
+  };
+  const metadata = await get(base + "/metadata") as Manifest;
+  const proof = await get(base + "/verification") as OpenFactsProof;
+  if (proof.slug !== slug || proof.rowCount !== metadata.rowCount || proof.buildHash !== metadata.buildHash ||
+      !Array.isArray(proof.sourceFiles) || proof.sourceFiles.length !== configs.length ||
+      !Array.isArray(metadata.files) || metadata.files.length !== configs.length ||
+      !metadata.files.every((file, i) => file.url === configs[i].download &&
+        file.url === proof.sourceFiles[i].url && file.sha256 === proof.sourceFiles[i].sha256 &&
+        file.filename === proof.sourceFiles[i].filename)) {
+    throw new Error("Open Facts published metadata and post-deployment proof refer to different snapshots");
+  }
+  return { metadata, proof };
+}
+
 export async function readOpenFactsMetadata(directory = openFactsDirectory): Promise<Manifest> {
   return JSON.parse(await readFile(join(directory, "v1", slug, "metadata"), "utf8"));
 }
