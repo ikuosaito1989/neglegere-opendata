@@ -1,0 +1,19 @@
+name: Dispatch supplemental JAN deployment once
+on:
+  push:
+    branches:
+      - ops/deploy-supplemental-jan-fix-20261225
+    paths:
+      - ".github/workflows/dispatch-once.yml"
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/ops/deploy-supplemental-jan-fix-20261225'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch only supplemental JAN on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-supplemental-jan.yml --ref main --repo "$GITHUB_REPOSITORY"
