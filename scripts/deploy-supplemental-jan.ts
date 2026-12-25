@@ -1,9 +1,14 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { assertStaticAssetsConfig } from "./check-static-assets.ts";
 
 const root=resolve(process.argv[2]??"dist-supplemental-jan");
+// Resolve the lockfile-pinned local CLI directly, including when invoked by node
+// rather than npm run (which alone adds node_modules/.bin to PATH).
+const wrangler=fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js",import.meta.url));
+if(!(await stat(wrangler)).isFile()) throw new Error("Pinned Wrangler CLI not installed");
 type Plan={ name:string;config:string;assetCount:number;routes:string[] };
 const plan=(JSON.parse(await readFile(join(root,"plan.json"),"utf8")) as {workers:Plan[]}).workers;
 const token=process.env.CLOUDFLARE_API_TOKEN;
@@ -48,7 +53,7 @@ console.log("Scoped static route capacity and assets verified: "+plan.length+" W
 if(process.argv.includes("--preflight-only")) process.exit(0);
 function upload(item:Plan){
  return new Promise<void>((accept,reject)=>{
-   const child=spawn("wrangler",["deploy","--config",join(root,item.config)],{stdio:"inherit"});
+   const child=spawn(process.execPath,[wrangler,"deploy","--config",join(root,item.config)],{stdio:"inherit"});
    child.on("error",reject);
    child.on("close",code=>code===0?accept():reject(new Error(item.name+" deployment failed "+code)));
  });

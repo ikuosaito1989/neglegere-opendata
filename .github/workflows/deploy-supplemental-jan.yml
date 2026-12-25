@@ -24,6 +24,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Verify the pinned Wrangler CLI before downloading sources
+        run: npm exec --no -- wrangler --version
       - run: npm run check
       - run: python3 -B -m unittest discover -s tests -p 'test_supplemental_jan*.py'
       - name: Build and independently compare the official source snapshots
