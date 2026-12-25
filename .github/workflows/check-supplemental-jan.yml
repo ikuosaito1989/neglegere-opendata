@@ -1,0 +1,35 @@
+name: Prepare supplemental JAN source snapshots
+on:
+  pull_request:
+    paths:
+      - 'scripts/prepare-supplemental-jan.py'
+      - 'tests/test_supplemental_jan.py'
+      - '.github/workflows/check-supplemental-jan.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: supplemental-jan-prepare-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prepare:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [light, musicbrainz]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check extraction helpers
+        run: python3 -B -m unittest discover -s tests -p test_supplemental_jan.py
+      - name: Prepare original source records and count required static files
+        run: |
+          python3 -u scripts/prepare-supplemental-jan.py --group "${{ matrix.group }}" \
+            --raw "$RUNNER_TEMP/supplemental-source" --out "$RUNNER_TEMP/supplemental-rows"
+      - name: Show counts and original SHA256 values
+        run: |
+          echo '## Preliminary source inventory (not a publication proof)' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/supplemental-rows/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"

@@ -39,3 +39,11 @@ flowchart LR
 - `GET /apis/open-facts-jan/openapi`：仕様
 
 `npm run build:open-facts` が公式TSVを取得し、独立したパーサーで公開用JSONの全行・全列・順序と詳細ファイルを検証します。Cloudflareの専用WorkerはStatic Assetsのみです。`Deploy Open Facts JAN Worker` ワークフローから専用Workerだけを手動または毎日03:17（日本時間）に更新し、公開全件の照合記録は `/v1/open-facts-jan/verification` に配信します。ポータルは独立した公開版を参照するため、商品の日次更新で行政データを再ビルドしません。Dockerセルフホスティングでも同一パスで直接配信されます。出典・ライセンスの詳細はメタデータをご確認ください。画像ファイル自体は配布しません。
+
+### 日本JAN補完データ
+
+各原本の利用条件・原本キー・全件JSONを保持し、専用Static Assets Workerから配信します。MADBゲーム・アニメ、ゲーム保存協会、Datakick、Wikidata、USDA Branded Food、MusicBrainzの45/49日本GS1 JANを抽出します。
+
+- `npm run build:supplemental-jan`: 原本取得・独立全件照合・静的ファイル生成。
+- `Deploy supplemental Japanese JAN Workers`: 専用Workerのみをデプロイし、公開データ全件照合後に検証記録を公開します。続いて既存のポータル専用デプロイでAPI案内を反映します。
+- `Check supplemental game JAN source updates`: 毎日03:47 JSTにゲーム・アニメの配布元を確認。変更時はIssueを作成し、未照合の自動デプロイは行いません。

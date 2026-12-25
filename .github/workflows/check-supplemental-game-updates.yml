@@ -1,0 +1,26 @@
+name: Check supplemental game JAN source updates
+
+on:
+  schedule:
+    - cron: '47 18 * * *' # 03:47 JST; independent of Open Facts daily job
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: supplemental-game-jan-update-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check official release and catalogue versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-supplemental-game-updates.py

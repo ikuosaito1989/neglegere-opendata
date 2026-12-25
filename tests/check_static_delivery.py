@@ -34,6 +34,11 @@ def verify(slug, metadata_url):
         parameter = "{" + detail["key"] + "}"
         assert detail_path.endswith("/" + parameter), (slug, detail_path, parameter)
         expected_paths.add(detail_path)
+    alias = metadata.get("normalizedJanLookup", {}).get("dedicatedAliases", [])
+    if alias:
+        expected_paths.add(base + "/by-jan/{jan}")
+        with request(urljoin(metadata_url, base + "/by-jan/" + alias[0]), "HEAD") as response:
+            assert response.status == 200, slug
     assert set(spec["paths"]) == expected_paths, (slug, sorted(expected_paths), sorted(spec["paths"]))
     if detail:
         declared = spec["paths"][detail_path]["get"]["parameters"]

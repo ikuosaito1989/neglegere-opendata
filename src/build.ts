@@ -11,6 +11,7 @@ import { buildMunicipalityPages, catalog, download, json as writeJson, postalCat
 import { residenceDatasets } from "./residence-datasets.ts";
 import { buildOpenFacts, cleanOpenFactsRaw, openFactsDirectory, readPublishedOpenFacts } from "./build-open-facts.ts";
 import { openFactsDataset } from "./open-facts-dataset.ts";
+import { asPortalDataset, buildSupplementalJan, readPublishedSupplemental, readLocalSupplemental, supplementalDirectory, supplementalSpec } from "./build-supplemental-jan.ts";
 
 const out = process.env.BENCHMARK_OUTPUT ?? "dist";
 const json = (path: string, data: unknown) => writeJson(out, path, data);
@@ -28,6 +29,10 @@ if (!l01SourceDirectory) throw new Error("L01_SOURCE_DIR is required; run script
 const publishedOpenFacts = !selfHosted && process.env.OPEN_FACTS_USE_PUBLISHED === "1" ? await readPublishedOpenFacts() : null;
 const openFactsMetadata = publishedOpenFacts?.metadata ?? await buildOpenFacts();
 if (!publishedOpenFacts) await cleanOpenFactsRaw();
+const supplemental = publishedOpenFacts ? await readPublishedSupplemental() :
+  process.env.SUPPLEMENTAL_JAN_USE_LOCAL === "1" ? await readLocalSupplemental() : await buildSupplementalJan(selfHosted);
+const supplementalBySlug = new Map(supplemental.map(snapshot => [snapshot.metadata.slug,snapshot]));
+const supplementalDatasets = supplemental.map(asPortalDataset);
 
 await rm(out, { recursive: true, force: true });
 await rm(out + "-details", { recursive: true, force: true });
@@ -488,7 +493,7 @@ for (const dataset of datasets) {
   });
 }
 
-const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets, openFactsDataset];
+const portalDatasets = [...datasets, ...businessDatasets, ...catalogDatasets, ...residenceDatasets, openFactsDataset, ...supplementalDatasets];
 const publisherUrls: Record<string, string> = {
   "デジタル庁": "https://www.digital.go.jp/",
   "国税庁": "https://www.nta.go.jp/",
@@ -524,6 +529,10 @@ if (publishedOpenFacts) {
   verification.tables = verification.tables.filter(record => record.slug !== openFactsDataset.slug);
   verification.tables.push(publishedOpenFacts.proof);
 }
+for(const snapshot of supplemental) if(snapshot.proof){
+  verification.tables=verification.tables.filter(record=>record.slug!==snapshot.metadata.slug);
+  verification.tables.push(snapshot.proof);
+}
 const verificationDateFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tokyo",
 });
@@ -533,9 +542,10 @@ const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !
   const metadataUrl = `${delegate ? publicDataOrigin() : ""}/v1/${dataset.slug}/metadata`;
   const built = catalogSources.find(candidate => candidate.kind === dataset.slug);
   const product = dataset.slug === openFactsDataset.slug;
+  const extra = supplementalBySlug.get(dataset.slug);
   const record = verification.tables.find(candidate => candidate.slug === dataset.slug);
   const sourceHash = record?.csvSha256 && createHash("sha256").update(JSON.stringify([record.csvSha256])).digest("hex");
-  const sourceFiles = product ? openFactsMetadata.files : built && record
+  const sourceFiles = product ? openFactsMetadata.files : extra ? extra.metadata.files : built && record
     ? (JSON.parse(await readFile(join(out, "v1", dataset.slug, "metadata.json"), "utf8")) as {
         files: { url: string; sha256?: string; filename?: string }[];
       }).files
@@ -547,7 +557,7 @@ const verificationEntries = await Promise.all(portalDatasets.filter(dataset => !
   const current = recordedFiles ? sourcesMatch : !!record && !!built && sourceHash === built.hash
     && sourceFiles.some(file => file.url === record.sourceUrl);
   const index = delegate ? null : JSON.parse(await readFile(join(out, legacyIndexPath), "utf8"));
-  const rowCount = product ? openFactsMetadata.rowCount : Array.isArray(index) ? index.length : index?.rowCount ?? null;
+  const rowCount = product ? openFactsMetadata.rowCount : extra ? extra.metadata.rowCount : Array.isArray(index) ? index.length : index?.rowCount ?? null;
   const verifiedAt = new Date(record?.verifiedAt ?? verification.verifiedAt);
   const verifiedDate = verificationDateFormat.format(verifiedAt);
   return { dataset, retainedPublication: built && "retainedPublication" in built ? built.retainedPublication : undefined, indexPath: metadataUrl, delegate, rowCount, record, current, verifiedAt, verifiedDate };
@@ -611,6 +621,7 @@ await save("verification/index.html", page(
         : "公開記録なし"}</p>
       ${dataset.slug === openFactsDataset.slug && !selfHosted
         ? `<p>商品Workerは独立して毎日更新されます。<a href="/v1/open-facts-jan/verification">最新の本番全件照合記録</a>（下記はポータルの公開時点の記録）</p>`
+        : supplementalBySlug.has(dataset.slug) && !selfHosted ? `<p><a href="/v1/${dataset.slug}/verification">最新の本番全件照合記録</a>（下記はポータルの公開時点の記録）</p>`
         : record ? `<p>${current ? "検証時と現在の公開版で原本のSHA-256が一致" : "記録が対象とする公開版は検証時のものです。"}</p>` : ""}
       <p><a href="${indexPath}">全件JSONの取得先</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した原本の配布元</a>` : ""}</p>
       ${record?.sourceFiles ? `<details><summary>検証時の公式原本と SHA-256</summary><ul>${record.sourceFiles.map(file => `<li><a href="${file.url}">${file.filename ?? file.url}</a><br><code>${file.sha256}</code></li>`).join("")}</ul></details>`
@@ -629,7 +640,7 @@ await json("verification/coverage", [...verificationEntries.map(({ dataset, inde
   },
   productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash,
     currentSource: dataset.slug === openFactsDataset.slug ? undefined : current } : null,
-  ...(dataset.slug === openFactsDataset.slug && !selfHosted ? { latestProductionVerificationUrl: "/v1/open-facts-jan/verification" } : {}),
+  ...((dataset.slug === openFactsDataset.slug || supplementalBySlug.has(dataset.slug)) && !selfHosted ? { latestProductionVerificationUrl: `/v1/${dataset.slug}/verification` } : {}),
 })), ...geoVerificationEntries.map(({ slug, source, indexPath, rowCount, layerCount, record, current }) => ({
   slug,
   sourceUrl: source.url,
@@ -643,6 +654,7 @@ const apiPaths = new Set<string>();
 for (const dataset of portalDatasets) {
   const dedicated = "binding" in dataset;
   const product = dataset.slug === openFactsDataset.slug;
+  const extra = supplementalBySlug.get(dataset.slug);
   const origin = publicDataOrigin();
   const base = "apis/" + dataset.slug;
   const isGeoJson = geographicSources.some(source => source.kind === dataset.slug);
@@ -671,6 +683,10 @@ for (const dataset of portalDatasets) {
     hasSingleFile = Boolean(openFactsMetadata.allRowsUrl);
     detail = openFactsMetadata.detail;
     fields = [...new Set(["_source", ...openFactsMetadata.files.flatMap(source => source.columns)])];
+  } else if (extra) {
+    hasSingleFile = Boolean(extra.metadata.allRowsUrl);
+    detail = extra.metadata.detail;
+    fields = extra.metadata.fields;
   } else if (!selfHosted) {
     const response = await fetch(`${publicDataOrigin(dataset.slug)}/${metadataPath}`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`${dataset.slug}: published metadata returned ${response.status}`);
@@ -678,9 +694,9 @@ for (const dataset of portalDatasets) {
     hasSingleFile = Boolean(metadata.allRowsUrl);
     detail = metadata.detail;
   }
-  const spec = staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail, isGeoJson, fields, table);
+  const spec = extra ? supplementalSpec(extra.metadata,origin) : staticDataSpec(dataset.slug, dedicated ? origin : "", dataset.title, dataset.source.url, hasSingleFile, detail, isGeoJson, fields, table);
   for (const path of Object.keys(spec.paths)) apiPaths.add(path);
-  if (selfHosted && dedicated && !product) continue;
+  if (selfHosted && dedicated && !product && !extra) continue;
   const notice = "notice" in dataset.source ? dataset.source.notice : "";
   await save(base + "/index.html", page(dataset.title + " | neglegere", dataset.description, "/" + base + "/", `
     <nav aria-label="パンくず"><a href="/">API 一覧</a></nav>
@@ -744,7 +760,7 @@ await json("v1/metadata.json", {
   license: "PDL 1.0",
   processedBy: "neglegere",
   processing: "JSON はデジタル庁の元データの列名と値を保持し、全行を原本順で静的配信する。",
-  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geographicSources].map(dataset => dataset.source), openFactsDataset.source],
+  sources: [...sources, ...businessSources.map(dataset => dataset.source), ...[...catalogSources, ...geographicSources].map(dataset => dataset.source), openFactsDataset.source, ...supplementalDatasets.map(dataset=>dataset.source)],
   dataHash: createHash("sha256")
     .update(JSON.stringify([
       ...[prefSource, prefPositionSource, citySource, cityPositionSource].map(source => createHash("sha256").update(source.csv).digest("hex")),
@@ -757,11 +773,15 @@ await json("v1/metadata.json", {
       ...businessSources.map(dataset => dataset.hash),
       ...[...catalogSources, ...geographicSources].map(dataset => dataset.hash),
       openFactsMetadata.buildHash,
+      ...supplemental.map(snapshot=>snapshot.metadata.buildHash),
     ]))
     .digest("hex"),
 });
 await finishStaticData(out);
-if (selfHosted) await cp(join(openFactsDirectory, "v1", openFactsDataset.slug), join(out, "v1", openFactsDataset.slug), { recursive: true });
+if (selfHosted) {
+  await cp(join(openFactsDirectory, "v1", openFactsDataset.slug), join(out, "v1", openFactsDataset.slug), { recursive: true });
+  for(const snapshot of supplemental) await cp(join(supplementalDirectory,"self-hosted","v1",snapshot.metadata.slug),join(out,"v1",snapshot.metadata.slug),{recursive:true});
+}
 const hash = await fingerprint(out);
 await json("v1/metadata", {
   ...JSON.parse(await readFile(join(out, "v1/metadata"), "utf8")),

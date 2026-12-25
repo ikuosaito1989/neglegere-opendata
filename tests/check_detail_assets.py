@@ -17,10 +17,55 @@ def extend_digest(previous, row):
     return hashlib.sha256(previous + data).digest()
 
 
+def verify_supplemental(root, manifest, metadata):
+    slug=metadata["slug"]
+    base=manifest.parent
+    key=metadata["detail"]["key"]
+    originals, normalized={}, {}
+    def jan(raw):
+        if not isinstance(raw,str): return None
+        if len(raw)==14 and raw[0]=="0": raw=raw[1:]
+        if len(raw)==13 and raw[:5]=="00000": raw=raw[5:]
+        if not re.fullmatch(r"(45|49)([0-9]{6}|[0-9]{11})",raw): return None
+        return raw if (sum(int(d)*(3 if i%2 else 1) for i,d in enumerate(raw[::-1])))%10==0 else None
+    count=0
+    for i,entry in enumerate(metadata["jsonFiles"],1):
+        expected="all" if len(metadata["jsonFiles"])==1 else f"files/{i}"
+        assert urlsplit(entry["url"]).path==f"/v1/{slug}/{expected}",slug
+        path=base/expected
+        assert hashlib.sha256(path.read_bytes()).hexdigest()==entry["sha256"],slug
+        rows=load(path)
+        assert len(rows)==entry["rowCount"],slug
+        for row in rows:
+            values=row[key] if isinstance(row[key],list) else [row[key]]
+            values=list(dict.fromkeys(v for v in values if jan(v)))
+            assert values,slug
+            for v in values: originals.setdefault(v,[]).append(row)
+            for v in dict.fromkeys(jan(v) for v in values): normalized.setdefault(v,[]).append(row)
+        count+=len(rows)
+    assert count==metadata["rowCount"] and len(normalized)==metadata["distinctJanCount"],slug
+    aliases=metadata["normalizedJanLookup"]
+    expected_keys=dict(originals)
+    expected_alias={}
+    for code,rows in normalized.items():
+        if originals.get(code)==rows: continue
+        if code in originals: expected_alias[code]=rows
+        else: expected_keys[code]=rows
+    assert set(aliases["byKeyAliases"])==set(expected_keys)-set(originals),slug
+    assert set(aliases["dedicatedAliases"])==set(expected_alias),slug
+    for directory,expected in [("by-key",expected_keys),("by-jan",expected_alias)]:
+        actual={f.name for f in (base/directory).glob("*")}
+        assert actual==set(expected),(slug,directory)
+        for code,rows in expected.items(): assert load(base/directory/code)==rows,(slug,code)
+    print(f"{slug}: {count:,} full rows, original and normalized detail verified",flush=True)
+
+
 def verify(root, manifest):
     slug = manifest.parent.name
     base = f"/v1/{slug}/"
     metadata = load(manifest)
+    if "normalizedJanLookup" in metadata:
+        return verify_supplemental(root,manifest,metadata)
     detail = metadata.get("detail")
     archives = Path(str(root) + "-details") / slug
     files = metadata["jsonFiles"]
