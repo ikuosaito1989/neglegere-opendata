@@ -1,4 +1,4 @@
-"""Build the Japanese-GS1 subset of all four official Open Facts TSV exports."""
+"""Build the Japanese-GS1 and Japan-sales subsets of all four official Open Facts TSV exports."""
 import csv
 import gzip
 import hashlib
@@ -19,14 +19,18 @@ LICENSE = "ODbL 1.0"
 LICENSE_URL = "https://opendatacommons.org/licenses/odbl/1.0/"
 TERMS = "https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/tutorials/license-be-on-the-legal-side/"
 SOURCE_PAGE = "https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/tutorials/scanning-cosmetics-pet-food-and-other-products/"
-SCOPE = "45または49で始まり、GS1検査数字が正しい8桁・13桁の原本codeを対象とする。日本での販売や原産国を保証する条件ではない。"
+SCOPE = "45または49で始まりGS1検査数字が正しい8桁・13桁の原本code、またはcountries_tagsに完全一致するen:japanを含みGS1検査数字が正しい8桁・12桁・13桁・14桁の原本codeを対象とする。原本codeの表記は変更しない。日本での販売を示す出典タグであり、販売実績や輸入品・原産国を保証するものではない。"
 csv.field_size_limit(10_000_000)
 
 
-def valid_jan(code):
-    return (re.fullmatch(r"(?:45|49)(?:[0-9]{6}|[0-9]{11})", code) is not None
+def valid_gtin(code):
+    return (len(code) in (8, 12, 13, 14) and re.fullmatch(r"[0-9]+", code) is not None
             and sum(int(d) * (1 if i % 2 == 0 else 3)
                     for i, d in enumerate(reversed(code))) % 10 == 0)
+
+
+def japanese_jan(code):
+    return len(code) in (8, 13) and code.startswith(("45", "49"))
 
 
 def encode(value):
@@ -57,6 +61,7 @@ def build(out, raw, origin, reuse_raw=False):
     source_files = []
     json_files = []
     detail_rows = defaultdict(list)
+    jan_codes = set()
     chunk = []
     chunk_bytes = 2
     total = 0
@@ -84,19 +89,27 @@ def build(out, raw, origin, reuse_raw=False):
         start = total
         example = None
         all_lines = 0
+        jan_rows = 0
         # The official exporter joins fields with tabs without CSV quoting
         # (scripts/export_database.pl). Keep a literal quote literal; do not
         # coalesce physical lines into a CSV quoted record.
         with gzip.open(compressed, "rt", encoding="utf-8-sig", newline="") as f:
             columns = next(csv.reader([next(f)], delimiter="\t", quoting=csv.QUOTE_NONE))
-            if not columns or columns[0] != "code" or len(set(columns)) != len(columns) or "_source" in columns:
+            if not columns or columns[0] != "code" or len(set(columns)) != len(columns) or "_source" in columns or "countries_tags" not in columns:
                 raise ValueError(f"{sid}: invalid original column schema")
+            country_index = columns.index("countries_tags")
             for line in f:
                 all_lines += 1
-                if not line.startswith(("45", "49")):
-                    continue
                 code = line.partition("\t")[0]
-                if not valid_jan(code):
+                # Most rows are outside the scope; inspect only the country field until selected.
+                is_jan = japanese_jan(code)
+                if not is_jan:
+                    if "en:japan" not in line:
+                        continue
+                    fields = line.rstrip("\r\n").split("\t", country_index + 1)
+                    if len(fields) <= country_index or "en:japan" not in fields[country_index].split(","):
+                        continue
+                if not valid_gtin(code):
                     continue
                 cells = next(csv.reader([line], delimiter="\t", quoting=csv.QUOTE_NONE))
                 if len(cells) != len(columns):
@@ -111,18 +124,22 @@ def build(out, raw, origin, reuse_raw=False):
                 chunk.append(row)
                 detail_rows[code].append(row)
                 total += 1
+                if is_jan:
+                    jan_codes.add(code)
+                    jan_rows += 1
                 example = example or code
         if total == start:
-            raise ValueError(f"{sid}: no Japanese JAN rows")
+            raise ValueError(f"{sid}: no in-scope product rows")
         source_files.append({
             "source": sid, "name": source["name"], "sourceUrl": source["url"],
             "url": source["download"], "filename": source["download"].rsplit("/", 1)[-1], "sha256": digest,
             "retrievedAt": stamp, "lastModified": modified[-1].strip() if modified else None,
             "columns": columns, "fieldNames": columns, "start": start, "count": total-start,
             "sourcePhysicalLines": all_lines, "example": example,
+            "japaneseJanRowCount": jan_rows, "japanSalesAdditionalRowCount": total-start-jan_rows,
             "license": LICENSE, "licenseUrl": LICENSE_URL,
         })
-        print(f"{sid}: {total-start:,} Japanese JAN rows ({all_lines:,} physical source lines)", flush=True)
+        print(f"{sid}: {total-start:,} selected rows ({jan_rows:,} Japanese JAN, {total-start-jan_rows:,} additional Japan-sales; {all_lines:,} physical source lines)", flush=True)
     flush()
     if len(json_files) == 1:
         (root / "files" / "1").rename(root / "all")
@@ -144,9 +161,11 @@ def build(out, raw, origin, reuse_raw=False):
         "columnSchemas": [{"columns": file["columns"], "files": [file["url"]]} for file in source_files],
         "derivedFields": {"_source": "公式TSVの出典ID"},
         "rowCount": total, "distinctJanCount": len(detail_rows),
+        "distinctBarcodeCount": len(detail_rows), "distinctJapaneseJanCount": len(jan_codes),
+        "distinctJapanSalesAdditionalCount": len(detail_rows) - len(jan_codes),
         "detail": {"key": "code", "urlTemplate": f"{base}/by-key/{{code}}",
                    "example": source_files[0]["example"],
-                   "description": "原本のcodeをそのまま指定。複数出典や原本の重複行がある場合は全一致行を返す。"},
+                   "description": SCOPE + " 原本のcodeをそのまま指定。複数出典や原本の重複行がある場合は全一致行を返す。"},
         "jsonFiles": json_files,
         "detailSha256": detail_hash.hexdigest(),
     }
@@ -156,7 +175,7 @@ def build(out, raw, origin, reuse_raw=False):
         metadata["allRowsUrl"] = json_files[0]["url"]
     metadata["buildHash"] = hashlib.sha256(encode(metadata)).hexdigest()
     (root / "metadata").write_bytes(encode(metadata))
-    print(f"{SLUG}: {total:,} rows, {len(detail_rows):,} distinct JAN codes, {len(json_files)} full JSON files", flush=True)
+    print(f"{SLUG}: {total:,} rows, {len(detail_rows):,} distinct barcodes ({len(jan_codes):,} Japanese JAN, {len(detail_rows)-len(jan_codes):,} additional Japan-sales), {len(json_files)} full JSON files", flush=True)
 
 
 if __name__ == "__main__":

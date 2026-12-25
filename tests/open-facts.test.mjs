@@ -15,16 +15,23 @@ test("four sources preserve selected original columns, literal quotes, duplicate
   const raw = join(root, "raw"), directory = join(root, "output");
   await mkdir(raw);
   const code = jan("490123456789"), short = jan("4512345");
+  const foreign = ["1234567", "01234567890", "400123456789", "0001234567890"].map(jan);
+  const foreignInvalid = foreign[1].slice(0, -1) + String((Number(foreign[1].at(-1)) + 1) % 10);
+  const excluded = jan("600123456789");
   const invalid = code.slice(0, -1) + String((Number(code.at(-1)) + 1) % 10);
   try {
     for (const id of ["food", "beauty", "products", "petfood"]) {
-      const header = id === "food" ? "code\tproduct_name\tbrands" : "code\tproduct_name\tquantity";
-      const text = [header, `${code}\t"商品名"\t`, `${short}\t別の商品\t001`, `${invalid}\t対象外\t`, "0001234567890\t海外\t"].join("\n") + "\n";
+      const header = (id === "food" ? "code\tproduct_name\tbrands" : "code\tproduct_name\tquantity") + "\tcountries_tags";
+      const text = [header, `${code}\t"商品名"\t\t`, `${short}\t別の商品\t001\ten:france,en:japan`, `${invalid}\t対象外\t\ten:japan`, ...foreign.map((barcode, i) => `${barcode}\t輸入 ${i}\t\ten:france,en:japan`), `${foreign[1]}\t重複\t\ten:japan`, `${excluded}\ten:japan\t\ten:japan-extra`, `${foreignInvalid}\t不正\t\ten:japan`, `${excluded}\t対象外\t\ten:us`].join("\n") + "\n";
       await writeFile(join(raw, id + ".gz"), gzipSync(text));
     }
     const meta = await buildOpenFacts({ directory, raw, reuseRaw: true });
-    assert.equal(meta.rowCount, 8);
-    assert.equal(meta.distinctJanCount, 2);
+    assert.equal(meta.rowCount, 28);
+    assert.equal(meta.distinctJanCount, 6);
+    assert.equal(meta.distinctBarcodeCount, 6);
+    assert.equal(meta.distinctJapaneseJanCount, 2);
+    assert.equal(meta.distinctJapanSalesAdditionalCount, 4);
+    assert.ok(meta.files.every(file => file.japaneseJanRowCount === 2 && file.japanSalesAdditionalRowCount === 5));
     assert.equal(meta.detail.key, "code");
     const base = join(directory, "v1", "open-facts-jan");
     const details = JSON.parse(await readFile(join(base, "by-key", code), "utf8"));
@@ -33,6 +40,13 @@ test("four sources preserve selected original columns, literal quotes, duplicate
     assert.equal(details[0].brands, "");
     assert.equal(details[1].quantity, "");
     assert.deepEqual(JSON.parse(await readFile(join(base, "by-key", short), "utf8")).map(row => row.code), Array(4).fill(short));
+    for (const barcode of foreign) {
+      const rows = JSON.parse(await readFile(join(base, "by-key", barcode), "utf8"));
+      assert.equal(rows.length, barcode === foreign[1] ? 8 : 4);
+      assert.ok(rows.every(row => row.code === barcode));
+    }
+    await assert.rejects(readFile(join(base, "by-key", excluded)), {code: "ENOENT"});
+    await assert.rejects(readFile(join(base, "by-key", foreignInvalid)), {code: "ENOENT"});
     assert.equal(JSON.parse(await readFile(join(directory, "apis", "open-facts-jan", "openapi"), "utf8")).paths["/v1/open-facts-jan/by-key/{code}"].get.parameters[0].name, "code");
     await writeFile(join(base, "by-key", code), "[]");
     await assert.rejects(verifyOpenFacts(directory, raw));

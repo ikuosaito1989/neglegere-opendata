@@ -32,7 +32,7 @@ flowchart LR
 
 ### Open Facts 日本JAN商品情報
 
-食品・化粧品・一般商品・ペットフードの公式TSVから、45/49始まりでGS1検査数字が正しい日本JANを抽出します（日本での販売・原産国を保証しません）。各対象行の全列・順序を保持し、出典ID `_source` を追加します。複数一致行は配列で返します。
+食品・化粧品・一般商品・ペットフードの公式TSVから、45/49始まりでGS1検査数字が正しい8桁・13桁の日本JANに加え、販売国タグ `countries_tags` に完全一致する `en:japan` がある有効な8桁・12桁・13桁・14桁のGS1コードを抽出します（販売実績・輸入品・原産国を保証しません）。原本のcodeを変換せず、先頭のゼロも保持します。メタデータの `distinctJanCount` は互換性のため残し、拡張後の全バーコード数（`distinctBarcodeCount` と同値）を示します。日本JANと追加対象の内訳は `distinctJapaneseJanCount`・`distinctJapanSalesAdditionalCount` に掲載します。各対象行の全列・順序を保持し、出典ID `_source` を追加します。複数一致行は配列で返します。
 
 - `GET /v1/open-facts-jan/by-key/{code}`：JAN詳細（原本の `code`）
 - `GET /v1/open-facts-jan/metadata`：出典、ODbL 1.0、各原本のSHA-256、全件JSONのダウンロード先
