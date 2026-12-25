@@ -89,7 +89,20 @@ def verify(root, dataset, key, preamble_rows, page_size, *sources):
     page = []
     pages = 0
     for file_id, (source, file) in enumerate(zip(sources, metadata["files"], strict=True), 1):
-        with open(source, encoding="cp932" if cp932 and dataset != "japan-sea-level-anomalies" and not source.endswith(".utf8.csv") else "utf-8-sig", newline="") as original:
+        encoding = "cp932" if cp932 and dataset != "japan-sea-level-anomalies" and not source.endswith(".utf8.csv") else "utf-8-sig"
+        if dataset == "schools":
+            # Identify the original encoding independently of Node's detector.
+            raw = Path(source).read_bytes()
+            try:
+                raw.decode("utf-8-sig", errors="strict")
+            except UnicodeDecodeError:
+                raw.decode("cp932", errors="strict")
+                encoding = "cp932"
+            if file["sourceEncoding"] != ("utf-8" if encoding == "utf-8-sig" else encoding):
+                raise ValueError("School CSV source encoding differs")
+            if hashlib.sha256(raw).hexdigest() != file["sha256"]:
+                raise ValueError("School CSV source checksum differs")
+        with open(source, encoding=encoding, newline="") as original:
             records = (row for row in csv.reader(original, strict=True) if table or row)
             if [next(records) for _ in range(len(file["preamble"]) if dataset == "municipal-population-households" else int(preamble_rows))] != file["preamble"]:
                 raise ValueError("CSV preamble differs")

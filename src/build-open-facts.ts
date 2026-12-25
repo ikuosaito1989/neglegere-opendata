@@ -13,9 +13,9 @@ const slug = openFactsDataset.slug;
 export const openFactsDirectory = "dist-open-facts";
 const rawDirectory = ".open-facts-build";
 type Source = { id: string; name: string; url: string; download: string };
-type SourceFile = { source: string; url: string; filename: string; columns: string[]; count: number; start: number; sha256: string; example: string };
+type SourceFile = { source: string; url: string; filename: string; columns: string[]; count: number; start: number; sha256: string; example: string; japaneseJanRowCount: number; japanSalesAdditionalRowCount: number };
 export type Manifest = {
-  rowCount: number; distinctJanCount: number; buildHash: string;
+  rowCount: number; distinctJanCount: number; distinctBarcodeCount: number; distinctJapaneseJanCount: number; distinctJapanSalesAdditionalCount: number; buildHash: string;
   detail: { key: string; urlTemplate: string; example: string; description?: string };
   files: SourceFile[];
   jsonFiles: { url: string; rowCount: number; sha256: string }[];
@@ -67,7 +67,8 @@ export async function verifyOpenFacts(directory: string, raw: string) {
   const pathOf = (url: string) => join(directory, new URL(url, "https://opendata.neglegere.com").pathname.slice(1));
   let part = 0, offset = 0, count = 0;
   let rows: Record<string, string>[] = [];
-  const jan = new Set<string>();
+  const barcodes = new Set<string>();
+  const japaneseJan = new Set<string>();
   async function next() {
     if (offset === rows.length) {
       if (part >= metadata.jsonFiles.length) throw new Error("Unexpected additional source row");
@@ -92,21 +93,26 @@ export async function verifyOpenFacts(directory: string, raw: string) {
     const stream = createReadStream(path).pipe(createGunzip());
     // Propagate decompression errors through the readline iterator.
     const lineReader = createInterface({ input: stream, crlfDelay: Infinity });
-    let first = true;
+    let first = true, countryIndex = -1, japaneseRows = 0;
     for await (const line of lineReader) {
       if (first) {
         const fields = line.replace(/^\uFEFF/, "").split("\t");
         if (JSON.stringify(fields) !== JSON.stringify(file.columns)) throw new Error("Open Facts column mismatch");
+        countryIndex = fields.indexOf("countries_tags");
+        if (countryIndex < 0) throw new Error("Open Facts missing countries_tags");
         first = false;
         continue;
       }
       const tab = line.indexOf("\t");
       const code = tab < 0 ? line : line.slice(0, tab);
-      if (!/^(45|49)([0-9]{6}|[0-9]{11})$/.test(code)) continue;
+      const isJapaneseJan = /^(45|49)([0-9]{6}|[0-9]{11})$/.test(code);
+      if (!isJapaneseJan && !line.includes("en:japan")) continue;
+      if (!/^(?:[0-9]{8}|[0-9]{12,14})$/.test(code)) continue;
       let weighted = 0;
       for (let i = 0; i < code.length; i++) weighted += Number(code[i]) * (i % 2 === code.length % 2 ? 3 : 1);
       if (weighted % 10 !== 0) continue;
       const cells = line.split("\t");
+      if (!isJapaneseJan && !(cells[countryIndex] ?? "").split(",").includes("en:japan")) continue;
       if (cells.length !== file.columns.length) throw new Error(`${config.id}: invalid selected row ${code}`);
       const actual = await next();
       if (actual._source !== config.id || Object.keys(actual).length !== cells.length + 1 ||
@@ -114,15 +120,17 @@ export async function verifyOpenFacts(directory: string, raw: string) {
         throw new Error(`${config.id}: source mismatch at row ${count} (${code})`);
       }
       count++;
-      jan.add(code);
+      barcodes.add(code);
+      if (isJapaneseJan) { japaneseRows++; japaneseJan.add(code); }
     }
-    if (first || count - start !== file.count) throw new Error(`${config.id}: source row count mismatch`);
+    if (first || count - start !== file.count || japaneseRows !== file.japaneseJanRowCount || count - start - japaneseRows !== file.japanSalesAdditionalRowCount) throw new Error(`${config.id}: source row count mismatch`);
     console.log(`${config.id}: independently verified ${count-start} rows`);
   }
-  if (part !== metadata.jsonFiles.length || offset !== rows.length || count !== metadata.rowCount || jan.size !== metadata.distinctJanCount)
+  if (part !== metadata.jsonFiles.length || offset !== rows.length || count !== metadata.rowCount || barcodes.size !== metadata.distinctJanCount || barcodes.size !== metadata.distinctBarcodeCount ||
+      japaneseJan.size !== metadata.distinctJapaneseJanCount || barcodes.size - japaneseJan.size !== metadata.distinctJapanSalesAdditionalCount)
     throw new Error("Open Facts full dataset coverage mismatch");
   const keys = await readdir(join(directory, "v1", slug, "by-key"));
-  if (keys.length !== jan.size || keys.some(key => !jan.has(key))) throw new Error("Open Facts detail file coverage mismatch");
+  if (keys.length !== barcodes.size || keys.some(key => !barcodes.has(key))) throw new Error("Open Facts detail file coverage mismatch");
   await run("python3", ["tests/check_detail_assets.py", directory]);
   await validateStaticAssets(directory);
   return metadata;
