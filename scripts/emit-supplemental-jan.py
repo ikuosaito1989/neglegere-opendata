@@ -152,32 +152,48 @@ def emit_dataset(entry, rows_file, root, origin):
     return meta
 def route(slug):
     return f"{HOST}/v1/{slug}/*"
+def pack_route_groups(groups):
+    """Pack complete route groups deterministically without splitting a route.
+
+    Keep reserve space for each Worker's _headers and up to seven publication
+    proofs. Sorting by descending file count and then exact route makes the
+    plan reproducible even if input directories arrive in a different order.
+    """
+    bins=[]
+    for group in sorted(groups,key=lambda g:(-len(g["assets"]),g["routes"])):
+        size=len(group["assets"])
+        if not 0 < size <= MAX_DETAIL_ASSETS:
+            raise ValueError("Invalid route group size")
+        for bin in bins:
+            if len(bin["assets"])+size <= MAX_DETAIL_ASSETS:
+                bin["assets"].extend(group["assets"])
+                bin["routes"].extend(group["routes"])
+                break
+        else:
+            bins.append({"assets":list(group["assets"]),"routes":list(group["routes"])})
+    return bins
+
 def plan_workers(dataset_dirs):
-    """Use one worker if possible; otherwise split by dataset, or by key prefixes.
+    """Partition by dataset or disjoint key prefixes, then pack route groups.
 
     Each worker receives independent asset paths and scoped route patterns.
     Existing Open Facts and all unrelated datasets are deliberately not in the plan.
     """
-    bins=[]
+    groups=[]
     for slug,directory in dataset_dirs:
         assets=sorted(p.relative_to(directory).as_posix() for p in directory.rglob("*") if p.is_file())
         # The /apis/... openapi file is for the portal; keep it outside the data worker.
         assets=[p for p in assets if p.startswith("v1/")]
         if len(assets)<=MAX_DETAIL_ASSETS:
-            for bin in bins:
-                if len(bin["assets"])+len(assets)<=MAX_DETAIL_ASSETS:
-                    bin["assets"].extend((slug,p) for p in assets)
-                    bin["routes"].append(route(slug))
-                    break
-            else:
-                bins.append({"assets":[(slug,p) for p in assets],"routes":[route(slug)]})
+            groups.append({"assets":[(slug,p) for p in assets],"routes":[route(slug)]})
             continue
-        # Oversized source: a parent with metadata/full parts, and disjoint key
-        # prefix shards. Never move metadata to a shard or add runtime routing.
+        # Oversized source: a parent route with metadata/full parts and
+        # disjoint more-specific key prefix routes. Routes keep their original
+        # precedence even when packed together; no runtime routing is added.
         prefix=f"v1/{slug}/"
         regular=[p for p in assets if not (p.startswith(prefix+"by-key/") or p.startswith(prefix+"by-jan/"))]
         if len(regular)>MAX_DETAIL_ASSETS: raise ValueError("Metadata/full files exceed Worker limit")
-        bins.append({"assets":[(slug,p) for p in regular],"routes":[route(slug)]})
+        groups.append({"assets":[(slug,p) for p in regular],"routes":[route(slug)]})
         for kind in ("by-key","by-jan"):
             key_prefix=prefix+kind+"/"
             paths=[p for p in assets if p.startswith(key_prefix)]
@@ -185,18 +201,19 @@ def plan_workers(dataset_dirs):
                 if len(entries)<=MAX_DETAIL_ASSETS:
                     yield prefix_key,entries
                     return
-                groups=collections.defaultdict(list)
+                split_groups=collections.defaultdict(list)
                 for entry in entries:
                     code=entry.removeprefix(key_prefix)
                     if len(code)<=len(prefix_key): raise ValueError("Overlapping exact GTIN prefix")
-                    groups[code[len(prefix_key)]].append(entry)
-                for digit,items in sorted(groups.items()):
+                    split_groups[code[len(prefix_key)]].append(entry)
+                for digit,items in sorted(split_groups.items()):
                     yield from split(prefix_key+digit,items)
             for pfx,items in split("",paths):
                 if items:
-                    bins.append({"assets":[(slug,p) for p in items],
-                                 "routes":[f"{HOST}/{key_prefix}{pfx}*"]})
-    return bins
+                    groups.append({"assets":[(slug,p) for p in items],
+                                   "routes":[f"{HOST}/{key_prefix}{pfx}*"]})
+    return pack_route_groups(groups)
+
 def build(inputs, output, origin, plan_cloudflare=True):
     global LIMIT_BYTES
     if not plan_cloudflare: LIMIT_BYTES=2**63-1
