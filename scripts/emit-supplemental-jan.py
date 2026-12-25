@@ -19,7 +19,7 @@ spec.loader.exec_module(prepare)
 LIMIT_BYTES = 25 * 1024 * 1024
 LIMIT_FILES = 100_000
 # Every independent worker has its own _headers file.
-MAX_DETAIL_ASSETS = LIMIT_FILES - 1
+MAX_DETAIL_ASSETS = LIMIT_FILES - 16  # _headers and later publication proof(s)
 HOST = "opendata.neglegere.com"
 SOURCE_INFO = {
     "madb-game-jan": ("ゲームパッケージ 日本JAN商品情報 API","国立美術館 国立アートリサーチセンター","https://github.com/mediaarts-db/dataset","https://github.com/mediaarts-db/dataset#12-データセットの権利"),
@@ -116,6 +116,7 @@ def emit_dataset(entry, rows_file, root, origin):
     meta={"slug":slug,"title":title,"publisher":publisher,"sourceUrl":source_url,"terms":terms,"license":entry["license"],
           "notice":"45/49で始まる有効な日本GS1 JANを抽出。原本の商品名・値・重複・順序を保持。日本での販売や製造を保証しない。画像・音声ファイルそのものは配布しない。",
           "rowCount":len(rows),"distinctJanCount":len(normalized),"fields":source_fields,
+          "columnSchemas":[{"columns":source_fields,"files":[entry["url"]]}],
           "files":[{"url":entry["url"],"filename":entry["sourceFile"],"sha256":entry["sourceSha256"],"columns":source_fields,"count":len(rows)}],
           "detail":{"key":key,"urlTemplate":prefix+"/by-key/{"+key+"}","example":next(iter(originals))},
           "normalizedJanLookup":{"byKeyAliases":normalized_by_key,"dedicatedAliases":dedicated_alias,
@@ -197,6 +198,8 @@ def plan_workers(dataset_dirs):
                                  "routes":[f"{HOST}/{key_prefix}{pfx}*"]})
     return bins
 def build(inputs, output, origin, plan_cloudflare=True):
+    global LIMIT_BYTES
+    if not plan_cloudflare: LIMIT_BYTES=2**63-1
     output=pathlib.Path(output)
     if output.exists(): raise ValueError("Use a fresh output directory")
     output.mkdir(parents=True)
@@ -254,3 +257,4 @@ if __name__=="__main__":
     p.add_argument("--self-hosted",action="store_true")
     a=p.parse_args()
     build(a.input,a.output,a.origin,not a.self_hosted)
+

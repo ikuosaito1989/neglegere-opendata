@@ -17,7 +17,8 @@
     "build:parcels-position": "node src/build-residences.ts parcels-position",
     "deploy:parcels-position": "node src/deploy-residences.ts parcels-position",
     "build:open-facts": "node src/build-open-facts.ts",
-    "deploy:open-facts": "node scripts/check-static-assets.ts && wrangler deploy --config wrangler.open-facts.jsonc"
+    "deploy:open-facts": "node scripts/check-static-assets.ts && wrangler deploy --config wrangler.open-facts.jsonc",
+    "build:supplemental-jan": "node src/build-supplemental-jan.ts"
   },
   "repository": {
     "type": "git",

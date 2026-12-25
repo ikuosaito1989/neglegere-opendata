@@ -36,10 +36,14 @@ jobs:
           echo "$RUNNER_TEMP/open-data-python/bin" >> "$GITHUB_PATH"
       - run: npm run check
       - run: npm test
+      - name: Prepare and compare supplemental JAN originals
+        if: matrix.build == 'build'
+        run: npm run build:supplemental-jan
       - uses: ./.github/actions/stage-l01
         if: matrix.build == 'build'
       - run: npm run ${{ matrix.build }}
         env:
+          SUPPLEMENTAL_JAN_USE_LOCAL: ${{ matrix.build == 'build' && '1' || '0' }}
           ALLOW_PUBLISHED_LIQUOR_FALLBACK: ${{ matrix.build == 'build' && '1' || '0' }}
       - name: Check static API delivery
         env:
@@ -66,3 +70,11 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8081/v1/metadata -o /dev/null
           python3 tests/check_static_delivery.py http://127.0.0.1:8081 open-facts-jan
+
+
+      - name: Check dedicated supplemental static APIs
+        if: matrix.build == 'build'
+        run: |
+          for source in dist-supplemental-jan/sources/*; do
+            python3 tests/check_detail_assets.py "$source"
+          done

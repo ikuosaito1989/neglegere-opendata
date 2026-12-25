@@ -1,0 +1,47 @@
+name: Deploy supplemental Japanese JAN Workers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-supplemental-jan
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 325d40247043473bf0cfa7bcc16c97fa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: python3 -B -m unittest discover -s tests -p 'test_supplemental_jan*.py'
+      - name: Build and independently compare the official source snapshots
+        run: npm run build:supplemental-jan
+      - name: Verify route ownership and 100,000-file limit
+        run: node scripts/deploy-supplemental-jan.ts dist-supplemental-jan --preflight-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Deploy only new supplemental static Workers
+        run: node scripts/deploy-supplemental-jan.ts dist-supplemental-jan
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Check all published source-order JSON and create proof
+        run: python3 scripts/verify-published-supplemental-jan.py dist-supplemental-jan
+      - name: Publish the actual verification records
+        run: node scripts/deploy-supplemental-jan.ts dist-supplemental-jan
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Confirm published data and proofs
+        run: python3 scripts/verify-published-supplemental-jan.py dist-supplemental-jan --check-record
+

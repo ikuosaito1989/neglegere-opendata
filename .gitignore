@@ -12,3 +12,6 @@ dist*-details/
 
 .open-facts-build/
 dist-open-facts/
+
+dist-supplemental-jan
+.supplemental-jan-build

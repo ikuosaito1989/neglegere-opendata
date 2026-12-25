@@ -35,7 +35,10 @@ export function assertStaticAssetsConfig(config: Record<string, unknown>, file: 
       const match = /^opendata\.neglegere\.com\/v1\/([a-z0-9-]+)\/by-key\/(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})*\*$/.exec(pattern);
       return match && config.name === detailHostName(match[1], shard[1]);
     });
-    if (!(validDataset || validLegacy || validDetail)) {
+    const supplemental = /^neglegere-opendata-supplemental-jan(?:-[1-9]\d*)?$/.test(String(config.name))
+      && new Set(patterns).size === patterns.length && patterns.every(pattern =>
+        /^opendata\.neglegere\.com\/v1\/(?:madb-game-jan|madb-anime-jan|gamepres-jan|datakick-jan|wikidata-jan|usda-branded-jan|musicbrainz-release-jan)\/(?:by-(?:key|jan)\/[0-9]*)?\*$/.test(pattern));
+    if (!(validDataset || validLegacy || validDetail || supplemental)) {
       fail("expected routes scoped to one static dataset or detail shard");
     }
   }
