@@ -1,0 +1,19 @@
+name: Dispatch JAN portal deployment once
+on:
+  push:
+    branches:
+      - ops/deploy-jan-portal-only-20261226
+    paths:
+      - ".github/workflows/dispatch-once.yml"
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/ops/deploy-jan-portal-only-20261226'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch only the portal on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-parcels.yml --ref main --repo "$GITHUB_REPOSITORY" -f portal_only=true -f all_workers=false -f dataset=default -f preflight_only=false -f retain_liquor_on_http_error=true -f datasets_only=false -f parcels_only=false
