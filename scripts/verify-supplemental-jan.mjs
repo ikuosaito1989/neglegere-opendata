@@ -77,6 +77,24 @@ function copyValue(text) {
     return ({b:"\b",f:"\f",n:"\n",r:"\r",t:"\t",v:"\v","\\":"\\"})[v] ?? v;
   });
 }
+// PostgreSQL COPY text records are delimited by LF, not by every character
+// readline considers a line break: a literal CR may occur inside a source value.
+// A streaming fatal UTF-8 decoder preserves CRs and split multibyte characters.
+async function* copyLines(stream) {
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  let pending="";
+  for await(const chunk of stream) {
+    pending+=decoder.decode(chunk,{stream:true});
+    let start=0, end;
+    while((end=pending.indexOf("\n",start))!==-1) {
+      yield pending.slice(start,end);
+      start=end+1;
+    }
+    pending=pending.slice(start);
+  }
+  pending+=decoder.decode();
+  if(pending.length) yield pending;
+}
 async function* originals(entry,path) {
   switch(entry.slug) {
     case "madb-game-jan": case "madb-anime-jan": case "gamepres-jan":
@@ -112,7 +130,7 @@ async function* originals(entry,path) {
     }
     case "musicbrainz-release-jan": {
       const child=processOutput("tar",["--wildcards","--occurrence=1","-xOf",path,"*/release"]);
-      for await(const line of createInterface({input:child.stream,crlfDelay:Infinity})) {
+      for await(const line of copyLines(child.stream)) {
         const cells=line.split("\t");
         assert.equal(cells.length,mbColumns.length,"release schema");
         if(eligible(cells[9])) yield Object.fromEntries(mbColumns.map((key,i)=>[key,copyValue(cells[i])]));
