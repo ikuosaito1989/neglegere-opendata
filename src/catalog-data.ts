@@ -1,4 +1,5 @@
 import { namedTableRows, uniqueFieldNames } from "./table-records.ts";
+import { detectSchoolCsvEncoding, type SchoolCsvEncoding } from "./school-csv-encoding.ts";
 import { childcareCatalog, downloadChildcare } from "./childcare-source.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -1411,7 +1412,7 @@ function liquorEditionPages() {
   return liquorEditions ??= loadLiquorEditionPages();
 }
 
-type Input = { headerDepth?: number; sourceSha256?: string; url: string; filename: string; path: string; lastModified: string | null };
+type Input = { headerDepth?: number; sourceSha256?: string; sourceEncoding?: SchoolCsvEncoding; url: string; filename: string; path: string; lastModified: string | null };
 
 async function downloadCsv(url: string, work: string, i: number, require200 = false): Promise<Input> {
   const path = join(work, `source-${i}.csv`);
@@ -1701,9 +1702,11 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
         const filename = link.split("/").at(-1)!;
         const date = filename.match(/^(\d{4})(\d{2})(\d{2})-/);
         const path = join(work, `school-${i}.csv`);
-        await writeFile(path, Buffer.from(await response.arrayBuffer()));
+        const bytes = Buffer.from(await response.arrayBuffer());
+        const sourceEncoding = detectSchoolCsvEncoding(bytes);
+        await writeFile(path, bytes);
         return {
-          url, filename, path,
+          url, filename, path, sourceEncoding, sourceSha256: createHash("sha256").update(bytes).digest("hex"),
           lastModified: date ? date.slice(1).join("-") : response.headers.get("last-modified"),
         };
       }));
@@ -1733,7 +1736,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
     const table = !catalog.key;
     const pageSize = positional ? childcarePageRows : businessPageRows;
     const parts: { path: string; start: number; count: number }[] = [];
-    const files: { filename: string; url: string; preamble: string[][]; columns: string[]; fieldNames?: string[]; headerRows?: number[]; start: number; count: number }[] = [];
+    const files: { filename: string; url: string; sourceEncoding?: SchoolCsvEncoding; preamble: string[][]; columns: string[]; fieldNames?: string[]; headerRows?: number[]; start: number; count: number }[] = [];
     const hazards = kind === "emergency-evacuation-sites"
       ? hazardColumns.map(column => ({ column, parts: [] as typeof parts, rowCount: 0 }))
       : [];
@@ -1774,9 +1777,9 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       else ranges.push({ path, start, count: 1 });
       classifications.set(key, ranges);
     };
-    for (const { url, filename, path, sourceSha256, headerDepth } of inputs) {
+    for (const { url, filename, path, sourceSha256, sourceEncoding, headerDepth } of inputs) {
       const hash = createHash("sha256");
-      const input = Readable.from(decode(path, path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || "sourceCsvPatterns" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
+      const input = Readable.from(decode(path, sourceEncoding ? (sourceEncoding === "cp932" ? "shift_jis" : "utf-8") : path.endsWith(".utf8.csv") || kind === "japan-sea-level-anomalies" ? "utf-8" : "officeArchive" in catalog || table || "csvPackage" in catalog || "sourceCsvPatterns" in catalog || positional || kind === "hands-free-travel-counters" || kind === "municipal-renewable-energy" || kind === "renewable-energy-potential" || kind === "national-holidays" || kind === "government-bond-interest-rates" || "observationCsv" in catalog ? "shift_jis" : "utf-8", hash));
       const parser = parse({
         skip_empty_lines: !table,
         relax_column_count: table || catalog.preambleRows > 0,
@@ -1870,7 +1873,7 @@ export async function buildCatalogData(out: string, kind: keyof typeof catalogs)
       }
       if (!columns || (!positional && rowCount === start)) throw new Error(`Empty CSV: ${filename}`);
       const csvSha256 = hash.digest("hex");
-      files.push({ filename, url, preamble, columns, ...(sourceSha256 ? { sha256: sourceSha256 } : {}), ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
+      files.push({ filename, url, preamble, columns, ...(sourceEncoding ? { sourceEncoding } : {}), ...(sourceSha256 ? { sha256: sourceSha256 } : {}), ...("officeArchive" in catalog ? { csvSha256 } : {}), ...(fieldNames ? { fieldNames } : {}), ...(headerRows ? { headerRows } : {}), start, count: rowCount - start });
       snapshots.push(path);
       hashes.push(csvSha256);
     }
