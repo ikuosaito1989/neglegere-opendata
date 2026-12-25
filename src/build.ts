@@ -621,6 +621,7 @@ await save("verification/index.html", page(
         : "公開記録なし"}</p>
       ${dataset.slug === openFactsDataset.slug && !selfHosted
         ? `<p>商品Workerは独立して毎日更新されます。<a href="/v1/open-facts-jan/verification">最新の本番全件照合記録</a>（下記はポータルの公開時点の記録）</p>`
+        : supplementalBySlug.has(dataset.slug) && !selfHosted ? `<p><a href="/v1/${dataset.slug}/verification">最新の本番全件照合記録</a>（下記はポータルの公開時点の記録）</p>`
         : record ? `<p>${current ? "検証時と現在の公開版で原本のSHA-256が一致" : "記録が対象とする公開版は検証時のものです。"}</p>` : ""}
       <p><a href="${indexPath}">全件JSONの取得先</a> · <a href="${dataset.source.url}">公式配布元</a>${record ? ` · <a href="${record.sourceUrl}">照合した原本の配布元</a>` : ""}</p>
       ${record?.sourceFiles ? `<details><summary>検証時の公式原本と SHA-256</summary><ul>${record.sourceFiles.map(file => `<li><a href="${file.url}">${file.filename ?? file.url}</a><br><code>${file.sha256}</code></li>`).join("")}</ul></details>`
@@ -639,7 +640,7 @@ await json("verification/coverage", [...verificationEntries.map(({ dataset, inde
   },
   productionVerification: record ? { ...record, verifiedAt: record.verifiedAt ?? verification.verifiedAt, buildHash: record.buildHash ?? verification.buildHash,
     currentSource: dataset.slug === openFactsDataset.slug ? undefined : current } : null,
-  ...(dataset.slug === openFactsDataset.slug && !selfHosted ? { latestProductionVerificationUrl: "/v1/open-facts-jan/verification" } : {}),
+  ...((dataset.slug === openFactsDataset.slug || supplementalBySlug.has(dataset.slug)) && !selfHosted ? { latestProductionVerificationUrl: `/v1/${dataset.slug}/verification` } : {}),
 })), ...geoVerificationEntries.map(({ slug, source, indexPath, rowCount, layerCount, record, current }) => ({
   slug,
   sourceUrl: source.url,
