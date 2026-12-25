@@ -171,7 +171,7 @@ def source_records(path, format):
         return jsonld(path, False)
     return {"datakick": datakick, "wikidata": wikidata, "usda":usda, "musicbrainz":musicbrainz}[format](path)
 
-def prepare(folder, output, group):
+def prepare(folder, output, group, keep_raw=False):
     output.mkdir(parents=True, exist_ok=True)
     summary = []
     for slug, filename, url, fmt, key, license in SOURCES:
@@ -215,9 +215,16 @@ def prepare(folder, output, group):
                   "normalizedAliasFiles":aliases,"proposedDetailFileCount":len(original_keys)+aliases,
                   "selectedRowsSha256":digest(target)}
         print(json.dumps(result,ensure_ascii=False),flush=True)
+        if fmt == 'madb':
+            with zipfile.ZipFile(path) as archive:
+                contexts = [json.loads(archive.read(name)).get('@context') for name in archive.namelist() if name.endswith('.json')]
+            result['sourceContext'] = contexts
+        elif fmt == 'gps':
+            result['sourceContext'] = json.loads(path.read_text(encoding='utf-8')).get('@context')
         summary.append(result)
-        # Each source is processed separately; no large original archive is copied into public assets.
-        path.unlink()
+        # Keep original files only when requested for the independent validator.
+        if not keep_raw:
+            path.unlink()
     (output/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n")
     print(f"Prepared {len(summary)} datasets",flush=True)
 
@@ -226,5 +233,6 @@ if __name__ == "__main__":
     p.add_argument("--group",choices=("light","musicbrainz"),required=True)
     p.add_argument("--raw",type=pathlib.Path,required=True)
     p.add_argument("--out",type=pathlib.Path,required=True)
+    p.add_argument("--keep-raw",action="store_true")
     a=p.parse_args()
-    prepare(a.raw,a.out,a.group)
+    prepare(a.raw,a.out,a.group,a.keep_raw)
